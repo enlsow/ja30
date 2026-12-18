@@ -34,8 +34,8 @@ const FIELDS = {
   rules: ['dailyNewDays', 'dayStartsAt'],
   dayRef: ['n', 'file'],
   day: ['n', 'title', 'goal', 'type', 'access', 'status', 'hint', 'estMinutes', 'steps', 'review'],
-  review: ['from', 'to', 'count'],
-  step: ['id', 'type', 'write', 'prompt', 'reading', 'items', 'answer', 'audio', 'hint', 'explanation', 'tags'],
+  review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
+  step: ['id', 'type', 'write', 'prompt', 'reading', 'items', 'answer', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -47,7 +47,11 @@ const pad2 = (n) => String(n).padStart(2, '0');
 // 이 step을 재생하려면 필요한 소리 텍스트 (앱의 재생 규칙과 같다)
 function stepAudioTexts(step) {
   const out = [];
-  if (typeof step.audio === 'string' && step.audio.startsWith('tts:')) out.push(step.audio.slice(4).trim());
+  if (typeof step.audio === 'string' && step.audio.startsWith('tts:')) {
+    // audioMode "each": "あ、い、う"를 글자마다 따로 재생하므로 각 글자의 소리 파일이 필요하다
+    if (step.audioMode === 'each') step.audio.slice(4).split('、').map((t) => t.trim()).filter(Boolean).forEach((t) => out.push(t));
+    else out.push(step.audio.slice(4).trim());
+  }
   if (step.type === 'match' && Array.isArray(step.items)) {
     for (const p of step.items) if (Array.isArray(p) && isStr(p[0]) && KANA.test(p[0])) out.push(p[0].trim());
   }
@@ -162,6 +166,12 @@ function checkStep(r, step, p, opts) {
     else checkStringList(r, step.tags, `${p}.tags`, 0);
   }
 
+  // audioMode: "each"면 "あ、い、う"처럼 、로 나눈 목록을 한 글자씩 천천히 읽는다
+  if (step.audioMode !== undefined) {
+    if (step.audioMode !== 'each') r.err(`${p}.audioMode`, 'audioMode는 "each"만 쓸 수 있습니다');
+    else if (!isStr(step.audio) || !step.audio.includes('、')) r.err(`${p}.audioMode`, '"each"는 audio가 "tts:あ、い、う"처럼 、로 나뉜 목록일 때만 씁니다');
+  }
+
   // write: 틀렸을 때 수업 끝에 따라 써 볼 단어 (가나만 1~6자, 모든 글자에 획순 데이터가 있어야 함)
   if (step.write !== undefined) {
     if (step.type === 'info') r.warn(`${p}.write`, '설명(info) 단계의 write는 쓰이지 않습니다');
@@ -216,6 +226,28 @@ function validateDay(day, opts, report) {
       if (!isInt(rv.to) || (isInt(day.n) && rv.to >= day.n)) r.err(`${base}.review.to`, 'to는 이 일차보다 앞이어야 합니다');
       if (isInt(rv.from) && isInt(rv.to) && rv.from > rv.to) r.err(`${base}.review`, 'from이 to보다 클 수 없습니다');
       if (!isInt(rv.count) || rv.count < 1) r.err(`${base}.review.count`, 'count는 1 이상의 정수여야 합니다');
+      // pairs가 있으면: 히라가나 단어 ↔ 뜻 짝 맞추기로 복습 (per개씩 한 문제, repeat번 섞어서 반복)
+      if (rv.pairs !== undefined) {
+        const pp = `${base}.review.pairs`;
+        if (!Array.isArray(rv.pairs) || rv.pairs.length < 2) r.err(pp, '[["일본어", "뜻"], ...] 형태로 2쌍 이상이어야 합니다');
+        else {
+          const seenL = new Set();
+          const seenR = new Set();
+          rv.pairs.forEach((pr, i) => {
+            if (!Array.isArray(pr) || pr.length !== 2 || !isStr(pr[0]) || !isStr(pr[1])) return r.err(`${pp}[${i}]`, '["일본어", "뜻"] 두 칸이어야 합니다');
+            if (!KANA.test(pr[0])) r.err(`${pp}[${i}][0]`, '왼쪽은 일본어(가나)여야 합니다');
+            if (seenL.has(pr[0])) r.err(`${pp}[${i}][0]`, `"${pr[0]}"가 중복됩니다`);
+            if (seenR.has(pr[1])) r.err(`${pp}[${i}][1]`, `뜻 "${pr[1]}"가 중복되면 짝을 구별할 수 없습니다`);
+            seenL.add(pr[0]); seenR.add(pr[1]);
+            if (opts.audioIndex && KANA.test(pr[0]) && !opts.audioIndex[pr[0].trim()]) {
+              r.audioMissing.push({ path: `${pp}[${i}]`, text: pr[0].trim() });
+              if (opts.audioStrict) r.err(`${pp}[${i}]`, `"${pr[0]}"의 소리 파일이 없습니다 — tools\\make-audio.ps1 을 실행하세요`);
+            }
+          });
+        }
+        if (rv.per !== undefined && (!isInt(rv.per) || rv.per < 2 || rv.per > 6)) r.err(`${base}.review.per`, 'per(한 문제에 묶을 짝 수)는 2~6이어야 합니다');
+        if (rv.repeat !== undefined && (!isInt(rv.repeat) || rv.repeat < 1 || rv.repeat > 3)) r.err(`${base}.review.repeat`, 'repeat는 1~3이어야 합니다');
+      }
     }
   } else if (day.type === 'lesson') {
     if (day.review !== undefined) r.warn(`${base}.review`, '수업일에는 review를 쓰지 않습니다');

@@ -5,7 +5,11 @@
  *  - 그 외(앱 파일, 소리 mp3): 저장본을 먼저 쓰고 뒤에서 새 버전을 받아 둔다
  * 앱 파일을 바꿔 배포할 때는 CACHE 번호를 올리면 옛 저장본이 지워진다.
  */
-const CACHE = 'ja-app-v11';
+// 같은 github.io 안의 다른 사이트(테스트 사이트 등)와 저장본이 섞이지 않게 사이트 경로를 이름에 넣는다
+const CACHE_BASE = 'ja-app@' + new URL(self.registration.scope).pathname + ':';
+const CACHE = CACHE_BASE + 'v12';
+// 예전 이름(ja-app-v11 등)의 저장본은 진짜 사이트 것이므로 테스트 사이트에서는 지우지 않는다
+const OWNS_OLD = !/-test\/$/.test(new URL(self.registration.scope).pathname);
 const SHELL = [
   './',
   'index.html',
@@ -53,7 +57,7 @@ self.addEventListener('install', (e) => {
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && (k.startsWith(CACHE_BASE) || (OWNS_OLD && k.startsWith('ja-app-v')))).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()));
 });
 

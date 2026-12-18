@@ -31,7 +31,9 @@
 
 const PROGRESS_KEY = 'ja30:progress';   // 30일 코스 기록 (이름·형식 유지). 다른 코스는 'ja:progress:<코스 id>'
 const LEGACY_COURSE_ID = 'ja-30days';
-const STAGES_KEY = 'ja:stages';         // 단계 기록 (상태, 통과 테스트 시도·점수·통과 일시)
+// 테스트 사이트(주소에 -test/가 있는 곳)는 같은 github.io 안의 진짜 사이트와 기록이 섞이지 않게 앞에 'test:'를 붙인다
+const STORE_PREFIX = /-test\//.test(location.pathname) ? 'test:' : '';
+const STAGES_KEY = STORE_PREFIX + 'ja:stages'; // 단계 기록 (상태, 통과 테스트 시도·점수·통과 일시)
 const AUDIO_FAIL = '음성을 불러오지 못했어요';
 const LOW_ACCURACY = 0.6;      // 이보다 낮으면 복습을 권한다
 const WARMUP_MAX = 2;          // 수업 앞에 넣는 복습 문제 수
@@ -40,7 +42,8 @@ const app = document.getElementById('app');
 
 // 관리자 모드: 로컬 개발 주소 + ?admin 일 때만
 const IS_LOCAL = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) || location.hostname.endsWith('.localhost');
-const ADMIN = IS_LOCAL && new URLSearchParams(location.search).has('admin');
+// 관리자 모드: 내 컴퓨터(localhost)와 테스트 사이트에서만. 진짜 사이트에서는 ?admin을 붙여도 꺼져 있다
+const ADMIN = (IS_LOCAL || STORE_PREFIX === 'test:') && new URLSearchParams(location.search).has('admin');
 
 let course = null;             // course.json
 let days = [];                 // 일차 객체 (index = n-1)
@@ -143,8 +146,25 @@ function preloadAudio(steps) {
   }
 }
 
+const EACH_GAP_MS = 200;       // 글자 목록을 한 글자씩 읽을 때 글자 사이에 더 쉬는 시간 (글자 파일 자체에도 앞뒤 여백이 있어 한 글자에 약 2초)
+let seqTimer = null;
+
+// src: "tts:텍스트" 하나, 또는 그런 것의 배열(한 글자씩 차례로 천천히 읽기)
 function play(src, auto) {
   stopAudio();
+  if (Array.isArray(src)) {
+    let i = 0;
+    const next = () => {
+      seqTimer = null;
+      if (i < src.length) playOne(src[i++], auto && i === 1, () => { seqTimer = setTimeout(next, EACH_GAP_MS); });
+    };
+    next();
+    return;
+  }
+  playOne(src, auto);
+}
+
+function playOne(src, auto, onEnded) {
   const file = audioFileFor(src);
   if (!file) { toast(AUDIO_FAIL); return; }
   const a = new Audio(audioBlobs.get(file) || file);
@@ -156,6 +176,7 @@ function play(src, auto) {
     toast(AUDIO_FAIL);
   };
   a.addEventListener('error', fail);
+  if (onEnded) a.addEventListener('ended', () => { if (currentAudio === a) onEnded(); });
   a.play().catch((e) => {
     // 자동 재생이 브라우저 정책으로 막힌 경우는 조용히 넘어간다 (🔊 버튼으로 들을 수 있음)
     if (auto && e && e.name === 'NotAllowedError') return;
@@ -164,10 +185,18 @@ function play(src, auto) {
 }
 
 function stopAudio() {
+  if (seqTimer) { clearTimeout(seqTimer); seqTimer = null; }
   if (currentAudio) {
     currentAudio.pause();
     currentAudio = null;
   }
+}
+
+// 문제의 소리: audioMode "each"면 "あ、い、う"를 한 글자씩 나눠 천천히 읽는다
+function stepSound(step) {
+  if (!step.audio) return null;
+  if (step.audioMode === 'each') return step.audio.slice(4).split('、').map((t) => `tts:${t.trim()}`).filter((t) => t.length > 4);
+  return step.audio;
 }
 
 const speakerBtn = (src, small) =>
@@ -190,7 +219,7 @@ function freshProgress() {
 }
 
 // 30일 코스는 처음부터 쓰던 키를 그대로 쓰고, 이후 코스는 코스 id별 키를 쓴다
-const progressKey = (id) => (id === LEGACY_COURSE_ID ? PROGRESS_KEY : `ja:progress:${id}`);
+const progressKey = (id) => STORE_PREFIX + (id === LEGACY_COURSE_ID ? PROGRESS_KEY : `ja:progress:${id}`);
 
 function loadProgress() {
   if (ADMIN) return freshProgress(); // 관리자 모드는 저장된 기록을 읽지도 쓰지도 않는다
@@ -274,7 +303,7 @@ function nextDayN() {
 
 // 답할 때마다 복습 목록 갱신: 틀리면 추가(연속 정답 0), 목록에 있는 문제를 맞히면 +1, 2번 연속이면 졸업
 function recordAnswer(step, correct) {
-  if (step.type === 'info') return;
+  if (step.type === 'info' || step.generated) return;
   const rec = progress.review[step.id];
   if (!correct) {
     progress.review[step.id] = { tags: step.tags || [], streak: 0, wrongAt: new Date().toISOString() };
@@ -411,8 +440,33 @@ function startDay(n, replace) {
   beginSession({ kind: 'day', day, items }, replace);
 }
 
+// 복습일 (pairs가 있으면): 히라가나 단어 ↔ 뜻 짝 맞추기. per쌍씩 한 문제, repeat번 섞어서 반복.
+// 앞에는 수업일처럼 틀린 문제를 1~2개 다시 낸다.
+const PAIR_PER = 4;
+function buildPairReview(day) {
+  const { pairs, per = PAIR_PER, repeat = 2 } = day.review;
+  const warmup = reviewEntries(day.n).slice(0, WARMUP_MAX).map((e) => ({ step: e.step, n: e.n, warmup: true }));
+  const rounds = [];
+  for (let k = 0; k < repeat; k++) {
+    const sh = shuffled(pairs);
+    for (let i = 0; i < sh.length; i += per) rounds.push(sh.slice(i, i + per));
+  }
+  // 마지막 묶음이 1쌍뿐이면 앞 묶음에 붙인다 (짝 맞추기는 2쌍 이상이어야 의미가 있음)
+  for (let i = rounds.length - 1; i > 0; i--) if (rounds[i].length < 2) { rounds[i - 1].push(...rounds[i]); rounds.splice(i, 1); }
+  const steps = rounds.map((items, i) => ({
+    id: `d${String(day.n).padStart(2, '0')}-p${i + 1}`,
+    type: 'match',
+    generated: true, // 앱이 만든 문제: 복습 목록에 넣지 않는다
+    prompt: '히라가나 단어와 뜻을 연결하세요',
+    items,
+    tags: ['복습', '단어'],
+  }));
+  return [...warmup, ...steps.map((s) => ({ step: s, n: day.n }))];
+}
+
 // 복습일: 범위 안의 문제에서 count개. 틀렸던 문제를 먼저 넣고 나머지는 무작위
 function buildReviewDay(day) {
+  if (Array.isArray(day.review.pairs)) return buildPairReview(day);
   const { from, to, count } = day.review;
   const pool = [];
   for (let n = from; n <= to; n++) {
@@ -509,10 +563,10 @@ function renderStep() {
 
   const api = {
     action,
-    done(correct, correctText, note) {
+    done(correct, correctText, note, missed) {
       if (answered) return;
       answered = true;
-      session.results.push({ step, correct, correctText, note });
+      session.results.push({ step, correct, correctText, note, missed });
       recordAnswer(step, correct);
       if (hintEl) hintEl.remove();
 
@@ -524,10 +578,10 @@ function renderStep() {
             note ? h('p', {}, note) : null,
             step.explanation ? h('p', {}, step.explanation) : null,
             !correct ? h('p', { class: 'small muted' }, '다음 수업에서 한 번 더 나와요.') : null),
-          step.audio && step.type !== 'listen' ? speakerBtn(step.audio, true) : null));
+          step.audio && step.type !== 'listen' ? speakerBtn(stepSound(step), true) : null));
 
       // 듣기 문제가 아니면 답한 뒤에 소리를 들려준다 (미리 들려주면 정답이 노출됨)
-      if (step.audio && step.type !== 'listen') play(step.audio, true);
+      if (step.audio && step.type !== 'listen') play(stepSound(step), true);
 
       action.hidden = false;
       action.disabled = false;
@@ -584,7 +638,7 @@ function renderStep() {
       h('div', { class: 'step-meta small muted' },
         title,
         item.warmup ? h('span', { class: 'badge' }, `복습 · ${item.n}일차`) : null,
-        session.kind === 'day' && session.day.type === 'review' ? h('span', { class: 'badge' }, `${item.n}일차 문제`) : null),
+        session.kind === 'day' && session.day.type === 'review' && !step.generated && !item.warmup ? h('span', { class: 'badge' }, `${item.n}일차 문제`) : null),
       h('p', { class: 'prompt' }, step.prompt),
       readingEl(item),
       content,
@@ -592,7 +646,7 @@ function renderStep() {
     h('div', { class: 'footer' }, feedbackSlot, action));
 
   if (step.type === 'listen' || step.type === 'info') {
-    if (step.audio) setTimeout(() => { if (session && session.items[session.i] === item) play(step.audio, true); }, 250);
+    if (step.audio) setTimeout(() => { if (session && session.items[session.i] === item) play(stepSound(step), true); }, 250);
   }
 }
 
@@ -609,7 +663,7 @@ function answerText(step) {
 
 // ── 유형별 화면 ──
 function renderInfo(step) {
-  return step.audio ? speakerBtn(step.audio) : null;
+  return step.audio ? speakerBtn(stepSound(step)) : null;
 }
 
 function renderChoice(step, api) {
@@ -682,6 +736,7 @@ function renderMatch(step, api) {
   let selected = null;
   let mistakes = 0;
   let matched = 0;
+  const missed = []; // 잘못 짝지은 왼쪽(일본어) 단어 → 수업 끝 따라 쓰기에 쓴다
 
   function choose(side, idx, btn) {
     if (selected && selected.btn === btn) {
@@ -702,9 +757,11 @@ function renderMatch(step, api) {
       [a.btn, btn].forEach((b) => { b.classList.add('ok'); b.disabled = true; });
       if (hasKana(pairs[idx][0])) play(`tts:${pairs[idx][0]}`, true);
       matched++;
-      if (matched === pairs.length) api.done(mistakes === 0, null, mistakes ? `${mistakes}번 틀렸어요. 다음엔 한 번에!` : null);
+      if (matched === pairs.length) api.done(mistakes === 0, null, mistakes ? `${mistakes}번 틀렸어요. 다음엔 한 번에!` : null, missed);
     } else {
       mistakes++;
+      const word = pairs[a.side === 'L' ? a.idx : idx][0];
+      if (!missed.includes(word)) missed.push(word);
       [a.btn, btn].forEach((b) => {
         b.classList.add('bad', 'shake');
         setTimeout(() => b.classList.remove('bad', 'shake'), 600);
@@ -792,10 +849,12 @@ function finishSession() {
   if (session.kind === 'day') recordDayCompletion();
   if (session.kind === 'day' && !session.writing) {
     const words = [];
+    // 짝 맞추기는 실제로 잘못 짝지은 단어를, 나머지는 문제의 write 단어를 쓴다
+    const writable = (w) => w && /^[ぁ-んァ-ヶー]{1,6}$/.test(w) && [...w].every((ch) => strokeData[ch]);
     for (const r of session.results) {
-      const w = r.step.write;
-      if (r.correct || !w || words.includes(w) || ![...w].every((ch) => strokeData[ch])) continue;
-      words.push(w);
+      if (r.correct) continue;
+      const cands = r.missed && r.missed.length ? r.missed : [r.step.write];
+      for (const w of cands) if (writable(w) && !words.includes(w) && words.length < WRITE_MAX) words.push(w);
       if (words.length >= WRITE_MAX) break;
     }
     if (words.length) {
@@ -864,7 +923,7 @@ function renderWriting() {
   const word = wr.words[wr.i];
   const { perRow, rows, maxWidth } = writeLayout(word);
 
-  // 위: 따라 쓸 단어 (획마다 색·번호)
+  // ① 획순 화면: 따라 쓸 단어 (획마다 색·번호)
   const model = document.createElementNS(SVG_NS, 'svg');
   model.setAttribute('class', 'write-model-svg');
   const modelPaths = drawStrokes(model, word, { width: 5, faint: false, grid: false });
@@ -884,19 +943,24 @@ function renderWriting() {
   const legend = h('div', { class: 'write-legend small muted' }, [...word].map((ch) =>
     h('span', {}, h('b', { class: 'jp' }, ch), ` ${(strokeData[ch] || []).length}획`)));
   const audioFile = audioIndex[word] ? `tts:${word}` : null;
-  const modelBox = h('section', { class: 'write-model', 'aria-label': `따라 쓸 단어 ${word}와 획순` },
+  const modelBox = h('section', { class: 'write-model big', 'aria-label': `따라 쓸 단어 ${word}와 획순` },
     model, legend,
     h('div', { class: 'write-model-btns' },
-      h('button', { class: 'chip-btn', onclick: playOrder }, '▶ 획순 보기'),
+      h('button', { class: 'chip-btn', onclick: playOrder }, '▶ 획순 다시 보기'),
       audioFile ? speakerBtn(audioFile, true) : null));
 
-  // 아래: 쓰는 칸 (흐린 안내 + 캔버스)
+  // ②·③ 쓰는 화면: 쓰는 칸 (흐린 안내 + 캔버스). 화면 높이에 맞춰 스크롤 없이 보이게 한다
   const guide = document.createElementNS(SVG_NS, 'svg');
   guide.setAttribute('class', 'write-guide');
   guide.setAttribute('aria-hidden', 'true');
   drawStrokes(guide, word, { width: 7, faint: true, grid: true });
   const canvas = h('canvas', { class: 'write-canvas', 'aria-label': '글씨 쓰는 칸. 손가락이나 마우스로 쓰세요' });
-  const pad = h('div', { class: 'write-pad', style: `aspect-ratio:${perRow} / ${rows};max-width:${maxWidth}px` }, guide, canvas);
+  const fitWidth = Math.round(Math.max(160, window.innerHeight - 300) * perRow / rows);
+  const pad = h('div', { class: 'write-pad', style: `aspect-ratio:${perRow} / ${rows};max-width:${Math.min(Math.round(maxWidth * 1.25), fitWidth)}px` }, guide, canvas);
+  // 쓰는 동안 화면이 같이 움직이지 않게 (휴대폰 브라우저의 끌어서 스크롤·당겨서 새로고침 막기)
+  const noScroll = (e) => { if (e.cancelable) e.preventDefault(); };
+  canvas.addEventListener('touchstart', noScroll, { passive: false });
+  canvas.addEventListener('touchmove', noScroll, { passive: false });
 
   // 손가락·마우스·펜을 같은 방식으로 (Pointer Events)
   const ctx = canvas.getContext('2d');
@@ -948,12 +1012,23 @@ function renderWriting() {
   padResize = resize;
   window.addEventListener('resize', padResize);
 
-  // 단계: 1 따라 쓰기 → 2 안 보고 쓰기 → 3 겹쳐 보고 스스로 확인
+  // 한 단어를 세 화면으로: ① 획순 보기 → ② 흐린 글자 위에 따라 쓰기 → ③ 혼자 써 보고 겹쳐서 스스로 확인
+  const pageEl = h('p', { class: 'write-pages small muted' });
   const phaseEl = h('p', { class: 'write-phase' });
   const noteEl = h('p', { class: 'small muted write-note' });
   const btns = h('div', { class: 'write-btns' });
   const btn = (text, cls, onclick) => h('button', { class: `btn${cls ? ' ' + cls : ''}`, onclick }, text);
   const setGuide = (mode) => guide.setAttribute('class', `write-guide${mode ? ' ' + mode : ''}`);
+  const showPage = (n, phase, note) => {
+    pageEl.replaceChildren(...['획순 보기', '따라 쓰기', '혼자 쓰기'].map((t, i) =>
+      h('span', { class: i + 1 === n ? 'on' : null }, `${i + 1} ${t}`)));
+    phaseEl.textContent = phase;
+    noteEl.textContent = note;
+    modelBox.hidden = n !== 1;
+    pad.hidden = n === 1;
+    if (n !== 1) requestAnimationFrame(resize);
+    window.scrollTo(0, 0);
+  };
 
   const nextWord = () => {
     wr.done++;
@@ -961,26 +1036,26 @@ function renderWriting() {
     if (wr.i < wr.words.length) renderWriting();
     else { window.removeEventListener('resize', padResize); padResize = null; renderResult(); }
   };
-  const phase1 = () => {
-    writable = true; clear();
-    modelBox.hidden = false; setGuide('');
-    phaseEl.textContent = '① 흐린 글자 위에 따라 쓰세요';
-    noteEl.textContent = '색과 번호 순서대로 써요. 휴대폰은 손가락, 컴퓨터는 마우스를 누른 채 움직이면 써져요.';
-    btns.replaceChildren(btn('지우기', 'secondary', clear), btn('다음', '', phase2));
+  const page1 = () => {
+    showPage(1, '① 획순을 먼저 보세요', '색과 번호 순서대로 한 획씩 그려져요.');
+    btns.replaceChildren(btn('따라 쓰러 가기', '', page2));
+    setTimeout(playOrder, 300);
   };
-  const phase2 = () => {
-    writable = true; clear();
-    modelBox.hidden = true; setGuide('off');
-    phaseEl.textContent = '② 이번엔 안 보고 써 보세요';
-    noteEl.textContent = '';
-    btns.replaceChildren(btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => { modelBox.hidden = !modelBox.hidden; }), btn('다 썼어요', '', phase3));
+  const page2 = () => {
+    writable = true; clear(); setGuide('');
+    showPage(2, '② 흐린 글자 위에 따라 쓰세요', '번호 순서대로 써요. 휴대폰은 손가락, 컴퓨터는 마우스를 누른 채 움직이면 써져요.');
+    btns.replaceChildren(btn('획순', 'secondary', page1), btn('지우기', 'secondary', clear), btn('다음', '', page3));
   };
-  const phase3 = () => {
-    writable = false;
-    modelBox.hidden = false; setGuide('compare');
+  const page3 = () => {
+    writable = true; clear(); setGuide('off');
+    showPage(3, '③ 이번엔 혼자 써 보세요', '');
+    btns.replaceChildren(btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => setGuide(guide.classList.contains('off') ? '' : 'off')), btn('다 썼어요', '', check));
+  };
+  const check = () => {
+    writable = false; setGuide('compare');
     phaseEl.textContent = '본보기와 겹쳐 봤어요. 맞게 썼나요?';
     noteEl.textContent = '흐린 색이 본보기, 진한 색이 내가 쓴 글씨예요.';
-    btns.replaceChildren(btn('다시 쓸래요', 'secondary', phase2), btn(wr.i + 1 < wr.words.length ? '맞게 썼어요 · 다음 단어' : '맞게 썼어요', '', nextWord));
+    btns.replaceChildren(btn('다시 쓸래요', 'secondary', page3), btn(wr.i + 1 < wr.words.length ? '맞게 썼어요 · 다음 단어' : '맞게 썼어요', '', nextWord));
   };
 
   const skip = () => { if (padResize) window.removeEventListener('resize', padResize); padResize = null; renderResult(); };
@@ -988,10 +1063,9 @@ function renderWriting() {
     h('div', { class: 'topbar' },
       h('div', { class: 'write-title' }, `✍️ 틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
       h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
-    h('div', { class: 'step' }, modelBox, phaseEl, noteEl, pad),
+    h('div', { class: 'step' }, pageEl, phaseEl, noteEl, modelBox, pad),
     h('div', { class: 'footer' }, btns));
-  requestAnimationFrame(resize);
-  phase1();
+  page1();
 }
 
 // ───────── 결과 ─────────

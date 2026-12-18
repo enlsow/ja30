@@ -1,0 +1,15 @@
+{
+    "n":  20,
+    "title":  "복습 ④ 기본 문장",
+    "goal":  "16~19일차에서 배운 내용 다시 풀기",
+    "type":  "review",
+    "access":  "free",
+    "status":  "ready",
+    "hint":  "dim",
+    "estMinutes":  5,
+    "review":  {
+                   "from":  16,
+                   "to":  19,
+                   "count":  10
+               }
+}

@@ -1,0 +1,15 @@
+{
+    "n":  25,
+    "title":  "복습 ⑤ 카페·편의점",
+    "goal":  "21~24일차에서 배운 내용 다시 풀기",
+    "type":  "review",
+    "access":  "free",
+    "status":  "ready",
+    "hint":  "hide",
+    "estMinutes":  5,
+    "review":  {
+                   "from":  21,
+                   "to":  24,
+                   "count":  10
+               }
+}

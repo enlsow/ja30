@@ -1,0 +1,15 @@
+{
+    "n":  5,
+    "title":  "복습 ① 히라가나",
+    "goal":  "1~4일차에서 배운 내용 다시 풀기",
+    "type":  "review",
+    "access":  "free",
+    "status":  "ready",
+    "hint":  "show",
+    "estMinutes":  5,
+    "review":  {
+                   "from":  1,
+                   "to":  4,
+                   "count":  10
+               }
+}

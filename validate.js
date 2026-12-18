@@ -1,0 +1,350 @@
+// 브라우저에서 app.js와 이름이 겹치지 않도록 전체를 함수 안에 둔다
+(function () {
+'use strict';
+/*
+ * 콘텐츠 검증기 (의존성 없음)
+ *
+ * 콘텐츠 구조
+ *   content/course.json        목차: 코스 정보, 규칙, 일차 파일 목록
+ *   content/days/dayNN.json    일차별 내용 (수업일은 steps, 복습일은 review 범위)
+ *   audio/index.json           소리 텍스트 → 파일 목록 (tools/make-audio.ps1이 만듦)
+ *
+ * 명령줄 (Node)
+ *   node validate.js content/course.json [--strict] [--final]
+ *                                                     목차 + 모든 일차 검사. 소리 누락은 집계만 하고,
+ *                                                     --final(출시 전 최종 검사)이면 오류로 처리
+ *   node validate.js content/days/day02.json          일차 파일 하나만 검사
+ *
+ * 브라우저
+ *   validateCourse(course, days, { audioIndex })      audioIndex를 주면 소리 파일 누락도 오류로 잡는다
+ *   validateDay(day, { audioIndex })
+ */
+
+const STEP_TYPES = ['choice', 'order', 'fill', 'match', 'listen', 'info'];
+const DAY_TYPES = ['lesson', 'review'];
+const HINT_LEVELS = ['show', 'dim', 'hide'];
+const ACCESS = ['free', 'paid'];
+const STATUS = ['draft', 'ready'];
+const KANA = /[぀-ヿ一-龯]/;
+
+const FIELDS = {
+  course: ['id', 'title', 'version', 'rules', 'days'],
+  rules: ['dailyNewDays', 'dayStartsAt'],
+  dayRef: ['n', 'file'],
+  day: ['n', 'title', 'goal', 'type', 'access', 'status', 'hint', 'estMinutes', 'steps', 'review'],
+  review: ['from', 'to', 'count'],
+  step: ['id', 'type', 'write', 'prompt', 'reading', 'items', 'answer', 'audio', 'hint', 'explanation', 'tags'],
+};
+
+const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isStr = (v) => typeof v === 'string' && v.trim() !== '';
+const isInt = (v) => Number.isInteger(v);
+const norm = (s) => s.trim().toLowerCase().replace(/\s+/g, ' ').replace(/[.!?。]+$/, '');
+const pad2 = (n) => String(n).padStart(2, '0');
+
+// 이 step을 재생하려면 필요한 소리 텍스트 (앱의 재생 규칙과 같다)
+function stepAudioTexts(step) {
+  const out = [];
+  if (typeof step.audio === 'string' && step.audio.startsWith('tts:')) out.push(step.audio.slice(4).trim());
+  if (step.type === 'match' && Array.isArray(step.items)) {
+    for (const p of step.items) if (Array.isArray(p) && isStr(p[0]) && KANA.test(p[0])) out.push(p[0].trim());
+  }
+  return out;
+}
+
+function makeReport() {
+  const errors = [];
+  const warnings = [];
+  return {
+    errors,
+    warnings,
+    audioMissing: [],
+    err: (path, msg) => errors.push({ path, msg }),
+    warn: (path, msg) => warnings.push({ path, msg }),
+  };
+}
+
+function unknownFields(r, obj, kind, path) {
+  for (const k of Object.keys(obj)) {
+    if (!FIELDS[kind].includes(k)) r.warn(`${path}.${k}`, '알 수 없는 필드입니다 (오타일 수 있음)');
+  }
+}
+
+function checkStringList(r, list, path, min) {
+  if (!Array.isArray(list)) { r.err(path, '배열이어야 합니다'); return false; }
+  if (list.length < min) r.err(path, `항목이 ${min}개 이상이어야 합니다 (현재 ${list.length}개)`);
+  const seen = new Set();
+  list.forEach((s, i) => {
+    if (!isStr(s)) return r.err(`${path}[${i}]`, '비어 있지 않은 문자열이어야 합니다');
+    const k = norm(s);
+    if (seen.has(k)) r.warn(`${path}[${i}]`, `"${s}" 항목이 중복됩니다`);
+    seen.add(k);
+  });
+  return true;
+}
+
+function checkStep(r, step, p, opts) {
+  unknownFields(r, step, 'step', p);
+  if (!isStr(step.prompt)) r.err(`${p}.prompt`, 'prompt가 비어 있습니다');
+  if (!STEP_TYPES.includes(step.type)) {
+    r.err(`${p}.type`, `type "${step.type}"은(는) 지원하지 않습니다 (가능: ${STEP_TYPES.join(', ')})`);
+    return;
+  }
+
+  const checkChoice = () => {
+    if (!checkStringList(r, step.items, `${p}.items`, 2)) return;
+    const n = step.items.length;
+    if (!isInt(step.answer)) r.err(`${p}.answer`, '정답은 보기 번호(0부터 시작하는 정수)여야 합니다');
+    else if (step.answer < 0 || step.answer >= n) r.err(`${p}.answer`, `정답 번호 ${step.answer}이(가) 범위를 벗어납니다 (보기 0~${n - 1})`);
+  };
+
+  switch (step.type) {
+    case 'choice':
+      checkChoice();
+      break;
+    case 'listen':
+      if (step.audio === undefined) r.err(`${p}.audio`, 'listen 유형은 audio가 꼭 있어야 합니다');
+      checkChoice();
+      break;
+    case 'order': {
+      if (!checkStringList(r, step.items, `${p}.items`, 2)) break;
+      const n = step.items.length;
+      const a = step.answer;
+      if (!Array.isArray(a) || !a.every(isInt)) { r.err(`${p}.answer`, '정답은 보기 번호 배열이어야 합니다 (예: [1, 0, 2])'); break; }
+      if (a.length !== n) r.err(`${p}.answer`, `정답 길이(${a.length})가 보기 개수(${n})와 다릅니다`);
+      const sorted = [...a].sort((x, y) => x - y);
+      if (a.length === n && !sorted.every((v, i) => v === i)) r.err(`${p}.answer`, `정답은 0~${n - 1}을 한 번씩만 포함해야 합니다`);
+      break;
+    }
+    case 'fill': {
+      const a = step.answer;
+      if (typeof a === 'string') { r.err(`${p}.answer`, `허용 정답 배열이어야 합니다 (예: ["${a}"])`); break; }
+      checkStringList(r, a, `${p}.answer`, 1);
+      if (step.items !== undefined) r.warn(`${p}.items`, 'fill 유형에서는 items를 쓰지 않습니다');
+      break;
+    }
+    case 'match': {
+      const it = step.items;
+      if (!Array.isArray(it)) { r.err(`${p}.items`, '[왼쪽, 오른쪽] 짝의 배열이어야 합니다'); break; }
+      if (it.length < 2) r.err(`${p}.items`, `짝이 2개 이상이어야 합니다 (현재 ${it.length}개)`);
+      const left = new Set();
+      const right = new Set();
+      it.forEach((pair, i) => {
+        const pp = `${p}.items[${i}]`;
+        if (!Array.isArray(pair) || pair.length !== 2 || !isStr(pair[0]) || !isStr(pair[1])) {
+          return r.err(pp, '["왼쪽", "오른쪽"] 형태의 문자열 2개여야 합니다');
+        }
+        if (left.has(norm(pair[0]))) r.err(pp, `왼쪽 "${pair[0]}"이(가) 중복되어 짝이 모호합니다`);
+        if (right.has(norm(pair[1]))) r.err(pp, `오른쪽 "${pair[1]}"이(가) 중복되어 짝이 모호합니다`);
+        left.add(norm(pair[0]));
+        right.add(norm(pair[1]));
+      });
+      if (step.answer !== undefined) r.warn(`${p}.answer`, 'match 유형은 items의 짝이 정답이므로 answer를 쓰지 않습니다');
+      break;
+    }
+    case 'info':
+      if (step.items !== undefined) r.warn(`${p}.items`, 'info 유형에서는 items를 쓰지 않습니다');
+      if (step.answer !== undefined) r.warn(`${p}.answer`, 'info 유형에서는 answer를 쓰지 않습니다');
+      break;
+  }
+
+  if (step.audio !== undefined) {
+    if (!isStr(step.audio)) r.err(`${p}.audio`, 'audio는 비어 있지 않은 문자열이어야 합니다');
+    else if (step.audio.startsWith('tts:') && step.audio.slice(4).trim() === '') r.err(`${p}.audio`, '"tts:" 뒤에 읽을 텍스트가 없습니다');
+  }
+  for (const k of ['reading', 'hint', 'explanation']) {
+    if (step[k] !== undefined && !isStr(step[k])) r.err(`${p}.${k}`, `${k}는 비어 있지 않은 문자열이어야 합니다`);
+  }
+  if (step.tags !== undefined) {
+    if (!Array.isArray(step.tags)) r.err(`${p}.tags`, 'tags는 문자열 배열이어야 합니다');
+    else checkStringList(r, step.tags, `${p}.tags`, 0);
+  }
+
+  // write: 틀렸을 때 수업 끝에 따라 써 볼 단어 (가나만 1~6자, 모든 글자에 획순 데이터가 있어야 함)
+  if (step.write !== undefined) {
+    if (step.type === 'info') r.warn(`${p}.write`, '설명(info) 단계의 write는 쓰이지 않습니다');
+    if (!isStr(step.write) || !/^[ぁ-んァ-ヶー]{1,6}$/.test(step.write)) {
+      r.err(`${p}.write`, 'write는 히라가나·카타카나(ー 포함)만 1~6자여야 합니다');
+    } else if (opts.strokes) {
+      const lack = [...step.write].filter((ch) => !opts.strokes[ch]);
+      if (lack.length) r.err(`${p}.write`, `획순 데이터가 없는 글자: ${lack.join(' ')} — tools\\fetch-strokes.ps1 을 실행하세요`);
+    }
+  }
+
+  // 소리 파일이 빠짐없이 있는지 (audioIndex를 받았을 때만)
+  // 평소에는 따로 집계만 하고, 출시 전 최종 검사(audioStrict)에서는 오류로 처리한다
+  if (opts.audioIndex) {
+    for (const t of stepAudioTexts(step)) {
+      if (opts.audioIndex[t]) continue;
+      r.audioMissing.push({ path: `${p}.audio`, text: t });
+      if (opts.audioStrict) r.err(`${p}.audio`, `"${t}"의 소리 파일이 없습니다 — tools\\make-audio.ps1 을 실행하세요`);
+    }
+  }
+}
+
+// 일차 파일 하나 검사. opts: { ids(공유 Map), audioIndex, expectN, label }
+function validateDay(day, opts, report) {
+  opts = opts || {};
+  const r = report || makeReport();
+  const base = opts.label || 'day';
+  const ids = opts.ids || new Map();
+
+  if (!isObj(day)) { r.err(base, '일차 파일은 JSON 객체여야 합니다'); return r; }
+  unknownFields(r, day, 'day', base);
+
+  if (!isInt(day.n) || day.n < 1) r.err(`${base}.n`, 'n은 1 이상의 정수여야 합니다');
+  else if (opts.expectN && day.n !== opts.expectN) r.err(`${base}.n`, `n이 ${opts.expectN}이어야 합니다 (목차 순서와 다름, 현재 ${day.n})`);
+  if (!isStr(day.title)) r.err(`${base}.title`, 'title이 비어 있습니다');
+  if (!isStr(day.goal)) r.err(`${base}.goal`, 'goal이 비어 있습니다');
+  if (!DAY_TYPES.includes(day.type)) r.err(`${base}.type`, `type은 ${DAY_TYPES.join(' / ')} 중 하나여야 합니다`);
+  if (!ACCESS.includes(day.access)) r.err(`${base}.access`, `access는 ${ACCESS.join(' / ')} 중 하나여야 합니다`);
+  if (!STATUS.includes(day.status)) r.err(`${base}.status`, `status는 ${STATUS.join(' / ')} 중 하나여야 합니다`);
+  if (!HINT_LEVELS.includes(day.hint)) r.err(`${base}.hint`, `hint는 ${HINT_LEVELS.join(' / ')} 중 하나여야 합니다 (발음 힌트 보이기/흐리게/숨기기)`);
+  if (typeof day.estMinutes !== 'number' || !(day.estMinutes > 0)) r.err(`${base}.estMinutes`, 'estMinutes는 0보다 큰 숫자여야 합니다');
+  else if (day.estMinutes > 10) r.warn(`${base}.estMinutes`, `${day.estMinutes}분은 '하루 5분' 목표보다 깁니다`);
+
+  if (day.type === 'review') {
+    if (day.steps !== undefined) r.err(`${base}.steps`, '복습일은 steps 없이 review 범위만 적습니다 (문제는 앱이 자동으로 섞음)');
+    const rv = day.review;
+    if (!isObj(rv)) {
+      r.err(`${base}.review`, '복습일은 review: { from, to, count }가 필요합니다');
+    } else {
+      unknownFields(r, rv, 'review', `${base}.review`);
+      if (!isInt(rv.from) || rv.from < 1) r.err(`${base}.review.from`, 'from은 1 이상의 정수여야 합니다');
+      if (!isInt(rv.to) || (isInt(day.n) && rv.to >= day.n)) r.err(`${base}.review.to`, 'to는 이 일차보다 앞이어야 합니다');
+      if (isInt(rv.from) && isInt(rv.to) && rv.from > rv.to) r.err(`${base}.review`, 'from이 to보다 클 수 없습니다');
+      if (!isInt(rv.count) || rv.count < 1) r.err(`${base}.review.count`, 'count는 1 이상의 정수여야 합니다');
+    }
+  } else if (day.type === 'lesson') {
+    if (day.review !== undefined) r.warn(`${base}.review`, '수업일에는 review를 쓰지 않습니다');
+    if (!Array.isArray(day.steps) || day.steps.length === 0) {
+      r.err(`${base}.steps`, 'steps는 비어 있지 않은 배열이어야 합니다');
+    } else {
+      day.steps.forEach((step, si) => {
+        let sp = `${base}.steps[${si}]`;
+        if (!isObj(step)) return r.err(sp, '객체여야 합니다');
+        if (!isStr(step.id)) r.err(`${sp}.id`, 'id가 비어 있거나 문자열이 아닙니다');
+        else {
+          if (ids.has(step.id)) r.err(`${sp}.id`, `id "${step.id}"이(가) 중복됩니다 (처음 나온 곳: ${ids.get(step.id)})`);
+          else ids.set(step.id, sp);
+          if (isInt(day.n) && !step.id.startsWith(`d${pad2(day.n)}-`)) r.warn(`${sp}.id`, `id는 "d${pad2(day.n)}-"로 시작하는 게 규칙입니다 (다른 일차에서 복사했나요?)`);
+          sp += `#${step.id}`;
+        }
+        checkStep(r, step, sp, opts);
+      });
+    }
+  }
+  return r;
+}
+
+// 목차 + 일차 전체 검사. days[i]는 course.days[i].file을 읽은 객체
+function validateCourse(course, days, opts) {
+  opts = opts || {};
+  const r = makeReport();
+  if (!isObj(course)) { r.err('course.json', '목차는 JSON 객체여야 합니다'); return r; }
+  unknownFields(r, course, 'course', 'course');
+  if (!isStr(course.id)) r.err('course.id', 'id가 비어 있습니다');
+  if (!isStr(course.title)) r.err('course.title', 'title이 비어 있습니다');
+  if (!isInt(course.version) || course.version < 1) r.err('course.version', 'version은 1 이상의 정수여야 합니다');
+  if (course.rules !== undefined) {
+    if (!isObj(course.rules)) r.err('course.rules', 'rules는 객체여야 합니다');
+    else {
+      unknownFields(r, course.rules, 'rules', 'course.rules');
+      const { dailyNewDays, dayStartsAt } = course.rules;
+      if (dailyNewDays !== undefined && (!isInt(dailyNewDays) || dailyNewDays < 1)) r.err('course.rules.dailyNewDays', '1 이상의 정수여야 합니다');
+      if (dayStartsAt !== undefined && (!isInt(dayStartsAt) || dayStartsAt < 0 || dayStartsAt > 23)) r.err('course.rules.dayStartsAt', '0~23 사이 정수(시)여야 합니다');
+    }
+  }
+  if (!Array.isArray(course.days) || course.days.length === 0) {
+    r.err('course.days', 'days는 비어 있지 않은 배열이어야 합니다');
+    return r;
+  }
+
+  const ids = new Map();
+  course.days.forEach((ref, i) => {
+    const rp = `course.days[${i}]`;
+    if (!isObj(ref)) return r.err(rp, '{ "n": 번호, "file": "days/dayNN.json" } 형태여야 합니다');
+    unknownFields(r, ref, 'dayRef', rp);
+    if (ref.n !== i + 1) r.err(`${rp}.n`, `n은 ${i + 1}이어야 합니다 — 1부터 순서대로`);
+    if (!isStr(ref.file)) return r.err(`${rp}.file`, 'file이 비어 있습니다');
+    const day = days ? days[i] : undefined;
+    if (day === undefined || day === null) return r.err(rp, `일차 파일 "${ref.file}"을(를) 읽지 못했습니다`);
+    validateDay(day, { ids, audioIndex: opts.audioIndex, audioStrict: opts.audioStrict, strokes: opts.strokes, expectN: i + 1, label: ref.file }, r);
+  });
+
+  // 복습일 범위에 문제가 충분한지
+  course.days.forEach((ref, i) => {
+    const day = days && days[i];
+    if (!isObj(day) || day.type !== 'review' || !isObj(day.review)) return;
+    const { from, to, count } = day.review;
+    if (!isInt(from) || !isInt(to)) return;
+    let pool = 0;
+    for (let n = from; n <= to; n++) {
+      const d = days[n - 1];
+      // 범위 안의 복습일은 문제가 없으므로 자연히 건너뛴다
+      if (d && Array.isArray(d.steps)) pool += d.steps.filter((s) => s && s.type !== 'info').length;
+    }
+    if (pool < count) r.warn(`${ref.file}.review.count`, `범위(${from}~${to}일차)에 문제가 ${pool}개뿐이라 ${count}문제를 다 채울 수 없습니다`);
+  });
+  return r;
+}
+
+function formatResult(name, r) {
+  const lines = [];
+  const ok = r.errors.length === 0;
+  lines.push(`${ok ? '통과' : '실패'}  ${name}  (오류 ${r.errors.length}개, 경고 ${r.warnings.length}개)`);
+  for (const e of r.errors) lines.push(`  [오류] ${e.path}\n         ${e.msg}`);
+  for (const w of r.warnings) lines.push(`  [경고] ${w.path}\n         ${w.msg}`);
+  const missing = (r.audioMissing || []).length;
+  if (missing && !r.errors.some((e) => e.path.endsWith('.audio'))) {
+    const uniq = new Set(r.audioMissing.map((m) => m.text)).size;
+    lines.push(`  [소리] 아직 소리 파일이 없는 문장 ${uniq}개 — 마지막에 tools\\make-audio.ps1 로 한 번에 만들 예정`);
+  }
+  return lines.join('\n');
+}
+
+function main() {
+  const fs = require('fs');
+  const path = require('path');
+  const usage = '사용법: node validate.js <content/course.json | content/days/dayNN.json> [--strict]';
+  const args = process.argv.slice(2);
+  const strict = args.includes('--strict');
+  const audioStrict = args.includes('--final'); // 출시 전 최종 검사: 소리 누락도 오류
+  const file = args.find((a) => !a.startsWith('--'));
+  if (!file) { console.error(usage); process.exit(2); }
+
+  const readJson = (f) => JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, ''));
+  let data;
+  try { data = readJson(file); } catch (e) {
+    console.log(`실패  ${file}\n  [오류] JSON을 읽을 수 없습니다: ${e.message}`);
+    process.exit(1);
+  }
+
+  let r;
+  if (Array.isArray(data.days)) {
+    const dir = path.dirname(file);
+    const days = data.days.map((ref) => {
+      try { return readJson(path.join(dir, ref.file)); } catch (_) { return null; }
+    });
+    let audioIndex = {};
+    try { audioIndex = readJson(path.join(dir, '..', 'audio', 'index.json')).files || {}; } catch (_) { /* 목록 없음 → 전부 누락 */ }
+    let strokes = null;
+    try { strokes = readJson(path.join(dir, '..', 'strokes', 'strokes.json')).chars; } catch (_) { /* 획순 데이터 없음 → 글자 검사 생략 */ }
+    r = validateCourse(data, days, { audioIndex, audioStrict, strokes });
+  } else {
+    r = validateDay(data, {});
+  }
+  console.log(formatResult(file, r));
+  process.exit(r.errors.length || (strict && r.warnings.length) ? 1 : 0);
+}
+
+if (typeof module !== 'undefined' && module.exports) {
+  module.exports = { validateCourse, validateDay, formatResult, stepAudioTexts, STEP_TYPES };
+  if (typeof require !== 'undefined' && require.main === module) main();
+} else {
+  globalThis.validateCourse = validateCourse;
+  globalThis.validateDay = validateDay;
+  globalThis.formatResult = formatResult;
+  globalThis.stepAudioTexts = stepAudioTexts;
+}
+})();

@@ -1,0 +1,18 @@
+{
+  "n": 3,
+  "title": "일부러 틀리게 만든 예시",
+  "goal": "검사기가 오류를 잡는지 확인",
+  "type": "lesson",
+  "access": "premium",
+  "status": "draft",
+  "hint": "blur",
+  "estMinutes": "5분",
+  "steps": [
+    { "id": "d03-s01", "type": "choice", "prompt": "「か」는?", "items": ["카", "키", "쿠"], "answer": 3 },
+    { "id": "d03-s01", "type": "listen", "prompt": "들은 글자는?", "items": ["か", "き"], "anwser": 1 },
+    { "id": "d02-s03", "type": "order", "prompt": "순서대로", "items": ["か", "き", "く"], "answer": [1, 1, 2] },
+    { "id": "d03-s04", "type": "fill", "prompt": "「かお」 읽기", "answer": "카오" },
+    { "id": "d03-s05", "type": "match", "prompt": "연결", "items": [["か", "카"], ["が", "카"]] },
+    { "id": "d03-s06", "type": "speak", "prompt": "따라 말해 보세요" }
+  ]
+}

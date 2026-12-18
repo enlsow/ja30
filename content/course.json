@@ -1,0 +1,131 @@
+{
+    "id":  "ja-30days",
+    "title":  "30일 일본어 첫걸음",
+    "version":  2,
+    "rules":  {
+                  "dailyNewDays":  2,
+                  "dayStartsAt":  4
+              },
+    "days":  [
+                 {
+                     "n":  1,
+                     "file":  "days/day01.json"
+                 },
+                 {
+                     "n":  2,
+                     "file":  "days/day02.json"
+                 },
+                 {
+                     "n":  3,
+                     "file":  "days/day03.json"
+                 },
+                 {
+                     "n":  4,
+                     "file":  "days/day04.json"
+                 },
+                 {
+                     "n":  5,
+                     "file":  "days/day05.json"
+                 },
+                 {
+                     "n":  6,
+                     "file":  "days/day06.json"
+                 },
+                 {
+                     "n":  7,
+                     "file":  "days/day07.json"
+                 },
+                 {
+                     "n":  8,
+                     "file":  "days/day08.json"
+                 },
+                 {
+                     "n":  9,
+                     "file":  "days/day09.json"
+                 },
+                 {
+                     "n":  10,
+                     "file":  "days/day10.json"
+                 },
+                 {
+                     "n":  11,
+                     "file":  "days/day11.json"
+                 },
+                 {
+                     "n":  12,
+                     "file":  "days/day12.json"
+                 },
+                 {
+                     "n":  13,
+                     "file":  "days/day13.json"
+                 },
+                 {
+                     "n":  14,
+                     "file":  "days/day14.json"
+                 },
+                 {
+                     "n":  15,
+                     "file":  "days/day15.json"
+                 },
+                 {
+                     "n":  16,
+                     "file":  "days/day16.json"
+                 },
+                 {
+                     "n":  17,
+                     "file":  "days/day17.json"
+                 },
+                 {
+                     "n":  18,
+                     "file":  "days/day18.json"
+                 },
+                 {
+                     "n":  19,
+                     "file":  "days/day19.json"
+                 },
+                 {
+                     "n":  20,
+                     "file":  "days/day20.json"
+                 },
+                 {
+                     "n":  21,
+                     "file":  "days/day21.json"
+                 },
+                 {
+                     "n":  22,
+                     "file":  "days/day22.json"
+                 },
+                 {
+                     "n":  23,
+                     "file":  "days/day23.json"
+                 },
+                 {
+                     "n":  24,
+                     "file":  "days/day24.json"
+                 },
+                 {
+                     "n":  25,
+                     "file":  "days/day25.json"
+                 },
+                 {
+                     "n":  26,
+                     "file":  "days/day26.json"
+                 },
+                 {
+                     "n":  27,
+                     "file":  "days/day27.json"
+                 },
+                 {
+                     "n":  28,
+                     "file":  "days/day28.json"
+                 },
+                 {
+                     "n":  29,
+                     "file":  "days/day29.json"
+                 },
+                 {
+                     "n":  30,
+                     "file":  "days/day30.json"
+                 }
+             ]
+}

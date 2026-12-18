@@ -1,0 +1,13 @@
+strokes.json — 획순 데이터
+
+출처: KanjiVG (https://kanjivg.tagaini.net)
+Copyright (C) 2009-2023 Ulrich Apel.
+라이선스: Creative Commons Attribution-Share Alike 3.0 (CC BY-SA 3.0)
+https://creativecommons.org/licenses/by-sa/3.0/
+
+변경 사항: 공식 저장소(github.com/KanjiVG/kanjivg)의 kanji/*.svg 에서 히라가나와
+이 과정에 나오는 카타카나의 획 경로(path d)만 꺼내 하나의 JSON 파일로 모았습니다.
+(tools/fetch-strokes.ps1 로 다시 만들 수 있습니다)
+
+이 파일(strokes.json)은 원본과 같은 CC BY-SA 3.0 으로 배포됩니다.
+앱의 다른 코드와 학습 내용에는 이 라이선스가 적용되지 않습니다.

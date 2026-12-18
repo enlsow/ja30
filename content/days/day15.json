@@ -1,0 +1,15 @@
+{
+    "n":  15,
+    "title":  "복습 ③ 인사·자기소개·숫자·시간",
+    "goal":  "11~14일차에서 배운 내용 다시 풀기",
+    "type":  "review",
+    "access":  "free",
+    "status":  "ready",
+    "hint":  "dim",
+    "estMinutes":  5,
+    "review":  {
+                   "from":  11,
+                   "to":  14,
+                   "count":  10
+               }
+}

@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>콘텐츠 검사</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color: #222; }
+  h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin-top: 2rem; }
+  textarea { width: 100%; height: 160px; font: 13px/1.4 ui-monospace, Consolas, monospace; box-sizing: border-box; }
+  button { padding: .4rem 1rem; font-size: 15px; }
+  pre { background: #f6f6f6; padding: 1rem; white-space: pre-wrap; border-radius: 6px; }
+  .ok { color: #1a7f37; } .bad { color: #cf222e; }
+  table { border-collapse: collapse; width: 100%; font-size: 14px; }
+  td, th { border-bottom: 1px solid #ddd; padding: 4px 8px; text-align: left; }
+</style>
+</head>
+<body>
+<h1>콘텐츠 검사</h1>
+
+<h2>1. 프로젝트 콘텐츠 전체 검사</h2>
+<p>목차(content/course.json)와 모든 일차 파일, 소리 파일 목록(audio/index.json)을 함께 검사합니다.
+로컬 서버(tools\serve.ps1)로 열었을 때 동작합니다.</p>
+<p><label><input type="checkbox" id="final"> 출시 전 최종 검사 (소리 파일이 없는 문장도 오류로 처리)</label></p>
+<p><button id="runAll">전체 검사</button></p>
+<pre id="outAll">결과가 여기에 표시됩니다.</pre>
+<div id="summary"></div>
+
+<h2>2. 일차 파일 하나 검사</h2>
+<p>일차 JSON 파일을 고르거나(여러 개 가능) 붙여 넣으세요. 다른 일차와의 id 중복·소리 파일은 전체 검사에서 확인합니다.</p>
+<p><input type="file" id="files" accept=".json,application/json" multiple></p>
+<textarea id="text" placeholder='{"n": 3, "title": "...", "type": "lesson", ...}'></textarea>
+<p><button id="run">붙여 넣은 JSON 검사</button></p>
+<pre id="out">결과가 여기에 표시됩니다.</pre>
+
+<script src="validate.js"></script>
+<script>
+  const show = (el, results) => {
+    el.innerHTML = '';
+    for (const r of results) {
+      const div = document.createElement('div');
+      div.className = r.ok ? 'ok' : 'bad';
+      div.textContent = r.text + '\n\n';
+      el.appendChild(div);
+    }
+  };
+
+  async function getJson(path) {
+    const res = await fetch(path, { cache: 'no-cache' });
+    if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+    return res.json();
+  }
+
+  async function runAll() {
+    const out = document.getElementById('outAll');
+    const summary = document.getElementById('summary');
+    out.textContent = '검사 중…';
+    summary.innerHTML = '';
+    let course, days, audioIndex = {};
+    try {
+      course = await getJson('content/course.json');
+      days = await Promise.all(course.days.map((ref) => getJson(`content/${ref.file}`).catch(() => null)));
+    } catch (e) {
+      return show(out, [{ ok: false, text: `실패  content/course.json\n  [오류] ${e.message}\n  (로컬 서버로 열었는지 확인하세요)` }]);
+    }
+    try { audioIndex = (await getJson('audio/index.json')).files || {}; } catch (_) { /* 소리 목록 없음 → 전부 누락으로 표시 */ }
+    let strokes = null;
+    try { strokes = (await getJson('strokes/strokes.json')).chars; } catch (_) { /* 획순 데이터 없음 */ }
+    const r = validateCourse(course, days, { audioIndex, audioStrict: document.getElementById('final').checked, strokes: strokes || {} });
+    show(out, [{ ok: r.errors.length === 0, text: formatResult('전체 콘텐츠', r) }]);
+
+    // 일차별 요약 표
+    const rows = days.map((d, i) => {
+      if (!d) return `<tr><td>${i + 1}</td><td colspan="5" class="bad">파일을 읽지 못함</td></tr>`;
+      const steps = d.type === 'review' ? `복습 ${d.review.count}문제 (${d.review.from}~${d.review.to}일차)` : `${d.steps.length}단계`;
+      const texts = d.type === 'lesson' ? d.steps.flatMap(stepAudioTexts) : [];
+      const have = texts.filter((t) => audioIndex[t]).length;
+      const audio = texts.length ? `${have}/${texts.length}` : '-';
+      const errs = r.errors.filter((e) => e.path.startsWith(course.days[i].file)).length;
+      return `<tr><td>${d.n}</td><td>${d.title}</td><td>${d.status === 'draft' ? '임시' : '작성 완료'}</td><td>${steps}</td><td>${audio}</td><td class="${errs ? 'bad' : 'ok'}">${errs ? `오류 ${errs}` : '통과'}</td></tr>`;
+    }).join('');
+    summary.innerHTML = `<table><tr><th>일차</th><th>제목</th><th>상태</th><th>문제</th><th>소리</th><th>검사</th></tr>${rows}</table>`;
+  }
+
+  function checkOne(name, text) {
+    let data;
+    try { data = JSON.parse(text.replace(/^﻿/, '')); }
+    catch (e) { return { ok: false, text: `실패  ${name}\n  [오류] JSON을 읽을 수 없습니다: ${e.message}` }; }
+    const r = validateDay(data, { label: name });
+    return { ok: r.errors.length === 0, text: formatResult(name, r) };
+  }
+
+  document.getElementById('runAll').addEventListener('click', runAll);
+  document.getElementById('final').addEventListener('change', runAll);
+  document.getElementById('files').addEventListener('change', async (e) => {
+    const results = [];
+    for (const f of e.target.files) results.push(checkOne(f.name, await f.text()));
+    show(document.getElementById('out'), results);
+  });
+  document.getElementById('run').addEventListener('click', () => {
+    show(document.getElementById('out'), [checkOne('붙여 넣은 JSON', document.getElementById('text').value)]);
+  });
+  if (location.protocol.startsWith('http')) runAll();
+</script>
+</body>
+</html>

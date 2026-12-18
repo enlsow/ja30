@@ -1,0 +1,8 @@
+# 비밀 키 — 절대 공유하지 않음
+.env
+.env.*
+!.env.example
+
+# GitHub Pages는 저장소의 모든 파일을 사이트로 공개하므로 개발용 파일은 올리지 않음
+tools/
+review/

@@ -1,0 +1,1020 @@
+'use strict';
+/*
+ * 30일 일본어 첫걸음 — 앱
+ *
+ * 화면: 홈(30일 진도판) → 수업 → 결과
+ * 콘텐츠: content/course.json(목차) + content/days/dayNN.json  (validate.js로 검증 후 사용)
+ * 소리:   audio/index.json(텍스트 → mp3) — 파일이 없거나 실패하면 "음성을 불러오지 못했어요"
+ * 진행:   localStorage('ja30:progress') — 서버 없음, 새로고침해도 유지
+ *
+ * 해금 규칙 (course.json의 rules)
+ *   - 앞 일차를 끝내면 다음 일차가 열린다.
+ *   - 하루(새벽 dayStartsAt시 기준)에 새로 끝낼 수 있는 일차는 dailyNewDays개까지.
+ *   - 끝낸 일차는 언제든 다시 할 수 있고, 다시 해도 하루 제한에 세지 않는다.
+ *   - 정답률이 낮아도 다음 일차를 막지 않는다. 대신 복습을 권한다.
+ *
+ * 틀린 문제 복습
+ *   - 틀린 문제는 태그와 함께 복습 목록에 기록 → 다음 수업 앞부분에 1~2문제로 다시 낸다.
+ *   - 같은 문제를 두 번 연속 맞히면 목록에서 뺀다.
+ *
+ * 관리자 모드 (내용 확인용)
+ *   - 내 컴퓨터(localhost)에서 주소 끝에 ?admin 을 붙일 때만 켜진다. 배포한 주소에서는 ?admin 을 붙여도 무시된다.
+ *   - 모든 일차가 열리고, 문제를 건너뛰거나 정답을 바로 볼 수 있다.
+ *   - 빈 진행 기록으로 시작하며 아무것도 저장하지 않는다 (실제 학습 기록은 그대로).
+ */
+
+const PROGRESS_KEY = 'ja30:progress';
+const AUDIO_FAIL = '음성을 불러오지 못했어요';
+const LOW_ACCURACY = 0.6;      // 이보다 낮으면 복습을 권한다
+const WARMUP_MAX = 2;          // 수업 앞에 넣는 복습 문제 수
+const PRACTICE_MAX = 10;       // '틀린 문제 다시 풀기' 한 번에 푸는 문제 수
+const app = document.getElementById('app');
+
+// 관리자 모드: 로컬 개발 주소 + ?admin 일 때만
+const IS_LOCAL = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) || location.hostname.endsWith('.localhost');
+const ADMIN = IS_LOCAL && new URLSearchParams(location.search).has('admin');
+
+let course = null;             // course.json
+let days = [];                 // 일차 객체 (index = n-1)
+const stepIndex = new Map();   // step id → { step, n }
+let progress = null;
+let session = null;            // 진행 중인 수업
+
+// ───────── DOM 헬퍼 ─────────
+function h(tag, attrs, ...children) {
+  const el = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs || {})) {
+    if (v == null || v === false) continue;
+    if (k === 'class') el.className = v;
+    else if (k.startsWith('on')) el.addEventListener(k.slice(2), v);
+    else el.setAttribute(k, v === true ? '' : v);
+  }
+  for (const c of children.flat()) {
+    if (c == null || c === false) continue;
+    el.append(c instanceof Node ? c : String(c));
+  }
+  return el;
+}
+
+function render(...nodes) {
+  const band = ADMIN
+    ? h('div', { class: 'admin-band', role: 'note' },
+      h('span', {}, '🔧 관리자 모드 · 모든 일차 열림 · 기록 저장 안 됨'),
+      h('a', { href: location.pathname }, '끄기'))
+    : null;
+  app.replaceChildren(...[band, ...nodes].filter(Boolean));
+  window.scrollTo(0, 0);
+}
+
+const hasKana = (s) => /[぀-ヿ一-龯]/.test(s);
+const norm = (s) => s.normalize('NFKC').toLowerCase().replace(/\s+/g, '').replace(/[.!?。！？、,]+$/u, '');
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+
+function shuffled(arr) {
+  const a = arr.slice();
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+
+function fmtDuration(secs) {
+  const m = Math.floor(secs / 60);
+  const s = secs % 60;
+  return m ? `${m}분 ${s}초` : `${s}초`;
+}
+
+let toastTimer = null;
+function toast(msg) {
+  let el = document.getElementById('toast');
+  if (!el) {
+    el = h('div', { id: 'toast', class: 'toast', role: 'status', 'aria-live': 'polite' });
+    document.body.append(el);
+  }
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
+}
+
+// ───────── 소리 ─────────
+// "tts:텍스트" → audio/index.json에 등록된 mp3. 기기 음성합성은 쓰지 않는다(기기마다 소리가 달라서).
+let audioIndex = {};
+const audioBlobs = new Map(); // 파일 경로 → 미리 받아 둔 blob URL
+let currentAudio = null;
+
+async function loadAudioIndex() {
+  try {
+    const res = await fetch('audio/index.json', { cache: 'no-cache' });
+    if (res.ok) audioIndex = (await res.json()).files || {};
+  } catch (_) { /* 목록이 없으면 모든 소리가 '불러오지 못함'으로 처리된다 */ }
+}
+
+function audioFileFor(src) {
+  if (!src) return null;
+  return src.startsWith('tts:') ? audioIndex[src.slice(4).trim()] || null : src;
+}
+
+// 수업에 필요한 소리를 시작할 때 모두 받아 둔다 (버튼을 누르는 순간 바로 재생 → 아이폰 재생 차단 방지)
+function preloadAudio(steps) {
+  for (const step of steps) {
+    for (const t of stepAudioTexts(step)) {
+      const file = audioFileFor(`tts:${t}`);
+      if (!file || audioBlobs.has(file)) continue;
+      audioBlobs.set(file, null);
+      fetch(file)
+        .then((r) => (r.ok ? r.blob() : Promise.reject(new Error(r.status))))
+        .then((b) => audioBlobs.set(file, URL.createObjectURL(b)))
+        .catch(() => audioBlobs.delete(file));
+    }
+  }
+}
+
+function play(src, auto) {
+  stopAudio();
+  const file = audioFileFor(src);
+  if (!file) { toast(AUDIO_FAIL); return; }
+  const a = new Audio(audioBlobs.get(file) || file);
+  currentAudio = a;
+  let failed = false;
+  const fail = () => {
+    if (failed || currentAudio !== a) return;
+    failed = true;
+    toast(AUDIO_FAIL);
+  };
+  a.addEventListener('error', fail);
+  a.play().catch((e) => {
+    // 자동 재생이 브라우저 정책으로 막힌 경우는 조용히 넘어간다 (🔊 버튼으로 들을 수 있음)
+    if (auto && e && e.name === 'NotAllowedError') return;
+    fail();
+  });
+}
+
+function stopAudio() {
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+}
+
+const speakerBtn = (src, small) =>
+  h('button', { class: small ? 'speaker small' : 'speaker', 'aria-label': '소리 듣기', onclick: () => play(src) }, '🔊');
+
+// ───────── 날짜·규칙 ─────────
+function rules() {
+  return Object.assign({ dailyNewDays: 2, dayStartsAt: 4 }, course.rules || {});
+}
+
+// 학습 날짜: 새벽 dayStartsAt시 전은 전날로 친다
+function studyDate(d) {
+  const t = new Date((d ? new Date(d) : new Date()).getTime() - rules().dayStartsAt * 3600e3);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+
+// ───────── 진행 상태 ─────────
+function freshProgress() {
+  return { v: 1, courseId: course.id, completed: {}, review: {}, lastResult: null, lastVisit: null };
+}
+
+function loadProgress() {
+  if (ADMIN) return freshProgress(); // 관리자 모드는 저장된 기록을 읽지도 쓰지도 않는다
+  let p = null;
+  try { p = JSON.parse(localStorage.getItem(PROGRESS_KEY)); } catch (_) { /* 손상된 값 */ }
+  if (!p || p.v !== 1 || p.courseId !== course.id) p = freshProgress();
+  p.completed = p.completed || {};
+  p.review = p.review || {};
+  // 콘텐츠에서 사라진 문제는 복습 목록에서 정리
+  for (const id of Object.keys(p.review)) if (!stepIndex.has(id)) delete p.review[id];
+  return p;
+}
+
+function saveProgress() {
+  if (ADMIN) return;
+  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch (_) { /* 저장 불가(개인정보 보호 모드 등) */ }
+}
+
+const isDone = (n) => !!progress.completed[n];
+
+function newDaysToday() {
+  const today = studyDate();
+  return Object.values(progress.completed).filter((r) => r.firstAt && studyDate(r.firstAt) === today).length;
+}
+
+// done: 끝냄 / open: 오늘 할 수 있음 / tomorrow: 열릴 차례지만 오늘 제한에 걸림 / locked: 앞 일차가 남음
+function dayStatus(n) {
+  if (isDone(n)) return 'done';
+  if (ADMIN) return 'open';
+  if (n === 1 || isDone(n - 1)) return newDaysToday() >= rules().dailyNewDays ? 'tomorrow' : 'open';
+  return 'locked';
+}
+
+function nextDayN() {
+  const d = days.find((x) => !isDone(x.n));
+  return d ? d.n : null;
+}
+
+// 답할 때마다 복습 목록 갱신: 틀리면 추가(연속 정답 0), 목록에 있는 문제를 맞히면 +1, 2번 연속이면 졸업
+function recordAnswer(step, correct) {
+  if (step.type === 'info') return;
+  const rec = progress.review[step.id];
+  if (!correct) {
+    progress.review[step.id] = { tags: step.tags || [], streak: 0, wrongAt: new Date().toISOString() };
+  } else if (rec) {
+    rec.streak += 1;
+    if (rec.streak >= 2) delete progress.review[step.id];
+  }
+  saveProgress();
+}
+
+// 복습 목록에서 오래된 것부터 (특정 일차의 문제는 빼고)
+function reviewEntries(excludeN) {
+  return Object.entries(progress.review)
+    .filter(([id]) => stepIndex.has(id) && stepIndex.get(id).n !== excludeN)
+    .sort((a, b) => (a[1].wrongAt < b[1].wrongAt ? -1 : 1))
+    .map(([id]) => stepIndex.get(id));
+}
+
+function suggestReview() {
+  const r = progress.lastResult;
+  // 복습을 한 번 하고 나면 같은 수업에 대해서는 다시 권하지 않는다
+  return !!r && !r.reviewedAt && r.total > 0 && r.correct / r.total < LOW_ACCURACY && Object.keys(progress.review).length > 0;
+}
+
+// ───────── 홈: 30일 진도판 ─────────
+function renderHome() {
+  session = null;
+  stopAudio();
+  progress.lastVisit = new Date().toISOString();
+  saveProgress();
+
+  const doneCount = days.filter((d) => isDone(d.n)).length;
+  const nextN = nextDayN();
+  const status = nextN ? dayStatus(nextN) : null;
+  const reviewCount = Object.keys(progress.review).length;
+
+  // 오늘 수업 카드
+  let hero;
+  if (!nextN) {
+    hero = h('section', { class: 'hero' },
+      h('div', { class: 'hero-label' }, '30일 완주!'),
+      h('p', {}, '모든 일차를 끝냈어요. 정말 수고했어요 🎉'),
+      reviewCount ? h('button', { class: 'btn big', onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기`) : null);
+  } else {
+    const day = days[nextN - 1];
+    if (status === 'open') {
+      hero = h('section', { class: 'hero' },
+        h('div', { class: 'hero-label' }, `오늘의 수업 · ${nextN}일차${day.type === 'review' ? ' (복습일)' : ''}`),
+        h('div', { class: 'hero-title' }, day.title),
+        h('p', { class: 'muted' }, `${day.goal} · 약 ${day.estMinutes}분`),
+        h('button', { class: 'btn big', onclick: () => startDay(nextN) }, '오늘 수업 시작'));
+    } else {
+      hero = h('section', { class: 'hero rest' },
+        h('div', { class: 'hero-label' }, `다음 수업 · ${nextN}일차`),
+        h('div', { class: 'hero-title' }, '오늘은 여기까지! 내일 이어서 해요'),
+        h('p', { class: 'muted' }, `하루에 새 일차는 ${rules().dailyNewDays}개까지 열려요. 새벽 ${rules().dayStartsAt}시에 다시 열려요.`),
+        h('button', { class: 'btn big', disabled: true }, '내일 열려요'));
+    }
+  }
+
+  // 복습 권유 / 틀린 문제 다시 풀기
+  let reviewBox = null;
+  if (nextN && suggestReview()) {
+    reviewBox = h('section', { class: 'banner' },
+      h('div', {}, h('b', {}, '복습 먼저 해볼까요?'), h('div', { class: 'small muted' }, `지난 수업 정답률이 낮았어요. 복습할 문제 ${reviewCount}개`)),
+      h('button', { class: 'btn', onclick: startPractice }, '복습하기'));
+  } else if (reviewCount) {
+    reviewBox = h('button', { class: 'link-btn', onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기 ›`);
+  }
+
+  // 진도판
+  const cells = days.map((d) => {
+    const st = dayStatus(d.n);
+    const icon = { done: '✓', open: '▶', tomorrow: '🌙', locked: '🔒' }[st];
+    const label = { done: '완료', open: '오늘 가능', tomorrow: '내일 열림', locked: '잠김' }[st];
+    return h('button', {
+      class: `cell ${st}${d.type === 'review' ? ' review' : ''}`,
+      'aria-label': `${d.n}일차 ${d.title} · ${label}`,
+      onclick: () => onCellClick(d.n, st),
+    },
+    h('span', { class: 'cell-n' }, d.n),
+    h('span', { class: 'cell-icon', 'aria-hidden': 'true' }, icon),
+    d.type === 'review' ? h('span', { class: 'cell-tag' }, '복습') : null);
+  });
+
+  render(
+    h('header', { class: 'home-head' },
+      h('h1', {}, course.title),
+      h('p', { class: 'muted' }, `${doneCount} / ${days.length}일 완료`),
+      h('div', { class: 'meter', role: 'progressbar', 'aria-label': '전체 진도', 'aria-valuemin': 0, 'aria-valuemax': days.length, 'aria-valuenow': doneCount },
+        h('i', { style: `width:${(doneCount / days.length) * 100}%` }))),
+    hero,
+    reviewBox,
+    h('section', { class: 'board-wrap' },
+      h('h2', {}, '30일 진도판'),
+      h('div', { class: 'board' }, cells),
+      h('div', { class: 'legend small muted' },
+        h('span', {}, '✓ 완료'), h('span', {}, '▶ 오늘 가능'), h('span', {}, '🌙 내일 열림'), h('span', {}, '🔒 잠김'))),
+    // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
+    h('p', { class: 'credits small muted' },
+      '획순 데이터: ',
+      h('a', { href: 'https://kanjivg.tagaini.net', target: '_blank', rel: 'noopener' }, 'KanjiVG'),
+      ' (Ulrich Apel, ',
+      h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
+      ')'));
+}
+
+function onCellClick(n, st) {
+  if (st === 'locked') return toast('앞 일차를 끝내면 열려요');
+  if (st === 'tomorrow') return toast('오늘은 여기까지! 내일 이어서 해요');
+  startDay(n);
+}
+
+// ───────── 수업 만들기 ─────────
+function startDay(n, replace) {
+  const day = days[n - 1];
+  let items;
+  if (day.type === 'review') {
+    items = buildReviewDay(day);
+  } else {
+    const warmup = reviewEntries(n).slice(0, WARMUP_MAX).map((e) => ({ step: e.step, n: e.n, warmup: true }));
+    items = [...warmup, ...day.steps.map((s) => ({ step: s, n }))];
+  }
+  beginSession({ kind: 'day', day, items }, replace);
+}
+
+// 복습일: 범위 안의 문제에서 count개. 틀렸던 문제를 먼저 넣고 나머지는 무작위
+function buildReviewDay(day) {
+  const { from, to, count } = day.review;
+  const pool = [];
+  for (let n = from; n <= to; n++) {
+    const d = days[n - 1];
+    if (d && d.type === 'lesson') d.steps.filter((s) => s.type !== 'info').forEach((s) => pool.push({ step: s, n }));
+  }
+  // 틀린 문제를 먼저 넣고, 남은 자리는 범위 안의 일차를 돌아가며 한 문제씩 채운다 (특정 일차에 몰리지 않게)
+  const wrongIds = new Set(Object.keys(progress.review));
+  const picked = shuffled(pool.filter((x) => wrongIds.has(x.step.id))).slice(0, count);
+  const byDay = new Map();
+  for (const x of shuffled(pool.filter((x) => !wrongIds.has(x.step.id)))) {
+    if (!byDay.has(x.n)) byDay.set(x.n, []);
+    byDay.get(x.n).push(x);
+  }
+  const queues = shuffled([...byDay.values()]);
+  while (picked.length < count && queues.some((q) => q.length)) {
+    for (const q of queues) if (q.length && picked.length < count) picked.push(q.shift());
+  }
+  return shuffled(picked);
+}
+
+function startPractice(replace) {
+  const items = reviewEntries(null).slice(0, PRACTICE_MAX).map((e) => ({ step: e.step, n: e.n }));
+  if (!items.length) return toast('다시 풀 문제가 없어요');
+  beginSession({ kind: 'practice', day: null, items }, replace === true);
+}
+
+function beginSession(s, replace) {
+  session = Object.assign(s, { i: 0, results: [], startedAt: Date.now() });
+  preloadAudio(s.items.map((x) => x.step));
+  // 휴대폰 '뒤로' 버튼이 앱을 닫지 않고 홈으로 오도록 기록을 하나 쌓는다
+  if (replace) history.replaceState({ lesson: true }, '');
+  else history.pushState({ lesson: true }, '');
+  renderStep();
+}
+
+window.addEventListener('popstate', () => {
+  if (session) renderHome();
+});
+
+function quitLesson() {
+  if (confirm('수업을 그만둘까요?\n지금까지 푼 문제의 복습 기록은 남지만, 일차 완료는 되지 않아요.')) history.back();
+}
+
+// ───────── 문제 화면 ─────────
+function hintLevelFor(item) {
+  if (session.kind === 'day' && session.day) return session.day.hint;
+  const d = days[item.n - 1];
+  return d ? d.hint : 'show';
+}
+
+// 한글 발음 힌트: 초반은 보이기, 중반은 흐리게(눌러서 보기), 후반은 숨기기
+function readingEl(item) {
+  const { reading } = item.step;
+  if (!reading) return null;
+  const level = hintLevelFor(item);
+  if (level === 'hide' && !ADMIN) return null; // 관리자 모드는 검수용으로 숨긴 힌트도 흐리게 보여 준다
+  if (level === 'dim' || level === 'hide') {
+    const el = h('button', {
+      class: 'reading dim',
+      'aria-label': '발음 힌트 보기',
+      onclick: () => { el.classList.remove('dim'); el.removeAttribute('aria-label'); },
+    }, reading);
+    return el;
+  }
+  return h('p', { class: 'reading' }, reading);
+}
+
+function renderStep() {
+  stopAudio();
+  const item = session.items[session.i];
+  const { step } = item;
+  const isLast = session.i === session.items.length - 1;
+
+  const action = h('button', { class: 'btn' }, isLast ? '결과 보기' : '계속');
+  const feedbackSlot = h('div');
+  let hintEl = null;
+  let answered = false;
+
+  const next = () => {
+    session.i++;
+    if (session.i >= session.items.length) finishSession();
+    else renderStep();
+  };
+  action.onclick = next;
+
+  const api = {
+    action,
+    done(correct, correctText, note) {
+      if (answered) return;
+      answered = true;
+      session.results.push({ step, correct, correctText, note });
+      recordAnswer(step, correct);
+      if (hintEl) hintEl.remove();
+
+      feedbackSlot.replaceChildren(
+        h('div', { class: `feedback ${correct ? 'ok' : 'bad'}`, role: 'status' },
+          h('div', {},
+            h('h3', {}, correct ? pick(['정답이에요!', '좋아요!', '잘했어요!']) : '아쉬워요'),
+            !correct && correctText ? h('p', {}, '정답: ', h('b', { class: 'jp' }, correctText)) : null,
+            note ? h('p', {}, note) : null,
+            step.explanation ? h('p', {}, step.explanation) : null,
+            !correct ? h('p', { class: 'small muted' }, '다음 수업에서 한 번 더 나와요.') : null),
+          step.audio && step.type !== 'listen' ? speakerBtn(step.audio, true) : null));
+
+      // 듣기 문제가 아니면 답한 뒤에 소리를 들려준다 (미리 들려주면 정답이 노출됨)
+      if (step.audio && step.type !== 'listen') play(step.audio, true);
+
+      action.hidden = false;
+      action.disabled = false;
+      action.textContent = isLast ? '결과 보기' : '계속';
+      action.onclick = next;
+      action.focus({ preventScroll: true });
+    },
+  };
+
+  // 관리자 도구: 앞뒤 이동, 정답 보기
+  let adminBar = null;
+  if (ADMIN) {
+    const go = (to) => {
+      if (to < 0) return;
+      session.i = to;
+      if (to >= session.items.length) finishSession();
+      else renderStep();
+    };
+    const ans = answerText(step);
+    const ansBox = h('p', { class: 'admin-answer', hidden: true }, '정답: ', h('b', { class: 'jp' }, ans || '-'));
+    adminBar = h('div', { class: 'admin-bar small' },
+      h('span', { class: 'muted' }, `${session.i + 1}/${session.items.length} · ${step.id} · ${step.type}`),
+      h('button', { onclick: () => go(session.i - 1), disabled: session.i === 0 }, '◀ 이전'),
+      h('button', { onclick: () => go(session.i + 1) }, isLast ? '결과 ▶' : '다음 ▶'),
+      ans ? h('button', { onclick: () => { ansBox.hidden = !ansBox.hidden; } }, '정답 보기') : null,
+      ansBox);
+  }
+
+  const renderers = { info: renderInfo, choice: renderChoice, listen: renderListen, order: renderOrder, match: renderMatch, fill: renderFill };
+  const content = renderers[step.type](step, api);
+
+  if (step.hint) {
+    hintEl = h('button', {
+      class: 'hint-btn',
+      onclick: () => {
+        const box = h('p', { class: 'hint' }, '💡 ', step.hint);
+        hintEl.replaceWith(box);
+        hintEl = box;
+      },
+    }, '💡 힌트 보기');
+  }
+
+  const title = session.kind === 'practice' ? '틀린 문제 복습' : `${session.day.n}일차 · ${session.day.title}`;
+  const pct = (session.i / session.items.length) * 100;
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '수업 그만두기', onclick: quitLesson }, '✕'),
+      h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i },
+        h('i', { style: `width:${pct}%` }))),
+    adminBar,
+    h('div', { class: 'step' },
+      h('div', { class: 'step-meta small muted' },
+        title,
+        item.warmup ? h('span', { class: 'badge' }, `복습 · ${item.n}일차`) : null,
+        session.kind === 'day' && session.day.type === 'review' ? h('span', { class: 'badge' }, `${item.n}일차 문제`) : null),
+      h('p', { class: 'prompt' }, step.prompt),
+      readingEl(item),
+      content,
+      hintEl),
+    h('div', { class: 'footer' }, feedbackSlot, action));
+
+  if (step.type === 'listen' || step.type === 'info') {
+    if (step.audio) setTimeout(() => { if (session && session.items[session.i] === item) play(step.audio, true); }, 250);
+  }
+}
+
+// 관리자 모드에서 보여 줄 정답 글
+function answerText(step) {
+  switch (step.type) {
+    case 'choice': case 'listen': return step.items[step.answer];
+    case 'order': return step.answer.map((i) => step.items[i]).join(' ');
+    case 'fill': return step.answer.join(' / ');
+    case 'match': return step.items.map((p) => `${p[0]}=${p[1]}`).join(', ');
+    default: return null;
+  }
+}
+
+// ── 유형별 화면 ──
+function renderInfo(step) {
+  return step.audio ? speakerBtn(step.audio) : null;
+}
+
+function renderChoice(step, api) {
+  api.action.hidden = true;
+  const buttons = step.items.map((item, idx) =>
+    h('button', {
+      class: `opt${hasKana(item) ? ' jp kana' : ''}`,
+      onclick: () => {
+        buttons.forEach((b) => { b.disabled = true; });
+        buttons[step.answer].classList.add('ok');
+        if (idx !== step.answer) buttons[idx].classList.add('bad', 'shake');
+        api.done(idx === step.answer, step.items[step.answer]);
+      },
+    }, item));
+  return h('div', { class: 'options' }, buttons);
+}
+
+function renderListen(step, api) {
+  return h('div', { class: 'options' }, speakerBtn(step.audio), renderChoice(step, api));
+}
+
+function renderOrder(step, api) {
+  const picked = [];
+  let locked = false;
+  const slots = h('div', { class: 'tiles slots', 'aria-label': '내 답' });
+  const poolBtns = step.items.map((item, idx) =>
+    h('button', {
+      class: `tile${hasKana(item) ? ' jp' : ''}`,
+      onclick: () => { picked.push(idx); poolBtns[idx].disabled = true; draw(); },
+    }, item));
+
+  function draw() {
+    slots.replaceChildren(...picked.map((idx, pos) =>
+      h('button', {
+        class: `tile${hasKana(step.items[idx]) ? ' jp' : ''}`,
+        'aria-label': `${step.items[idx]} 빼기`,
+        onclick: () => {
+          if (locked) return;
+          picked.splice(pos, 1);
+          poolBtns[idx].disabled = false;
+          draw();
+        },
+      }, step.items[idx])));
+    api.action.disabled = picked.length !== step.items.length;
+  }
+
+  api.action.textContent = '확인';
+  api.action.onclick = () => {
+    locked = true;
+    poolBtns.forEach((b) => { b.disabled = true; });
+    slots.querySelectorAll('button').forEach((b) => { b.disabled = true; });
+    // 같은 글자가 두 번 나와도 맞게 보이도록 번호가 아닌 글자로 비교
+    const mine = picked.map((i) => step.items[i]).join('\u0000');
+    const right = step.answer.map((i) => step.items[i]);
+    const ok = mine === right.join('\u0000');
+    slots.classList.add(ok ? 'ok' : 'bad');
+    if (!ok) slots.classList.add('shake');
+    api.done(ok, right.join(' '));
+  };
+  draw();
+  return h('div', { class: 'step' }, slots, h('div', { class: 'tiles pool' }, poolBtns));
+}
+
+function renderMatch(step, api) {
+  api.action.hidden = true;
+  const pairs = step.items;
+  let order = shuffled(pairs.map((_, i) => i));
+  if (pairs.length > 1 && order.every((v, i) => v === i)) order.reverse();
+
+  let selected = null;
+  let mistakes = 0;
+  let matched = 0;
+
+  function choose(side, idx, btn) {
+    if (selected && selected.btn === btn) {
+      btn.classList.remove('sel');
+      selected = null;
+      return;
+    }
+    if (!selected || selected.side === side) {
+      if (selected) selected.btn.classList.remove('sel');
+      selected = { side, idx, btn };
+      btn.classList.add('sel');
+      return;
+    }
+    const a = selected;
+    selected = null;
+    a.btn.classList.remove('sel');
+    if (a.idx === idx) {
+      [a.btn, btn].forEach((b) => { b.classList.add('ok'); b.disabled = true; });
+      if (hasKana(pairs[idx][0])) play(`tts:${pairs[idx][0]}`, true);
+      matched++;
+      if (matched === pairs.length) api.done(mistakes === 0, null, mistakes ? `${mistakes}번 틀렸어요. 다음엔 한 번에!` : null);
+    } else {
+      mistakes++;
+      [a.btn, btn].forEach((b) => {
+        b.classList.add('bad', 'shake');
+        setTimeout(() => b.classList.remove('bad', 'shake'), 600);
+      });
+    }
+  }
+
+  const mk = (side, idx, text) => {
+    const b = h('button', { class: `opt${hasKana(text) ? ' jp kana' : ''}` }, text);
+    b.onclick = () => choose(side, idx, b);
+    return b;
+  };
+  return h('div', { class: 'match' },
+    h('div', { class: 'col' }, pairs.map((p, i) => mk('L', i, p[0]))),
+    h('div', { class: 'col' }, order.map((i) => mk('R', i, pairs[i][1]))));
+}
+
+function renderFill(step, api) {
+  const input = h('input', {
+    class: 'fill', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
+    enterkeyhint: 'done', placeholder: '여기에 입력', 'aria-label': '답 입력',
+  });
+  input.addEventListener('input', () => { api.action.disabled = input.value.trim() === ''; });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && !api.action.disabled) {
+      e.preventDefault();
+      api.action.click();
+    }
+  });
+  api.action.textContent = '확인';
+  api.action.disabled = true;
+  api.action.onclick = () => {
+    input.disabled = true;
+    const ok = step.answer.some((a) => norm(a) === norm(input.value));
+    input.classList.add(ok ? 'ok' : 'bad');
+    if (!ok) input.classList.add('shake');
+    api.done(ok, step.answer[0]);
+  };
+  setTimeout(() => input.focus(), 50);
+  return input;
+}
+
+// ───────── 따라 쓰기: 수업 끝에 그날 틀린 단어를 손으로 써 본다 ─────────
+// 획순 데이터: KanjiVG (CC BY-SA 3.0) → strokes/strokes.json  { chars: { 'あ': ['M..', ...] } }  109×109 칸
+const WRITE_MAX = 3;              // 한 수업에 쓰는 단어 수 (5분 수업을 넘기지 않도록)
+const CELL = 109;
+const STROKE_COLORS = ['#e0533d', '#2f6fde', '#23874d', '#d48a00', '#8a4fd1', '#0e9aa7'];
+const SVG_NS = 'http://www.w3.org/2000/svg';
+let strokeData = {};
+
+async function loadStrokes() {
+  try {
+    const res = await fetch('strokes/strokes.json', { cache: 'no-cache' });
+    if (res.ok) strokeData = (await res.json()).chars || {};
+  } catch (_) { /* 획순 데이터가 없으면 따라 쓰기를 건너뛴다 */ }
+}
+
+// 일차 완료 기록 (한 수업에 한 번). 따라 쓰기 도중 '뒤로'를 눌러도 완료는 남도록 문제를 다 푼 순간 기록한다.
+// 돌려주는 값: 이번 기록 전의 완료 기록 (처음이면 undefined)
+function recordDayCompletion() {
+  if (session.recorded) return session.prevRecord;
+  const { day, results } = session;
+  const correct = results.filter((r) => r.correct).length;
+  const total = results.length;
+  const now = new Date().toISOString();
+  const prev = progress.completed[day.n];
+  progress.completed[day.n] = {
+    firstAt: prev ? prev.firstAt : now,
+    at: now,
+    correct,
+    total,
+    best: Math.max(correct, prev ? prev.best : 0),
+    plays: (prev ? prev.plays : 0) + 1,
+  };
+  progress.lastResult = { n: day.n, correct, total, at: now };
+  saveProgress();
+  session.recorded = true;
+  session.prevRecord = prev;
+  return prev;
+}
+
+// 일차 수업이 끝나면: 틀린 문제 중 쓸 단어가 있으면 따라 쓰기 → 결과, 없으면 바로 결과
+function finishSession() {
+  if (session.kind === 'day') recordDayCompletion();
+  if (session.kind === 'day' && !session.writing) {
+    const words = [];
+    for (const r of session.results) {
+      const w = r.step.write;
+      if (r.correct || !w || words.includes(w) || ![...w].every((ch) => strokeData[ch])) continue;
+      words.push(w);
+      if (words.length >= WRITE_MAX) break;
+    }
+    if (words.length) {
+      session.writing = { words, i: 0, done: 0 };
+      return renderWriting();
+    }
+  }
+  renderResult();
+}
+
+function svgEl(tag, attrs) {
+  const e = document.createElementNS(SVG_NS, tag);
+  for (const k in attrs) e.setAttribute(k, attrs[k]);
+  return e;
+}
+
+// 글자 배치: 3자까지 한 줄, 4~6자는 두 줄 (휴대폰에서 한 칸이 손가락으로 쓰기에 너무 작아지지 않게)
+function writeLayout(word) {
+  const n = [...word].length;
+  const perRow = n <= 3 ? n : Math.ceil(n / 2);
+  const rows = Math.ceil(n / perRow);
+  return { n, perRow, rows, maxWidth: Math.min(420, perRow * (rows > 1 ? 150 : 220)) };
+}
+
+// 단어를 획마다 색·번호를 붙여 그린다. 돌려주는 값: 그린 path들 (쓰는 순서)
+function drawStrokes(svg, word, { width, faint, grid }) {
+  const { perRow, rows } = writeLayout(word);
+  svg.setAttribute('viewBox', `0 0 ${perRow * CELL} ${rows * CELL}`);
+  svg.replaceChildren();
+  const paths = [];
+  [...word].forEach((ch, ci) => {
+    const g = svgEl('g', { transform: `translate(${(ci % perRow) * CELL},${Math.floor(ci / perRow) * CELL})` });
+    if (grid) {
+      const dash = { stroke: 'var(--line)', 'stroke-width': 1, 'stroke-dasharray': '3 4' };
+      g.append(svgEl('line', Object.assign({ x1: CELL / 2, y1: 4, x2: CELL / 2, y2: CELL - 4 }, dash)));
+      g.append(svgEl('line', Object.assign({ x1: 4, y1: CELL / 2, x2: CELL - 4, y2: CELL / 2 }, dash)));
+      g.append(svgEl('rect', { x: 0, y: 0, width: CELL, height: CELL, fill: 'none', stroke: 'var(--line)', 'stroke-width': 1.5 }));
+    }
+    const strokes = strokeData[ch] || [];
+    const marks = [];
+    strokes.forEach((d, si) => {
+      const color = STROKE_COLORS[si % STROKE_COLORS.length];
+      const p = svgEl('path', { d, fill: 'none', stroke: color, 'stroke-width': width, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: faint ? 0.28 : 1 });
+      g.append(p);
+      paths.push(p);
+      // 획이 시작하는 곳에 번호
+      const m = d.match(/^M\s*(-?[\d.]+)[ ,]*(-?[\d.]+)/);
+      if (m) {
+        marks.push(svgEl('circle', { cx: +m[1], cy: +m[2], r: 6.5, fill: color, opacity: faint ? 0.6 : 1 }));
+        const t = svgEl('text', { x: +m[1], y: +m[2] + 3.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#fff', 'font-family': 'system-ui, sans-serif' });
+        t.textContent = si + 1;
+        marks.push(t);
+      }
+    });
+    g.append(...marks); // 번호가 획 위에 오도록 마지막에
+    svg.append(g);
+  });
+  return paths;
+}
+
+let padResize = null;
+
+function renderWriting() {
+  stopAudio();
+  const wr = session.writing;
+  const word = wr.words[wr.i];
+  const { perRow, rows, maxWidth } = writeLayout(word);
+
+  // 위: 따라 쓸 단어 (획마다 색·번호)
+  const model = document.createElementNS(SVG_NS, 'svg');
+  model.setAttribute('class', 'write-model-svg');
+  const modelPaths = drawStrokes(model, word, { width: 5, faint: false, grid: false });
+  let playing = false;
+  const playOrder = async () => {
+    if (playing) return;
+    playing = true;
+    modelPaths.forEach((p) => { const L = p.getTotalLength(); p.style.transition = 'none'; p.style.strokeDasharray = L; p.style.strokeDashoffset = L; });
+    for (const p of modelPaths) {
+      await new Promise((r) => requestAnimationFrame(r));
+      p.style.transition = 'stroke-dashoffset .6s ease-in-out';
+      p.style.strokeDashoffset = 0;
+      await new Promise((r) => setTimeout(r, 700));
+    }
+    playing = false;
+  };
+  const legend = h('div', { class: 'write-legend small muted' }, [...word].map((ch) =>
+    h('span', {}, h('b', { class: 'jp' }, ch), ` ${(strokeData[ch] || []).length}획`)));
+  const audioFile = audioIndex[word] ? `tts:${word}` : null;
+  const modelBox = h('section', { class: 'write-model', 'aria-label': `따라 쓸 단어 ${word}와 획순` },
+    model, legend,
+    h('div', { class: 'write-model-btns' },
+      h('button', { class: 'chip-btn', onclick: playOrder }, '▶ 획순 보기'),
+      audioFile ? speakerBtn(audioFile, true) : null));
+
+  // 아래: 쓰는 칸 (흐린 안내 + 캔버스)
+  const guide = document.createElementNS(SVG_NS, 'svg');
+  guide.setAttribute('class', 'write-guide');
+  guide.setAttribute('aria-hidden', 'true');
+  drawStrokes(guide, word, { width: 7, faint: true, grid: true });
+  const canvas = h('canvas', { class: 'write-canvas', 'aria-label': '글씨 쓰는 칸. 손가락이나 마우스로 쓰세요' });
+  const pad = h('div', { class: 'write-pad', style: `aspect-ratio:${perRow} / ${rows};max-width:${maxWidth}px` }, guide, canvas);
+
+  // 손가락·마우스·펜을 같은 방식으로 (Pointer Events)
+  const ctx = canvas.getContext('2d');
+  let lines = [];      // 0~1 비율 좌표로 저장 → 화면 크기가 바뀌어도 다시 그린다
+  let cur = null;
+  let writable = true;
+  const redraw = () => {
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    ctx.lineWidth = (canvas.height / rows) * 0.06;
+    ctx.strokeStyle = getComputedStyle(document.body).getPropertyValue('--fg').trim() || '#26211d';
+    for (const s of lines) {
+      ctx.beginPath();
+      s.forEach((pt, i) => { const x = pt.x * canvas.width, y = pt.y * canvas.height; if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); });
+      if (s.length === 1) ctx.lineTo(s[0].x * canvas.width + 0.5, s[0].y * canvas.height);
+      ctx.stroke();
+    }
+  };
+  const resize = () => {
+    if (!canvas.isConnected) return;
+    const r = canvas.getBoundingClientRect();
+    const dpr = window.devicePixelRatio || 1;
+    canvas.width = Math.max(1, Math.round(r.width * dpr));
+    canvas.height = Math.max(1, Math.round(r.height * dpr));
+    redraw();
+  };
+  const pos = (e) => { const r = canvas.getBoundingClientRect(); return { x: (e.clientX - r.left) / r.width, y: (e.clientY - r.top) / r.height }; };
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!writable) return;
+    e.preventDefault();
+    canvas.setPointerCapture(e.pointerId);
+    cur = [pos(e)];
+    lines.push(cur);
+    redraw();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!cur) return;
+    e.preventDefault();
+    for (const ev of (e.getCoalescedEvents ? e.getCoalescedEvents() : [e])) cur.push(pos(ev));
+    redraw();
+  });
+  const endLine = () => { cur = null; };
+  canvas.addEventListener('pointerup', endLine);
+  canvas.addEventListener('pointercancel', endLine);
+  const clear = () => { lines = []; redraw(); };
+
+  if (padResize) window.removeEventListener('resize', padResize);
+  padResize = resize;
+  window.addEventListener('resize', padResize);
+
+  // 단계: 1 따라 쓰기 → 2 안 보고 쓰기 → 3 겹쳐 보고 스스로 확인
+  const phaseEl = h('p', { class: 'write-phase' });
+  const noteEl = h('p', { class: 'small muted write-note' });
+  const btns = h('div', { class: 'write-btns' });
+  const btn = (text, cls, onclick) => h('button', { class: `btn${cls ? ' ' + cls : ''}`, onclick }, text);
+  const setGuide = (mode) => guide.setAttribute('class', `write-guide${mode ? ' ' + mode : ''}`);
+
+  const nextWord = () => {
+    wr.done++;
+    wr.i++;
+    if (wr.i < wr.words.length) renderWriting();
+    else { window.removeEventListener('resize', padResize); padResize = null; renderResult(); }
+  };
+  const phase1 = () => {
+    writable = true; clear();
+    modelBox.hidden = false; setGuide('');
+    phaseEl.textContent = '① 흐린 글자 위에 따라 쓰세요';
+    noteEl.textContent = '색과 번호 순서대로 써요. 휴대폰은 손가락, 컴퓨터는 마우스를 누른 채 움직이면 써져요.';
+    btns.replaceChildren(btn('지우기', 'secondary', clear), btn('다음', '', phase2));
+  };
+  const phase2 = () => {
+    writable = true; clear();
+    modelBox.hidden = true; setGuide('off');
+    phaseEl.textContent = '② 이번엔 안 보고 써 보세요';
+    noteEl.textContent = '';
+    btns.replaceChildren(btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => { modelBox.hidden = !modelBox.hidden; }), btn('다 썼어요', '', phase3));
+  };
+  const phase3 = () => {
+    writable = false;
+    modelBox.hidden = false; setGuide('compare');
+    phaseEl.textContent = '본보기와 겹쳐 봤어요. 맞게 썼나요?';
+    noteEl.textContent = '흐린 색이 본보기, 진한 색이 내가 쓴 글씨예요.';
+    btns.replaceChildren(btn('다시 쓸래요', 'secondary', phase2), btn(wr.i + 1 < wr.words.length ? '맞게 썼어요 · 다음 단어' : '맞게 썼어요', '', nextWord));
+  };
+
+  const skip = () => { if (padResize) window.removeEventListener('resize', padResize); padResize = null; renderResult(); };
+  render(
+    h('div', { class: 'topbar' },
+      h('div', { class: 'write-title' }, `✍️ 틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
+      h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
+    h('div', { class: 'step' }, modelBox, phaseEl, noteEl, pad),
+    h('div', { class: 'footer' }, btns));
+  requestAnimationFrame(resize);
+  phase1();
+}
+
+// ───────── 결과 ─────────
+function renderResult() {
+  stopAudio();
+  const { kind, day, results, startedAt } = session;
+  const total = results.length;
+  const correct = results.filter((r) => r.correct).length;
+  const secs = Math.round((Date.now() - startedAt) / 1000);
+  const low = total > 0 && correct / total < LOW_ACCURACY;
+  const reviewLeft = Object.keys(progress.review).length;
+
+  let nextMsg = null;
+  if (kind === 'practice' && progress.lastResult) {
+    progress.lastResult.reviewedAt = new Date().toISOString();
+    saveProgress();
+  }
+  if (kind === 'day') {
+    const prev = recordDayCompletion();
+
+    if (day.n === days.length) nextMsg = h('p', { class: 'next-msg' }, '🎉 30일 코스를 모두 끝냈어요!');
+    else if (!prev) {
+      const st = dayStatus(day.n + 1);
+      if (st === 'open') nextMsg = h('p', { class: 'next-msg' }, `🔓 ${day.n + 1}일차가 열렸어요`);
+      else if (st === 'tomorrow') nextMsg = h('p', { class: 'next-msg' }, '오늘은 여기까지! 내일 이어서 해요');
+    }
+  }
+
+  const wrong = results.filter((r) => !r.correct);
+  const nextOpen = kind === 'day' && day.n < days.length && dayStatus(day.n + 1) === 'open';
+
+  render(h('div', { class: 'result' },
+    h('div', { class: 'emoji', 'aria-hidden': 'true' }, correct === total ? '🎉' : '👏'),
+    h('h1', {}, kind === 'practice' ? '복습 끝!' : `${day.n}일차 완료!`),
+    h('p', { class: 'score' }, `${correct} / ${total}`),
+    h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
+    session.writing && session.writing.done ? h('p', { class: 'muted small' }, `✍️ 틀린 단어 ${session.writing.done}개를 직접 써 봤어요`) : null,
+    nextMsg,
+    low && reviewLeft
+      ? h('section', { class: 'banner' },
+        h('div', {}, h('b', {}, '복습 먼저 해볼까요?'), h('div', { class: 'small muted' }, '틀린 문제를 한 번 더 풀면 훨씬 오래 기억나요.')),
+        h('button', { class: 'btn', onclick: () => startPractice(true) }, '복습하기'))
+      : null,
+    wrong.length
+      ? h('section', { class: 'card' },
+        h('h2', {}, '다시 볼 문제'),
+        h('ul', { class: 'review' }, wrong.map((r) =>
+          h('li', {},
+            h('div', {}, r.step.prompt.split('\n')[0]),
+            r.correctText ? h('div', { class: 'muted' }, '정답: ', h('b', { class: 'jp' }, r.correctText)) : null,
+            r.note ? h('div', { class: 'muted' }, r.note) : null,
+            r.step.tags && r.step.tags.length ? h('div', { class: 'tags' }, r.step.tags.map((t) => h('span', { class: 'tag' }, t))) : null))))
+      : h('p', {}, '모두 맞혔어요. 완벽해요!'),
+    kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
+    h('div', { class: 'footer' },
+      nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작`) : null,
+      h('button', { class: `btn${nextOpen ? ' secondary' : ''}`, onclick: () => history.back() }, '진도판으로'),
+      kind === 'day' ? h('button', { class: 'btn secondary', onclick: () => startDay(day.n, true) }, '다시 하기') : null)));
+}
+
+// ───────── 오류 화면 ─────────
+function renderError(title, lines, retry) {
+  render(h('div', { class: 'error' },
+    h('h1', {}, title),
+    h('pre', {}, lines.join('\n')),
+    retry ? h('button', { class: 'btn', onclick: boot }, '다시 시도') : null));
+}
+
+// ───────── 시작 ─────────
+async function fetchJson(path) {
+  const res = await fetch(path, { cache: 'no-cache' });
+  if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
+  return res.json();
+}
+
+async function boot() {
+  render(h('p', { class: 'muted center' }, '불러오는 중…'));
+  try {
+    course = await fetchJson('content/course.json');
+    days = await Promise.all(course.days.map((ref) => fetchJson(`content/${ref.file}`)));
+  } catch (e) {
+    return renderError('콘텐츠를 불러오지 못했어요', [String(e.message || e)], true);
+  }
+
+  // 소리 누락은 검사기(check.html)에서 잡고, 앱은 구조 오류만 막는다
+  const { errors, warnings } = validateCourse(course, days);
+  warnings.forEach((w) => console.warn('[콘텐츠 경고]', w.path, w.msg));
+  if (errors.length) return renderError('콘텐츠에 오류가 있어요', errors.map((e) => `${e.path}\n  ${e.msg}`));
+
+  stepIndex.clear();
+  for (const d of days) if (d.type === 'lesson') for (const s of d.steps) stepIndex.set(s.id, { step: s, n: d.n });
+
+  await Promise.all([loadAudioIndex(), loadStrokes()]);
+  progress = loadProgress();
+  history.replaceState({ home: true }, '');
+  renderHome();
+}
+
+boot();
+
+if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('sw.js').catch((e) => console.warn('서비스워커 등록 실패', e));
+  });
+}

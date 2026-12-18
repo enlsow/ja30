@@ -1,0 +1,15 @@
+{
+    "n":  10,
+    "title":  "복습 ② 히라가나 전체",
+    "goal":  "1~9일차에서 배운 내용 다시 풀기",
+    "type":  "review",
+    "access":  "free",
+    "status":  "ready",
+    "hint":  "show",
+    "estMinutes":  5,
+    "review":  {
+                   "from":  1,
+                   "to":  9,
+                   "count":  10
+               }
+}

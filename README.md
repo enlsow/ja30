@@ -1,0 +1,105 @@
+# 30일 일본어 첫걸음 (PWA)
+
+일본어를 처음 배우는 한국인 성인이 하루 5분씩 30일 공부하는 웹앱. 빌드 도구 없이 HTML·CSS·JS만으로 동작합니다.
+
+## 실행
+
+```powershell
+powershell -ExecutionPolicy Bypass -File tools\serve.ps1
+```
+
+브라우저(크롬·엣지)에서 http://localhost:8765/ 를 엽니다. 콘텐츠 검사는 http://localhost:8765/check.html
+(Claude 앱 안의 미리보기 창은 소리가 나오지 않으니 일반 브라우저로 확인하세요.)
+
+## 구성
+
+| 파일 | 역할 |
+|---|---|
+| `index.html`, `style.css`, `app.js` | 앱 (30일 진도판 → 수업 → 결과) |
+| `content/course.json` | 목차: 코스 정보, 해금 규칙, 일차 파일 목록 |
+| `content/days/dayNN.json` | 일차별 내용 |
+| `validate.js`, `check.html` | 콘텐츠 검사기 (소리 파일 누락까지 검사) |
+| `audio/` | 소리 파일과 목록 — `tools/make-audio.ps1`이 만듦 |
+| `strokes/strokes.json` | 따라 쓰기용 획순 데이터 — KanjiVG (CC BY-SA 3.0), `tools/fetch-strokes.ps1`이 만듦 |
+| `review/검수목록.csv` | 원어민 검수용 표 — `tools/make-review-sheet.ps1`이 만듦 |
+| `sw.js`, `manifest.webmanifest`, `icons/` | PWA (설치, 오프라인, 소리 미리 받기) |
+| `tools/` | 개발용 스크립트 (배포하지 않음) |
+| `.env` | 음성합성 키 (공유·배포 금지, `.gitignore`에 포함) |
+
+## 학습 규칙 (course.json `rules`, app.js 상단)
+
+- 앞 일차를 끝내면 다음 일차가 열린다. 하루(새벽 4시 기준)에 새로 끝낼 수 있는 일차는 2개까지.
+- 끝낸 일차는 언제든 다시 할 수 있고, 다시 해도 하루 제한에 세지 않는다.
+- 틀린 문제는 태그와 함께 복습 목록에 저장 → 다음 수업 앞에 1~2문제로 다시 출제 → 두 번 연속 맞히면 목록에서 빠짐.
+- 정답률 60% 미만이면 "복습 먼저 해볼까요?"를 권하지만 다음 일차는 막지 않는다.
+- 5·10·15·20·25일차는 복습일: 정해진 범위의 문제를 앱이 섞어 출제 (틀린 문제 우선).
+- 진행 상황은 브라우저 저장소(`localStorage`의 `ja30:progress`)에 저장. 서버 없음.
+
+## 따라 쓰기
+
+- 일차 수업(복습일 포함)을 다 풀면, 그날 틀린 문제의 `write` 단어를 최대 3개까지 손으로 써 본다 (결과 화면 전, "건너뛰기" 가능).
+- ① 흐린 본보기 위에 따라 쓰기 → ② 안 보고 쓰기 → ③ 본보기와 겹쳐 보고 "맞게 썼어요 / 다시 쓸래요"를 스스로 선택. 자동 채점은 없다.
+- 위쪽 본보기는 획마다 색과 번호, "▶ 획순 보기"로 한 획씩 그려진다. 휴대폰은 손가락, 컴퓨터는 마우스로 쓴다.
+- 일차 완료는 문제를 다 푼 순간 기록된다 (따라 쓰기를 건너뛰거나 도중에 나가도 완료).
+- 새 글자가 필요하면 `powershell -ExecutionPolicy Bypass -File tools\fetch-strokes.ps1` (KanjiVG에서 다시 받음). 출처 표기는 홈 화면 아래와 `strokes/LICENSE.txt`.
+
+## 일차 파일 형식
+
+```jsonc
+{
+  "n": 2, "title": "か행 かきくけこ", "goal": "…",
+  "type": "lesson",          // lesson(수업) | review(복습일)
+  "access": "free",          // free | paid  — 나중에 결제를 붙일 때 사용 (지금은 표시만)
+  "status": "ready",         // draft(임시) | ready(작성 완료)
+  "hint": "show",            // 한글 발음 힌트: show(보이기) | dim(흐리게, 눌러서 보기) | hide(숨기기)
+  "estMinutes": 5,
+  "steps": [ … ]             // 복습일은 steps 대신 "review": { "from": 1, "to": 4, "count": 10 }
+}
+```
+
+- 문제 유형: `info`, `choice`, `listen`, `order`, `match`, `fill`
+- 문제 id는 `d02-s01`처럼 일차 번호로 시작 (복습 기록이 id로 저장되므로 한 번 정하면 바꾸지 않기)
+- `reading`: 한글 발음 힌트. 일차의 `hint` 단계에 따라 보이기/흐리게/숨기기
+- `audio`: `"tts:あか"`처럼 읽을 일본어. 소리 파일이 없거나 재생에 실패하면 "음성을 불러오지 못했어요"
+- `write`: 이 문제를 틀리면 수업 끝에 따라 써 볼 단어 (히라가나·카타카나 1~6자). 없으면 따라 쓰기에서 빠짐
+- `tags`: 틀린 문제를 분류하는 태그 (예: `장음`, `ん`). 결과 화면에 표시
+
+## 콘텐츠를 고친 뒤
+
+1. **소리 만들기** — `.env`에 키를 적고(아래), 고친 일차만:
+   ```powershell
+   powershell -ExecutionPolicy Bypass -File tools\make-audio.ps1 -Days 3-4
+   ```
+   이미 있는 파일은 건너뜁니다 (원어민 녹음으로 바꿔 넣은 파일을 보호). `-DryRun`으로 목록만 확인.
+2. **검사** — http://localhost:8765/check.html 에서 오류 0개 확인. 아직 안 만든 소리는 개수만 따로 표시되고,
+   출시 전에는 "출시 전 최종 검사"를 켜서 소리 누락까지 오류 0개인지 확인
+3. **검수 목록** — `powershell -ExecutionPolicy Bypass -File tools\make-review-sheet.ps1` → `review\검수목록.csv`
+
+## 음성 키 (.env)
+
+`.env.example`을 참고해 프로젝트 폴더의 `.env`에 적습니다.
+
+```
+AZURE_SPEECH_KEY=발급받은 키
+AZURE_SPEECH_REGION=koreacentral
+```
+
+- `.env`는 `.gitignore`에 들어 있고, 로컬 서버(`serve.ps1`)도 내보내지 않습니다.
+- 배포할 때 `.env`와 `tools/`는 올리지 마세요.
+
+## 관리자 모드 (내용 확인용)
+
+http://localhost:8765/?admin — 내 컴퓨터(localhost, 127.0.0.1)에서만 켜집니다.
+
+- 30일 전체가 열리고 하루 제한이 없습니다. 문제 위 도구 줄에서 ◀ 이전 / 다음 ▶ / 정답 보기.
+- 21~30일차에서 숨기는 한글 발음 힌트도 흐리게 보여 줍니다 (검수용).
+- 빈 기록으로 시작하고 **아무것도 저장하지 않습니다.** 실제 학습 기록은 그대로이고, 새로고침하면 관리자 모드 안의 기록은 사라집니다.
+- 다음 수업 앞에 붙는 복습 문제는 실제 기록이 없으므로 나오지 않습니다.
+- 위의 보라색 띠의 "끄기"를 누르면 일반 모드로 돌아갑니다.
+- 배포한 주소(예: github.io)나 같은 와이파이의 휴대폰(192.168.x.x)에서는 `?admin`을 붙여도 무시됩니다.
+
+## 배포할 때
+
+1. 앱 파일을 고쳤으면 `sw.js`의 `CACHE` 번호를 올리세요. 설치한 앱이 다음 실행 때 새 버전과 모든 소리 파일을 받습니다.
+2. 배포한 주소 뒤에 `?admin`을 붙여 열어 보고, 보라색 "관리자 모드" 띠가 **나오지 않는지** 확인하세요.
+3. `.env`와 `tools/`는 올리지 마세요.

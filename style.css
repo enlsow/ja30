@@ -330,3 +330,15 @@ input.fill.bad { border-color: var(--bad); background: var(--bad-bg); }
 .review li:first-child { border-top: 0; }
 
 .error pre { white-space: pre-wrap; font-size: .85rem; background: var(--card); padding: 12px; border-radius: 8px; border: 1px solid var(--line); }
+
+/* 단계(Stage) — 화면 흐름 단계: 기존 색·버튼을 그대로 쓰고 배치만 정한다 */
+.stage-bar { display: block; font-size: .9rem; }
+.screen-title { flex: 1; font-size: 1.1rem; }
+.stage-card .stage-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.stage-card > div + div, .stage-card > p { margin-top: 4px; }
+.stage-card.locked { opacity: .75; cursor: pointer; }
+.stage-btns, .stage-note { margin-top: 12px; }
+.stage-note p { margin: 0 0 10px; }
+.area-row { display: flex; justify-content: space-between; gap: 8px; }
+.review li .btn { margin-top: 8px; }
+.result .review li { text-align: left; }

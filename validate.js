@@ -18,6 +18,8 @@
  * 브라우저
  *   validateCourse(course, days, { audioIndex })      audioIndex를 주면 소리 파일 누락도 오류로 잡는다
  *   validateDay(day, { audioIndex })
+ *   validateStages(stages, { courseIds })             content/stages.json (단계 목록, 합격 기준, 열리는 조건)
+ *   validateGate(gate, { stepIndex, stageId })        content/gates/*.json (통과 테스트: 영역별 출제 문제 id)
  */
 
 const STEP_TYPES = ['choice', 'order', 'fill', 'match', 'listen', 'info'];
@@ -289,6 +291,127 @@ function validateCourse(course, days, opts) {
   return r;
 }
 
+// ───────── 단계(Stage)와 통과 테스트 ─────────
+const STAGE_STATUS = ['ready', 'planned'];
+const STAGE_FIELDS = {
+  stages: ['version', 'gateDefaults', 'stages'],
+  gateDefaults: ['passRate'],
+  stage: ['id', 'order', 'title', 'subtitle', 'status', 'courses', 'unlock', 'gate', 'passRate'],
+  courseRef: ['id', 'file'],
+  unlock: ['type', 'stage'],
+  gate: ['id', 'stage', 'title', 'hint', 'passRate', 'areas'],
+  area: ['id', 'title', 'desc', 'days', 'count', 'from'],
+};
+const stageUnknown = (r, obj, kind, path) => {
+  for (const k of Object.keys(obj)) if (!STAGE_FIELDS[kind].includes(k)) r.warn(`${path}.${k}`, '알 수 없는 필드입니다 (오타일 수 있음)');
+};
+const isRate = (v) => typeof v === 'number' && v > 0 && v <= 1;
+
+// content/stages.json 검사
+function validateStages(data, opts) {
+  opts = opts || {};
+  const r = opts.report || makeReport();
+  const P = 'stages.json';
+  if (!isObj(data)) { r.err(P, 'JSON 객체여야 합니다'); return r; }
+  stageUnknown(r, data, 'stages', P);
+  if (!isInt(data.version) || data.version < 1) r.err(`${P}.version`, 'version은 1 이상의 정수여야 합니다');
+  if (!isObj(data.gateDefaults) || !isRate(data.gateDefaults.passRate)) {
+    r.err(`${P}.gateDefaults.passRate`, '합격 기준은 0보다 크고 1 이하인 숫자여야 합니다 (예: 0.8 = 80%)');
+  } else stageUnknown(r, data.gateDefaults, 'gateDefaults', `${P}.gateDefaults`);
+  if (!Array.isArray(data.stages) || !data.stages.length) { r.err(`${P}.stages`, '비어 있지 않은 배열이어야 합니다'); return r; }
+
+  const byId = new Map();
+  data.stages.forEach((s, i) => {
+    const p = `${P}.stages[${i}]`;
+    if (!isObj(s)) return r.err(p, '객체여야 합니다');
+    stageUnknown(r, s, 'stage', p);
+    if (!isStr(s.id)) r.err(`${p}.id`, 'id가 비어 있습니다');
+    else if (byId.has(s.id)) r.err(`${p}.id`, `id "${s.id}"가 중복됩니다`);
+    else byId.set(s.id, { s, i });
+    if (s.order !== i) r.err(`${p}.order`, `order는 ${i}이어야 합니다 — 0부터 순서대로`);
+    if (!isStr(s.title)) r.err(`${p}.title`, 'title이 비어 있습니다');
+    if (!STAGE_STATUS.includes(s.status)) r.err(`${p}.status`, `status는 ${STAGE_STATUS.join(' / ')} 중 하나여야 합니다`);
+    if (s.passRate !== undefined && !isRate(s.passRate)) r.err(`${p}.passRate`, '0보다 크고 1 이하인 숫자여야 합니다');
+    if (!Array.isArray(s.courses)) r.err(`${p}.courses`, '배열이어야 합니다 (준비 중이면 빈 배열)');
+    else {
+      s.courses.forEach((c, j) => {
+        const cp = `${p}.courses[${j}]`;
+        if (!isObj(c)) return r.err(cp, '{ "id": 코스 id, "file": "course.json" } 형태여야 합니다');
+        stageUnknown(r, c, 'courseRef', cp);
+        if (!isStr(c.id)) r.err(`${cp}.id`, 'id가 비어 있습니다');
+        if (!isStr(c.file)) r.err(`${cp}.file`, 'file이 비어 있습니다');
+        if (opts.courseIds && isStr(c.id) && opts.courseIds[c.file] !== undefined && opts.courseIds[c.file] !== c.id) {
+          r.err(`${cp}.id`, `"${c.file}"의 실제 id는 "${opts.courseIds[c.file]}"입니다`);
+        }
+      });
+      if (s.status === 'ready' && !s.courses.length) r.err(`${p}.courses`, '준비 완료(ready) 단계에는 코스가 하나 이상 있어야 합니다');
+    }
+    if (s.gate !== null && s.gate !== undefined && !isStr(s.gate)) r.err(`${p}.gate`, '통과 테스트 파일 경로이거나 null이어야 합니다');
+    if (s.status === 'ready' && !isStr(s.gate) && i < data.stages.length - 1) r.warn(`${p}.gate`, '통과 테스트가 없어 다음 단계가 열리지 않습니다');
+  });
+
+  // 열리는 조건: 첫 단계만 처음부터 열리고, 나머지는 앞 단계의 통과 테스트
+  data.stages.forEach((s, i) => {
+    if (!isObj(s)) return;
+    const p = `${P}.stages[${i}].unlock`;
+    const u = s.unlock;
+    if (!isObj(u)) return r.err(p, '{ "type": "start" } 또는 { "type": "gate", "stage": "앞 단계 id" } 형태여야 합니다');
+    stageUnknown(r, u, 'unlock', p);
+    if (u.type === 'start') {
+      if (i !== 0) r.err(`${p}.type`, '처음부터 열리는(start) 단계는 첫 단계 하나뿐이어야 합니다');
+    } else if (u.type === 'gate') {
+      if (i === 0) r.err(`${p}.type`, '첫 단계는 처음부터 열려 있어야 합니다 (type: "start")');
+      const ref = byId.get(u.stage);
+      if (!ref) r.err(`${p}.stage`, `"${u.stage}" 단계가 없습니다`);
+      else if (ref.i >= i) r.err(`${p}.stage`, '앞 단계의 통과 테스트만 조건으로 쓸 수 있습니다');
+    } else r.err(`${p}.type`, 'type은 "start" 또는 "gate"여야 합니다');
+  });
+  return r;
+}
+
+// content/gates/*.json 검사. stepIndex: 문제 id → step (그 단계 코스의 문제들)
+function validateGate(gate, opts) {
+  opts = opts || {};
+  const r = opts.report || makeReport();
+  const P = opts.label || 'gate';
+  if (!isObj(gate)) { r.err(P, 'JSON 객체여야 합니다'); return r; }
+  stageUnknown(r, gate, 'gate', P);
+  if (!isStr(gate.id)) r.err(`${P}.id`, 'id가 비어 있습니다');
+  if (!isStr(gate.title)) r.err(`${P}.title`, 'title이 비어 있습니다');
+  if (opts.stageId && gate.stage !== opts.stageId) r.err(`${P}.stage`, `stage는 "${opts.stageId}"여야 합니다`);
+  if (gate.hint !== undefined && !HINT_LEVELS.includes(gate.hint)) r.err(`${P}.hint`, `hint는 ${HINT_LEVELS.join(' / ')} 중 하나여야 합니다`);
+  if (gate.passRate !== undefined && !isRate(gate.passRate)) r.err(`${P}.passRate`, '0보다 크고 1 이하인 숫자여야 합니다');
+  if (!Array.isArray(gate.areas) || !gate.areas.length) { r.err(`${P}.areas`, '영역이 하나 이상 있어야 합니다'); return r; }
+
+  const areaIds = new Set();
+  const used = new Map();
+  gate.areas.forEach((a, i) => {
+    const p = `${P}.areas[${i}]`;
+    if (!isObj(a)) return r.err(p, '객체여야 합니다');
+    stageUnknown(r, a, 'area', p);
+    if (!isStr(a.id)) r.err(`${p}.id`, 'id가 비어 있습니다');
+    else if (areaIds.has(a.id)) r.err(`${p}.id`, `id "${a.id}"가 중복됩니다`);
+    else areaIds.add(a.id);
+    if (!isStr(a.title)) r.err(`${p}.title`, 'title이 비어 있습니다 (예: 문자, 단어, 문장)');
+    if (a.days !== undefined && (!Array.isArray(a.days) || !a.days.every((n) => isInt(n) && n >= 1))) r.err(`${p}.days`, '복습 안내용 일차 번호 배열이어야 합니다');
+    if (!Array.isArray(a.from) || !a.from.length) return r.err(`${p}.from`, '출제할 문제 id 목록이 비어 있습니다');
+    if (!isInt(a.count) || a.count < 1) r.err(`${p}.count`, '1 이상의 정수여야 합니다');
+    else if (a.count > a.from.length) r.err(`${p}.count`, `문제 목록(${a.from.length}개)보다 많이 낼 수 없습니다`);
+    a.from.forEach((id, j) => {
+      const fp = `${p}.from[${j}]`;
+      if (!isStr(id)) return r.err(fp, '문제 id 문자열이어야 합니다');
+      if (opts.stepIndex) {
+        const st = opts.stepIndex.get(id);
+        if (!st) r.err(fp, `"${id}" 문제가 이 단계의 코스에 없습니다`);
+        else if (st.type === 'info') r.err(fp, `"${id}"는 설명 화면이라 출제할 수 없습니다`);
+      }
+      if (used.has(id)) r.warn(fp, `"${id}"가 "${used.get(id)}" 영역에도 있습니다`);
+      else used.set(id, a.title);
+    });
+  });
+  return r;
+}
+
 function formatResult(name, r) {
   const lines = [];
   const ok = r.errors.length === 0;
@@ -306,7 +429,7 @@ function formatResult(name, r) {
 function main() {
   const fs = require('fs');
   const path = require('path');
-  const usage = '사용법: node validate.js <content/course.json | content/days/dayNN.json> [--strict]';
+  const usage = '사용법: node validate.js <content/course.json | content/stages.json | content/days/dayNN.json> [--strict]';
   const args = process.argv.slice(2);
   const strict = args.includes('--strict');
   const audioStrict = args.includes('--final'); // 출시 전 최종 검사: 소리 누락도 오류
@@ -321,7 +444,33 @@ function main() {
   }
 
   let r;
-  if (Array.isArray(data.days)) {
+  if (Array.isArray(data.stages)) {
+    // node validate.js content/stages.json — 단계 목록 + 각 단계의 통과 테스트(코스 문제 id까지) 검사
+    const dir = path.dirname(file);
+    r = makeReport();
+    const courseIds = {};
+    const stepsByStage = new Map();
+    for (const s of data.stages) {
+      const index = new Map();
+      for (const c of (s && s.courses) || []) {
+        try {
+          const cj = readJson(path.join(dir, c.file));
+          courseIds[c.file] = cj.id;
+          for (const ref of cj.days || []) {
+            const d = readJson(path.join(dir, ref.file));
+            for (const st of d.steps || []) index.set(st.id, st);
+          }
+        } catch (e) { r.err(`stages.json → ${c.file}`, `코스를 읽지 못했습니다: ${e.message}`); }
+      }
+      if (s && s.id) stepsByStage.set(s.id, index);
+    }
+    validateStages(data, { courseIds, report: r });
+    for (const s of data.stages) {
+      if (!s || typeof s.gate !== 'string') continue;
+      try { validateGate(readJson(path.join(dir, s.gate)), { stepIndex: stepsByStage.get(s.id), stageId: s.id, label: s.gate, report: r }); }
+      catch (e) { r.err(s.gate, `통과 테스트 파일을 읽지 못했습니다: ${e.message}`); }
+    }
+  } else if (Array.isArray(data.days)) {
     const dir = path.dirname(file);
     const days = data.days.map((ref) => {
       try { return readJson(path.join(dir, ref.file)); } catch (_) { return null; }
@@ -339,11 +488,13 @@ function main() {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { validateCourse, validateDay, formatResult, stepAudioTexts, STEP_TYPES };
+  module.exports = { validateCourse, validateDay, validateStages, validateGate, formatResult, stepAudioTexts, STEP_TYPES };
   if (typeof require !== 'undefined' && require.main === module) main();
 } else {
   globalThis.validateCourse = validateCourse;
   globalThis.validateDay = validateDay;
+  globalThis.validateStages = validateStages;
+  globalThis.validateGate = validateGate;
   globalThis.formatResult = formatResult;
   globalThis.stepAudioTexts = stepAudioTexts;
 }

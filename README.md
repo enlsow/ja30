@@ -15,9 +15,11 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 
 | 파일 | 역할 |
 |---|---|
-| `index.html`, `style.css`, `app.js` | 앱 (30일 진도판 → 수업 → 결과) |
+| `index.html`, `style.css`, `app.js` | 앱 (진도판 → 수업 → 결과, 단계 목록 → 통과 테스트) |
 | `content/course.json` | 목차: 코스 정보, 해금 규칙, 일차 파일 목록 |
 | `content/days/dayNN.json` | 일차별 내용 |
+| `content/stages.json` | 단계(Stage 0~5) 목록: 포함 코스, 열리는 조건, 통과 테스트 파일, 합격 기준 |
+| `content/gates/stageN.json` | 단계 통과 테스트: 영역(문자·단어·문장)별 출제 문제 id와 문항 수 |
 | `validate.js`, `check.html` | 콘텐츠 검사기 (소리 파일 누락까지 검사) |
 | `audio/` | 소리 파일과 목록 — `tools/make-audio.ps1`이 만듦 |
 | `strokes/strokes.json` | 따라 쓰기용 획순 데이터 — KanjiVG (CC BY-SA 3.0), `tools/fetch-strokes.ps1`이 만듦 |
@@ -34,6 +36,18 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 - 정답률 60% 미만이면 "복습 먼저 해볼까요?"를 권하지만 다음 일차는 막지 않는다.
 - 5·10·15·20·25일차는 복습일: 정해진 범위의 문제를 앱이 섞어 출제 (틀린 문제 우선).
 - 진행 상황은 브라우저 저장소(`localStorage`의 `ja30:progress`)에 저장. 서버 없음.
+
+## 단계(Stage)와 통과 테스트
+
+- 30일 코스 위에 얹은 상위 레이어. Stage 0 = 30일 왕초보 탈출, Stage 1~5 = JLPT N5~N1 (지금은 "준비 중").
+- Stage 0만 처음부터 열려 있고, 각 단계는 **앞 단계 통과 테스트에 합격**하면 열린다. 코스를 다 끝내지 않아도 테스트를 볼 수 있다 (건너뛰기).
+- 합격 기준은 `stages.json`의 `gateDefaults.passRate`(기본 0.8 = 80%). 단계(`stage.passRate`)나 테스트 파일(`passRate`)에서 따로 정할 수도 있다.
+- 테스트는 볼 때마다 영역별 문제 목록(`from`)에서 `count`개를 새로 뽑는다. 한글 발음 힌트는 숨긴다(`hint`).
+- 불합격하면 영역별 점수를 보여 주고, 기준에 못 미친 영역마다 "복습하기"(그 영역 문제 10개, 틀린 것 먼저) → "다시 시험 보기". 재시험 횟수 제한 없음.
+- 테스트에서 틀린 문제는 30일 코스의 복습 목록에도 들어가 다음 수업 앞에 다시 나온다.
+- 화면: 홈(현재 단계의 진도판, 맨 위 "단계 보기 ›") → 단계 목록 → 통과 테스트 안내 → 테스트 → 결과.
+- 기록: `localStorage`의 `ja:stages` (단계별 상태·시도 횟수·최고 점수·지난 점수·통과 일시). 30일 코스 기록 `ja30:progress`는 그대로이고, 새 코스는 `ja:progress:<코스 id>`에 저장.
+- **새 단계 콘텐츠 넣기:** 코스 파일(예: `content/n5/course.json`, 일차 파일 경로는 그 폴더 기준)과 통과 테스트 파일을 만들고, `stages.json`의 해당 단계에 `courses`·`gate`를 적고 `status`를 `"ready"`로 바꾸면 된다. check.html이 단계·테스트 파일도 검사한다.
 
 ## 따라 쓰기
 

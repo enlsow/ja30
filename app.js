@@ -17,13 +17,21 @@
  *   - 틀린 문제는 태그와 함께 복습 목록에 기록 → 다음 수업 앞부분에 1~2문제로 다시 낸다.
  *   - 같은 문제를 두 번 연속 맞히면 목록에서 뺀다.
  *
+ * 단계(Stage) — 코스 위에 얹는 상위 레이어 (content/stages.json, content/gates/*.json)
+ *   - Stage 0 = 30일 코스. 첫 단계만 처음부터 열리고, 나머지는 앞 단계 통과 테스트에 합격하면 열린다.
+ *   - 통과 테스트는 코스 문제를 영역(문자·단어·문장)별로 뽑아 낸다. 합격 기준은 stages.json의 설정값.
+ *   - 단계 기록은 localStorage('ja:stages')에 따로 둔다. 30일 코스 기록('ja30:progress')의 형식은 그대로.
+ *   - 화면: 홈(현재 단계의 진도판) ↔ 단계 목록 → 통과 테스트 안내 → 테스트 → 결과 → 영역 복습 → 재시험
+ *
  * 관리자 모드 (내용 확인용)
  *   - 내 컴퓨터(localhost)에서 주소 끝에 ?admin 을 붙일 때만 켜진다. 배포한 주소에서는 ?admin 을 붙여도 무시된다.
  *   - 모든 일차가 열리고, 문제를 건너뛰거나 정답을 바로 볼 수 있다.
  *   - 빈 진행 기록으로 시작하며 아무것도 저장하지 않는다 (실제 학습 기록은 그대로).
  */
 
-const PROGRESS_KEY = 'ja30:progress';
+const PROGRESS_KEY = 'ja30:progress';   // 30일 코스 기록 (이름·형식 유지). 다른 코스는 'ja:progress:<코스 id>'
+const LEGACY_COURSE_ID = 'ja-30days';
+const STAGES_KEY = 'ja:stages';         // 단계 기록 (상태, 통과 테스트 시도·점수·통과 일시)
 const AUDIO_FAIL = '음성을 불러오지 못했어요';
 const LOW_ACCURACY = 0.6;      // 이보다 낮으면 복습을 권한다
 const WARMUP_MAX = 2;          // 수업 앞에 넣는 복습 문제 수
@@ -39,6 +47,10 @@ let days = [];                 // 일차 객체 (index = n-1)
 const stepIndex = new Map();   // step id → { step, n }
 let progress = null;
 let session = null;            // 진행 중인 수업
+let stagesCfg = null;          // content/stages.json
+let stageProg = null;          // 단계 기록
+const courseCache = new Map(); // 코스 파일 → { course, days }
+const gateCache = new Map();   // 통과 테스트 파일 → gate
 
 // ───────── DOM 헬퍼 ─────────
 function h(tag, attrs, ...children) {
@@ -177,10 +189,13 @@ function freshProgress() {
   return { v: 1, courseId: course.id, completed: {}, review: {}, lastResult: null, lastVisit: null };
 }
 
+// 30일 코스는 처음부터 쓰던 키를 그대로 쓰고, 이후 코스는 코스 id별 키를 쓴다
+const progressKey = (id) => (id === LEGACY_COURSE_ID ? PROGRESS_KEY : `ja:progress:${id}`);
+
 function loadProgress() {
   if (ADMIN) return freshProgress(); // 관리자 모드는 저장된 기록을 읽지도 쓰지도 않는다
   let p = null;
-  try { p = JSON.parse(localStorage.getItem(PROGRESS_KEY)); } catch (_) { /* 손상된 값 */ }
+  try { p = JSON.parse(localStorage.getItem(progressKey(course.id))); } catch (_) { /* 손상된 값 */ }
   if (!p || p.v !== 1 || p.courseId !== course.id) p = freshProgress();
   p.completed = p.completed || {};
   p.review = p.review || {};
@@ -191,8 +206,51 @@ function loadProgress() {
 
 function saveProgress() {
   if (ADMIN) return;
-  try { localStorage.setItem(PROGRESS_KEY, JSON.stringify(progress)); } catch (_) { /* 저장 불가(개인정보 보호 모드 등) */ }
+  try { localStorage.setItem(progressKey(course.id), JSON.stringify(progress)); } catch (_) { /* 저장 불가(개인정보 보호 모드 등) */ }
 }
+
+// ───────── 단계 기록 ─────────
+const stageById = (id) => stagesCfg.stages.find((s) => s.id === id);
+const stageRec = (id) => stageProg.stages[id];
+
+function loadStageProgress() {
+  let p = null;
+  if (!ADMIN) {
+    try { p = JSON.parse(localStorage.getItem(STAGES_KEY)); } catch (_) { /* 손상된 값 */ }
+  }
+  if (!p || p.v !== 1 || typeof p.stages !== 'object' || !p.stages) p = { v: 1, current: null, stages: {} };
+  // 새로 생긴 단계는 기본값으로 채운다 (이전 기록이 있어도 깨지지 않게)
+  for (const s of stagesCfg.stages) {
+    p.stages[s.id] = Object.assign({ status: 'locked', attempts: 0, best: null, last: null, passedAt: null }, p.stages[s.id]);
+  }
+  stageProg = p;
+  syncStageStatus();
+  // 처음이거나 기록된 단계를 쓸 수 없으면 첫 단계
+  const cur = stageById(p.current);
+  if (!cur || stageState(cur.id) === 'locked' || !cur.courses.length) p.current = stagesCfg.stages[0].id;
+}
+
+// passed: 통과 / open: 진행 중(열림) / locked: 앞 단계 통과 테스트가 필요
+function stageState(id) {
+  const s = stageById(id);
+  if (stageRec(id).passedAt) return 'passed';
+  if (ADMIN || s.unlock.type === 'start') return 'open';
+  return stageState(s.unlock.stage) === 'passed' ? 'open' : 'locked';
+}
+
+function syncStageStatus() {
+  for (const s of stagesCfg.stages) stageRec(s.id).status = { passed: 'passed', open: 'in_progress', locked: 'locked' }[stageState(s.id)];
+}
+
+function saveStageProgress() {
+  syncStageStatus();
+  if (ADMIN) return;
+  try { localStorage.setItem(STAGES_KEY, JSON.stringify(stageProg)); } catch (_) { /* 저장 불가 */ }
+}
+
+const passRateOf = (stage, gate) => (gate && gate.passRate) || stage.passRate || stagesCfg.gateDefaults.passRate;
+const pctText = (x) => `${Math.round(x * 100)}%`;
+const stageName = (s) => `Stage ${s.order} · ${s.title}`;
 
 const isDone = (n) => !!progress.completed[n];
 
@@ -253,13 +311,22 @@ function renderHome() {
   const status = nextN ? dayStatus(nextN) : null;
   const reviewCount = Object.keys(progress.review).length;
 
+  // 현재 단계 (홈 맨 위 한 줄 → 단계 목록)
+  const stage = stageById(stageProg.current);
+  const stageBar = h('button', { class: 'link-btn stage-bar', onclick: () => renderStages() },
+    `${stageName(stage)}${stageState(stage.id) === 'passed' ? ' ✓ 통과' : ''} · 단계 보기 ›`);
+
   // 오늘 수업 카드
   let hero;
   if (!nextN) {
+    const gateBtn = stage.gate && stageState(stage.id) !== 'passed'
+      ? h('button', { class: 'btn big', onclick: () => renderGateIntro(stage.id) }, `${stage.title} 통과 테스트 보기`)
+      : null;
     hero = h('section', { class: 'hero' },
-      h('div', { class: 'hero-label' }, '30일 완주!'),
+      h('div', { class: 'hero-label' }, `${days.length}일 완주!`),
       h('p', {}, '모든 일차를 끝냈어요. 정말 수고했어요 🎉'),
-      reviewCount ? h('button', { class: 'btn big', onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기`) : null);
+      gateBtn,
+      reviewCount ? h('button', { class: `btn${gateBtn ? ' secondary' : ' big'}`, onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기`) : null);
   } else {
     const day = days[nextN - 1];
     if (status === 'open') {
@@ -303,6 +370,7 @@ function renderHome() {
   });
 
   render(
+    stageBar,
     h('header', { class: 'home-head' },
       h('h1', {}, course.title),
       h('p', { class: 'muted' }, `${doneCount} / ${days.length}일 완료`),
@@ -311,7 +379,7 @@ function renderHome() {
     hero,
     reviewBox,
     h('section', { class: 'board-wrap' },
-      h('h2', {}, '30일 진도판'),
+      h('h2', {}, `${days.length}일 진도판`),
       h('div', { class: 'board' }, cells),
       h('div', { class: 'legend small muted' },
         h('span', {}, '✓ 완료'), h('span', {}, '▶ 오늘 가능'), h('span', {}, '🌙 내일 열림'), h('span', {}, '🔒 잠김'))),
@@ -381,17 +449,25 @@ function beginSession(s, replace) {
   renderStep();
 }
 
-window.addEventListener('popstate', () => {
-  if (session) renderHome();
+// 뒤로 가기: 기록에 남긴 화면으로 돌아간다 (홈 / 단계 목록 / 통과 테스트 안내)
+window.addEventListener('popstate', (e) => {
+  const st = e.state || {};
+  if (st.screen === 'stages') return renderStages(true);
+  if (st.screen === 'gate') return renderGateIntro(st.stage, true);
+  renderHome();
 });
 
 function quitLesson() {
-  if (confirm('수업을 그만둘까요?\n지금까지 푼 문제의 복습 기록은 남지만, 일차 완료는 되지 않아요.')) history.back();
+  const msg = session.kind === 'gate'
+    ? '테스트를 그만둘까요?\n점수는 기록되지 않아요. 틀린 문제는 복습 목록에 남아요.'
+    : '수업을 그만둘까요?\n지금까지 푼 문제의 복습 기록은 남지만, 일차 완료는 되지 않아요.';
+  if (confirm(msg)) history.back();
 }
 
 // ───────── 문제 화면 ─────────
 function hintLevelFor(item) {
   if (session.kind === 'day' && session.day) return session.day.hint;
+  if (session.kind === 'gate') return session.gate.hint || 'hide'; // 테스트는 실력 확인용이라 힌트를 숨긴다
   const d = days[item.n - 1];
   return d ? d.hint : 'show';
 }
@@ -494,11 +570,13 @@ function renderStep() {
     }, '💡 힌트 보기');
   }
 
-  const title = session.kind === 'practice' ? '틀린 문제 복습' : `${session.day.n}일차 · ${session.day.title}`;
+  const title = session.kind === 'gate' ? session.gate.title
+    : session.kind === 'practice' ? (session.area ? `${session.area.title} 영역 복습` : '틀린 문제 복습')
+      : `${session.day.n}일차 · ${session.day.title}`;
   const pct = (session.i / session.items.length) * 100;
   render(
     h('div', { class: 'topbar' },
-      h('button', { class: 'close', 'aria-label': '수업 그만두기', onclick: quitLesson }, '✕'),
+      h('button', { class: 'close', 'aria-label': session.kind === 'gate' ? '테스트 그만두기' : '수업 그만두기', onclick: quitLesson }, '✕'),
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i },
         h('i', { style: `width:${pct}%` }))),
     adminBar,
@@ -710,6 +788,7 @@ function recordDayCompletion() {
 
 // 일차 수업이 끝나면: 틀린 문제 중 쓸 단어가 있으면 따라 쓰기 → 결과, 없으면 바로 결과
 function finishSession() {
+  if (session.kind === 'gate') return renderGateResult();
   if (session.kind === 'day') recordDayCompletion();
   if (session.kind === 'day' && !session.writing) {
     const words = [];
@@ -969,8 +1048,251 @@ function renderResult() {
     kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
     h('div', { class: 'footer' },
       nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작`) : null,
-      h('button', { class: `btn${nextOpen ? ' secondary' : ''}`, onclick: () => history.back() }, '진도판으로'),
+      // 통과 테스트에서 넘어온 영역 복습이면 바로 재시험
+      session.gateStage ? h('button', { class: 'btn', onclick: () => startGate(session.gateStage, true) }, '다시 시험 보기') : null,
+      h('button', { class: `btn${nextOpen || session.gateStage ? ' secondary' : ''}`, onclick: () => history.back() }, session.gateStage ? '테스트 안내로' : '진도판으로'),
       kind === 'day' ? h('button', { class: 'btn secondary', onclick: () => startDay(day.n, true) }, '다시 하기') : null)));
+}
+
+// ───────── 코스 불러오기 (단계마다 코스가 다를 수 있다) ─────────
+// 일차 파일 경로는 코스 파일이 있는 폴더 기준
+async function loadCourseData(file) {
+  if (courseCache.has(file)) return courseCache.get(file);
+  const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
+  const c = await fetchJson(`content/${file}`);
+  const ds = await Promise.all(c.days.map((ref) => fetchJson(`content/${dir}${ref.file}`)));
+  // 소리 누락은 검사기(check.html)에서 잡고, 앱은 구조 오류만 막는다
+  const { errors, warnings } = validateCourse(c, ds);
+  warnings.forEach((w) => console.warn('[콘텐츠 경고]', w.path, w.msg));
+  if (errors.length) {
+    const e = new Error('콘텐츠에 오류가 있어요');
+    e.lines = errors.map((x) => `${x.path}\n  ${x.msg}`);
+    throw e;
+  }
+  const data = { course: c, days: ds };
+  courseCache.set(file, data);
+  return data;
+}
+
+function useCourse(data) {
+  course = data.course;
+  days = data.days;
+  stepIndex.clear();
+  for (const d of days) if (d.type === 'lesson') for (const s of d.steps) stepIndex.set(s.id, { step: s, n: d.n });
+  progress = loadProgress();
+}
+
+// 단계의 (첫) 코스를 현재 코스로. 코스가 없는(준비 중) 단계면 false
+async function ensureStageCourse(stage) {
+  if (!stage.courses.length) return false;
+  const ref = stage.courses[0];
+  if (!course || course.id !== ref.id) useCourse(await loadCourseData(ref.file));
+  return true;
+}
+
+// ───────── 단계 목록 ─────────
+let stageNoteFor = null; // 잠긴 이유를 펼쳐 보여 주는 단계 id
+
+function courseDoneText(ref) {
+  if (course && course.id === ref.id) return `${days.filter((d) => isDone(d.n)).length} / ${days.length}일 완료`;
+  let n = 0;
+  try { n = Object.keys((JSON.parse(localStorage.getItem(progressKey(ref.id))) || {}).completed || {}).length; } catch (_) { /* 기록 없음 */ }
+  const cached = courseCache.get(ref.file);
+  return cached ? `${n} / ${cached.days.length}일 완료` : `${n}일 완료`;
+}
+
+function renderStages(fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) history.pushState({ screen: 'stages' }, '');
+
+  const cards = stagesCfg.stages.map((s) => {
+    const st = stageState(s.id);
+    const rec = stageRec(s.id);
+    const ready = s.status === 'ready' && s.courses.length > 0;
+    const label = st === 'passed' ? '✓ 통과' : st === 'locked' ? '🔒 잠김' : ready ? '▶ 진행 중' : '준비 중';
+    const info = [];
+    if (st !== 'locked' && ready) info.push(courseDoneText(s.courses[0]));
+    if (st !== 'locked' && s.gate) info.push(rec.attempts ? `통과 테스트 최고 ${pctText(rec.best)} · ${rec.attempts}회` : '통과 테스트 아직 안 봄');
+
+    let body = null;
+    if (st === 'locked') {
+      const prev = stageById(s.unlock.stage);
+      if (stageNoteFor === s.id) {
+        body = h('div', { class: 'stage-note' },
+          h('p', {}, `${stageName(prev)}의 통과 테스트를 통과하면 열려요.`),
+          prev.gate && stageState(prev.id) !== 'locked'
+            ? h('button', { class: 'btn secondary', onclick: (e) => { e.stopPropagation(); renderGateIntro(prev.id); } }, `${prev.title} 통과 테스트 보러 가기`)
+            : h('p', { class: 'small muted' }, '앞 단계부터 차례로 열어야 해요.'));
+      }
+    } else if (!ready) {
+      body = h('p', { class: 'small muted' }, '준비 중이에요. 콘텐츠가 들어오면 여기서 시작해요.');
+    } else {
+      body = h('div', { class: 'stage-btns' },
+        h('button', { class: 'btn', onclick: () => openStage(s.id) }, s.id === stageProg.current ? '진도판으로' : '이 단계 시작'),
+        s.gate ? h('button', { class: 'btn secondary', onclick: () => renderGateIntro(s.id) }, '통과 테스트') : null);
+    }
+
+    const toggle = () => { stageNoteFor = stageNoteFor === s.id ? null : s.id; renderStages(true); };
+    return h('section', {
+      class: `card stage-card ${st}`,
+      ...(st === 'locked' ? { role: 'button', tabindex: 0, 'aria-label': `${stageName(s)} · 잠김. 눌러서 여는 방법 보기`, onclick: toggle, onkeydown: (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } } } : {}),
+    },
+    h('div', { class: 'stage-head' }, h('b', {}, stageName(s)), h('span', { class: 'tag' }, label)),
+    s.subtitle ? h('div', { class: 'small muted' }, s.subtitle) : null,
+    info.length ? h('div', { class: 'small muted' }, info.join(' · ')) : null,
+    body);
+  });
+
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, '단계')),
+    h('p', { class: 'small muted' }, '단계 끝의 통과 테스트에 합격하면 다음 단계가 열려요. 실력이 있다면 코스를 끝내지 않고 바로 테스트를 봐도 돼요.'),
+    ...cards);
+}
+
+async function openStage(id) {
+  const s = stageById(id);
+  try { await ensureStageCourse(s); } catch (e) { return renderError(e.message || '콘텐츠를 불러오지 못했어요', e.lines || [String(e)], !e.lines); }
+  stageProg.current = id;
+  saveStageProgress();
+  history.back(); // 단계 목록 → 홈(현재 단계의 진도판)
+}
+
+// ───────── 통과 테스트 ─────────
+async function loadGate(stage) {
+  if (gateCache.has(stage.gate)) return gateCache.get(stage.gate);
+  const g = await fetchJson(`content/${stage.gate}`);
+  const idx = new Map();
+  for (const ref of stage.courses) {
+    for (const d of (await loadCourseData(ref.file)).days) for (const st of d.steps || []) idx.set(st.id, st);
+  }
+  const r = validateGate(g, { stepIndex: idx, stageId: stage.id, label: stage.gate });
+  r.warnings.forEach((w) => console.warn('[통과 테스트 경고]', w.path, w.msg));
+  if (r.errors.length) {
+    const e = new Error('통과 테스트에 오류가 있어요');
+    e.lines = r.errors.map((x) => `${x.path}\n  ${x.msg}`);
+    throw e;
+  }
+  gateCache.set(stage.gate, g);
+  return g;
+}
+
+async function renderGateIntro(stageId, fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) history.pushState({ screen: 'gate', stage: stageId }, '');
+  const s = stageById(stageId);
+  let g;
+  try { g = await loadGate(s); } catch (e) { return renderError(e.message || '통과 테스트를 불러오지 못했어요', e.lines || [String(e)], false); }
+
+  const rec = stageRec(stageId);
+  const st = stageState(stageId);
+  const total = g.areas.reduce((sum, a) => sum + a.count, 0);
+  const next = stagesCfg.stages.find((x) => x.unlock.type === 'gate' && x.unlock.stage === stageId);
+  const record = st === 'passed'
+    ? `✓ ${rec.passedAt.slice(0, 10)}에 통과했어요 · 최고 ${pctText(rec.best)} · ${rec.attempts}회`
+    : rec.attempts ? `지금까지 ${rec.attempts}번 · 최고 ${pctText(rec.best)} · 지난번 ${pctText(rec.last.pct)}` : '아직 본 적이 없어요.';
+
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, '통과 테스트')),
+    h('section', { class: `hero${st === 'passed' ? ' rest' : ''}` },
+      h('div', { class: 'hero-label' }, stageName(s)),
+      h('div', { class: 'hero-title' }, g.title),
+      h('p', { class: 'muted' }, `${total}문항 · 합격 기준 ${pctText(passRateOf(s, g))} 이상 · 한글 발음 힌트 없음`),
+      h('p', { class: 'small muted' }, g.areas.map((a) => `${a.title} ${a.count}문항`).join(' · ')),
+      st === 'locked'
+        ? h('button', { class: 'btn big', disabled: true }, '앞 단계를 통과하면 열려요')
+        : h('button', { class: 'btn big', onclick: () => startGate(stageId) }, rec.attempts ? '다시 시험 보기' : '시작')),
+    h('section', { class: 'card' },
+      h('p', {}, record),
+      next ? h('p', { class: 'small muted' }, `합격하면 ${stageName(next)}${next.courses.length ? '' : ' (준비 중)'} 단계가 열려요.`) : null,
+      h('p', { class: 'small muted' }, '코스를 다 끝내지 않아도 볼 수 있어요. 재시험 횟수 제한은 없어요.')));
+}
+
+// 영역마다 문제 목록에서 count개를 새로 뽑아 섞는다 (볼 때마다 문제가 달라짐)
+async function startGate(stageId, replace) {
+  const s = stageById(stageId);
+  let g;
+  try {
+    g = await loadGate(s);
+    await ensureStageCourse(s);
+  } catch (e) { return renderError(e.message || '통과 테스트를 불러오지 못했어요', e.lines || [String(e)], false); }
+  stageProg.current = stageId;
+  saveStageProgress();
+  const items = shuffled(g.areas.flatMap((a) => shuffled(a.from).slice(0, a.count)
+    .map((id) => ({ step: stepIndex.get(id).step, n: stepIndex.get(id).n, area: a.id }))));
+  beginSession({ kind: 'gate', day: null, items, gate: g, stage: s, passRate: passRateOf(s, g) }, replace);
+}
+
+// 점수 기록 (한 번만): 시도 횟수, 최고 점수, 지난 점수(영역별), 통과 일시
+function recordGateResult() {
+  if (session.recorded) return session.gateResult;
+  const { stage, gate, items, results, passRate } = session;
+  const areaOf = new Map(items.map((x) => [x.step.id, x.area]));
+  const areas = gate.areas.map((a) => {
+    const rs = results.filter((r) => areaOf.get(r.step.id) === a.id);
+    return { id: a.id, title: a.title, correct: rs.filter((r) => r.correct).length, total: rs.length };
+  });
+  const total = results.length;
+  const correct = results.filter((r) => r.correct).length;
+  const pct = total ? correct / total : 0;
+  const pass = total > 0 && pct >= passRate - 1e-9;
+  const openBefore = new Set(stagesCfg.stages.filter((x) => stageState(x.id) !== 'locked').map((x) => x.id));
+
+  const rec = stageRec(stage.id);
+  const now = new Date().toISOString();
+  rec.attempts += 1;
+  rec.last = { pct, correct, total, pass, at: now, areas: areas.map(({ id, correct: c, total: t }) => ({ id, correct: c, total: t })) };
+  rec.best = Math.max(rec.best || 0, pct);
+  if (pass && !rec.passedAt) rec.passedAt = now;
+  saveStageProgress();
+
+  const opened = stagesCfg.stages.filter((x) => !openBefore.has(x.id) && stageState(x.id) !== 'locked');
+  session.recorded = true;
+  session.gateResult = { pct, correct, total, pass, areas, opened };
+  return session.gateResult;
+}
+
+function renderGateResult() {
+  stopAudio();
+  const { stage, gate, passRate } = session;
+  const r = recordGateResult();
+
+  const rows = r.areas.map((a) => {
+    const def = gate.areas.find((x) => x.id === a.id);
+    const weak = a.total > 0 && a.correct / a.total < passRate;
+    return h('li', {},
+      h('div', { class: 'area-row' }, h('b', {}, `${weak ? '✗' : '✓'} ${a.title}`), h('span', {}, `${a.correct} / ${a.total}`)),
+      weak && def.desc ? h('div', { class: 'small muted' }, def.desc) : null,
+      weak && def.days ? h('div', { class: 'small muted' }, `관련 일차: ${def.days.join(' · ')}`) : null,
+      weak ? h('button', { class: 'btn secondary', onclick: () => startAreaPractice(stage.id, a.id) }, `${a.title} 복습하기`) : null);
+  });
+
+  render(h('div', { class: 'result' },
+    h('div', { class: 'emoji', 'aria-hidden': 'true' }, r.pass ? '🎉' : '💪'),
+    h('h1', {}, r.pass ? '합격!' : '아쉽게 불합격'),
+    h('p', { class: 'score' }, pctText(r.pct)),
+    h('p', { class: 'muted' }, `${r.correct} / ${r.total} · 합격 기준 ${pctText(passRate)}`),
+    r.opened.map((x) => h('p', { class: 'next-msg' }, `🔓 ${stageName(x)} 단계가 열렸어요${x.courses.length ? '' : ' (준비 중)'}`)),
+    h('section', { class: 'card' }, h('h2', {}, '영역별 결과'), h('ul', { class: 'review' }, rows)),
+    r.pass ? null : h('p', { class: 'muted small' }, '약한 영역을 복습하고 다시 도전해 보세요. 재시험 횟수 제한은 없어요.'),
+    h('div', { class: 'footer' },
+      r.pass ? null : h('button', { class: 'btn', onclick: () => startGate(stage.id, true) }, '다시 시험 보기'),
+      h('button', { class: `btn${r.pass ? '' : ' secondary'}`, onclick: () => history.back() }, r.pass ? '확인' : '나가기'))));
+}
+
+// 영역 복습: 그 영역 문제 중 틀린 것부터, 나머지는 무작위로 채운다
+function startAreaPractice(stageId, areaId) {
+  const a = gateCache.get(stageById(stageId).gate).areas.find((x) => x.id === areaId);
+  const pool = a.from.filter((id) => stepIndex.has(id)).map((id) => stepIndex.get(id));
+  const wrong = shuffled(pool.filter((e) => progress.review[e.step.id]));
+  const rest = shuffled(pool.filter((e) => !progress.review[e.step.id]));
+  const items = [...wrong, ...rest].slice(0, PRACTICE_MAX).map((e) => ({ step: e.step, n: e.n }));
+  beginSession({ kind: 'practice', day: null, items, area: a, gateStage: stageId }, true);
 }
 
 // ───────── 오류 화면 ─────────
@@ -991,22 +1313,24 @@ async function fetchJson(path) {
 async function boot() {
   render(h('p', { class: 'muted center' }, '불러오는 중…'));
   try {
-    course = await fetchJson('content/course.json');
-    days = await Promise.all(course.days.map((ref) => fetchJson(`content/${ref.file}`)));
+    stagesCfg = await fetchJson('content/stages.json');
   } catch (e) {
     return renderError('콘텐츠를 불러오지 못했어요', [String(e.message || e)], true);
   }
+  const sr = validateStages(stagesCfg);
+  sr.warnings.forEach((w) => console.warn('[단계 경고]', w.path, w.msg));
+  if (sr.errors.length) return renderError('단계 설정에 오류가 있어요', sr.errors.map((e) => `${e.path}\n  ${e.msg}`));
+  loadStageProgress();
 
-  // 소리 누락은 검사기(check.html)에서 잡고, 앱은 구조 오류만 막는다
-  const { errors, warnings } = validateCourse(course, days);
-  warnings.forEach((w) => console.warn('[콘텐츠 경고]', w.path, w.msg));
-  if (errors.length) return renderError('콘텐츠에 오류가 있어요', errors.map((e) => `${e.path}\n  ${e.msg}`));
-
-  stepIndex.clear();
-  for (const d of days) if (d.type === 'lesson') for (const s of d.steps) stepIndex.set(s.id, { step: s, n: d.n });
+  // 현재 단계의 코스 (처음이면 Stage 0 = 30일 코스)
+  try {
+    await ensureStageCourse(stageById(stageProg.current));
+  } catch (e) {
+    return e.lines ? renderError(e.message, e.lines) : renderError('콘텐츠를 불러오지 못했어요', [String(e.message || e)], true);
+  }
 
   await Promise.all([loadAudioIndex(), loadStrokes()]);
-  progress = loadProgress();
+  saveStageProgress();
   history.replaceState({ home: true }, '');
   renderHome();
 }

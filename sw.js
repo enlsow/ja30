@@ -5,7 +5,7 @@
  *  - 그 외(앱 파일, 소리 mp3): 저장본을 먼저 쓰고 뒤에서 새 버전을 받아 둔다
  * 앱 파일을 바꿔 배포할 때는 CACHE 번호를 올리면 옛 저장본이 지워진다.
  */
-const CACHE = 'ja-app-v10';
+const CACHE = 'ja-app-v11';
 const SHELL = [
   './',
   'index.html',
@@ -15,7 +15,7 @@ const SHELL = [
   'manifest.webmanifest',
   'icons/icon-192.png',
   'icons/icon-512.png',
-  'content/course.json',
+  'content/stages.json',
   'strokes/strokes.json',
 ];
 
@@ -24,9 +24,17 @@ self.addEventListener('install', (e) => {
     const cache = await caches.open(CACHE);
     await cache.addAll(SHELL);
 
-    // 일차 파일 전부
-    const course = await (await cache.match('content/course.json')).json();
-    await cache.addAll(course.days.map((d) => `content/${d.file}`));
+    // 단계마다: 코스 파일 + 일차 파일 전부, 통과 테스트 파일
+    const stages = await (await cache.match('content/stages.json')).json();
+    for (const s of stages.stages) {
+      for (const ref of s.courses) {
+        const dir = ref.file.includes('/') ? ref.file.slice(0, ref.file.lastIndexOf('/') + 1) : '';
+        await cache.add(`content/${ref.file}`);
+        const course = await (await cache.match(`content/${ref.file}`)).json();
+        await cache.addAll(course.days.map((d) => `content/${dir}${d.file}`));
+      }
+      if (s.gate) await cache.add(`content/${s.gate}`);
+    }
 
     // 소리 파일 전부 (목록이 아직 없으면 건너뜀)
     try {

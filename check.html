@@ -19,7 +19,7 @@
 <h1>콘텐츠 검사</h1>
 
 <h2>1. 프로젝트 콘텐츠 전체 검사</h2>
-<p>목차(content/course.json)와 모든 일차 파일, 소리 파일 목록(audio/index.json)을 함께 검사합니다.
+<p>목차(content/course.json)와 모든 일차 파일, 소리 파일 목록(audio/index.json), 단계(content/stages.json)와 통과 테스트(content/gates/)를 함께 검사합니다.
 로컬 서버(tools\serve.ps1)로 열었을 때 동작합니다.</p>
 <p><label><input type="checkbox" id="final"> 출시 전 최종 검사 (소리 파일이 없는 문장도 오류로 처리)</label></p>
 <p><button id="runAll">전체 검사</button></p>
@@ -67,7 +67,38 @@
     let strokes = null;
     try { strokes = (await getJson('strokes/strokes.json')).chars; } catch (_) { /* 획순 데이터 없음 */ }
     const r = validateCourse(course, days, { audioIndex, audioStrict: document.getElementById('final').checked, strokes: strokes || {} });
-    show(out, [{ ok: r.errors.length === 0, text: formatResult('전체 콘텐츠', r) }]);
+    // 단계(stages.json)와 통과 테스트(gates/*.json)
+    const sr = { errors: [], warnings: [] };
+    sr.err = (path, msg) => sr.errors.push({ path, msg });
+    sr.warn = (path, msg) => sr.warnings.push({ path, msg });
+    try {
+      const stages = await getJson('content/stages.json');
+      const courseIds = {};
+      const steps = new Map();
+      for (const s of stages.stages || []) {
+        const index = new Map();
+        for (const c of s.courses || []) {
+          try {
+            const cj = c.file === 'course.json' ? course : await getJson(`content/${c.file}`);
+            courseIds[c.file] = cj.id;
+            const ds = c.file === 'course.json' ? days : await Promise.all(cj.days.map((ref) => getJson(`content/${ref.file}`)));
+            for (const d of ds) for (const st of (d && d.steps) || []) index.set(st.id, st);
+          } catch (e) { sr.err(`stages.json → ${c.file}`, `코스를 읽지 못했습니다: ${e.message}`); }
+        }
+        steps.set(s.id, index);
+      }
+      validateStages(stages, { courseIds, report: sr });
+      for (const s of stages.stages || []) {
+        if (typeof s.gate !== 'string') continue;
+        try { validateGate(await getJson(`content/${s.gate}`), { stepIndex: steps.get(s.id), stageId: s.id, label: s.gate, report: sr }); }
+        catch (e) { sr.err(s.gate, `통과 테스트 파일을 읽지 못했습니다: ${e.message}`); }
+      }
+    } catch (e) { sr.err('content/stages.json', e.message); }
+
+    show(out, [
+      { ok: r.errors.length === 0, text: formatResult('전체 콘텐츠', r) },
+      { ok: sr.errors.length === 0, text: formatResult('단계·통과 테스트', sr) },
+    ]);
 
     // 일차별 요약 표
     const rows = days.map((d, i) => {

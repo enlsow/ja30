@@ -1,0 +1,66 @@
+{
+  "version": 1,
+  "gateDefaults": { "passRate": 0.8 },
+  "stages": [
+    {
+      "id": "s0",
+      "order": 0,
+      "title": "30일 왕초보 탈출",
+      "subtitle": "히라가나 · 기초 단어 · 기본 문장",
+      "status": "ready",
+      "courses": [{ "id": "ja-30days", "file": "course.json" }],
+      "unlock": { "type": "start" },
+      "gate": "gates/stage0.json"
+    },
+    {
+      "id": "s1",
+      "order": 1,
+      "title": "JLPT N5",
+      "subtitle": "문자 · 단어 · 문장 (준비 중)",
+      "status": "planned",
+      "courses": [],
+      "unlock": { "type": "gate", "stage": "s0" },
+      "gate": null
+    },
+    {
+      "id": "s2",
+      "order": 2,
+      "title": "JLPT N4",
+      "subtitle": "준비 중",
+      "status": "planned",
+      "courses": [],
+      "unlock": { "type": "gate", "stage": "s1" },
+      "gate": null
+    },
+    {
+      "id": "s3",
+      "order": 3,
+      "title": "JLPT N3",
+      "subtitle": "준비 중",
+      "status": "planned",
+      "courses": [],
+      "unlock": { "type": "gate", "stage": "s2" },
+      "gate": null
+    },
+    {
+      "id": "s4",
+      "order": 4,
+      "title": "JLPT N2",
+      "subtitle": "준비 중",
+      "status": "planned",
+      "courses": [],
+      "unlock": { "type": "gate", "stage": "s3" },
+      "gate": null
+    },
+    {
+      "id": "s5",
+      "order": 5,
+      "title": "JLPT N1",
+      "subtitle": "준비 중",
+      "status": "planned",
+      "courses": [],
+      "unlock": { "type": "gate", "stage": "s4" },
+      "gate": null
+    }
+  ]
+}

@@ -350,3 +350,6 @@ input.fill.bad { border-color: var(--bad); background: var(--bad-bg); }
 .write-pages span { flex: 1; text-align: center; padding: 4px 0; border-bottom: 3px solid var(--line); }
 .write-pages span.on { border-color: var(--accent); color: var(--fg); font-weight: 700; }
 .write-note:empty { display: none; }
+
+/* 짝 맞추기: 긴 일본어 단어는 글자를 줄여 단어 중간에서 줄이 바뀌지 않게 */
+.match .opt.kana.long { font-size: 1rem; word-break: keep-all; }

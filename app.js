@@ -457,7 +457,7 @@ function buildPairReview(day) {
     id: `d${String(day.n).padStart(2, '0')}-p${i + 1}`,
     type: 'match',
     generated: true, // 앱이 만든 문제: 복습 목록에 넣지 않는다
-    prompt: '히라가나 단어와 뜻을 연결하세요',
+    prompt: pairs.some(([w]) => /[ァ-ヶ]/.test(w)) ? '일본어 단어와 뜻을 연결하세요' : '히라가나 단어와 뜻을 연결하세요',
     items,
     tags: ['복습', '단어'],
   }));
@@ -770,7 +770,7 @@ function renderMatch(step, api) {
   }
 
   const mk = (side, idx, text) => {
-    const b = h('button', { class: `opt${hasKana(text) ? ' jp kana' : ''}` }, text);
+    const b = h('button', { class: `opt${hasKana(text) ? ' jp kana' : ''}${[...text].length > 4 ? ' long' : ''}` }, text);
     b.onclick = () => choose(side, idx, b);
     return b;
   };

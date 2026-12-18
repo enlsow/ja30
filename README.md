@@ -100,6 +100,10 @@ http://localhost:8765/?admin — 내 컴퓨터(localhost, 127.0.0.1)에서만 �
 
 ## 배포할 때
 
+- 주소: https://enlsow.github.io/ja30/ (GitHub Pages, 저장소 `enlsow/ja30`, `main` 브랜치 그대로 공개)
+- 고친 내용 올리기: `git add -A` → `git commit -m "설명"` → `git push`. 1~2분 뒤 사이트에 반영됩니다.
+- `.gitignore`가 `.env`, `tools/`, `review/`를 빼 줍니다 (Pages는 저장소 파일을 모두 공개하므로).
+
 1. 앱 파일을 고쳤으면 `sw.js`의 `CACHE` 번호를 올리세요. 설치한 앱이 다음 실행 때 새 버전과 모든 소리 파일을 받습니다.
 2. 배포한 주소 뒤에 `?admin`을 붙여 열어 보고, 보라색 "관리자 모드" 띠가 **나오지 않는지** 확인하세요.
 3. `.env`와 `tools/`는 올리지 마세요.

@@ -1,15 +1,13 @@
 'use strict';
 /*
- * 서비스워커 — 설치할 때 앱·콘텐츠·소리 파일을 모두 미리 받아 두어 오프라인에서도 끊김 없이 동작한다.
- *  - 콘텐츠(content/)와 소리 목록(audio/index.json): 네트워크 우선, 안 되면 저장본
- *  - 그 외(앱 파일, 소리 mp3): 저장본을 먼저 쓰고 뒤에서 새 버전을 받아 둔다
- * 앱 파일을 바꿔 배포할 때는 CACHE 번호를 올리면 옛 저장본이 지워진다.
+ * ?쒕퉬?ㅼ썙而????ㅼ튂?????굿룹퐯?먯툩쨌?뚮━ ?뚯씪??紐⑤몢 誘몃━ 諛쏆븘 ?먯뼱 ?ㅽ봽?쇱씤?먯꽌???딄? ?놁씠 ?숈옉?쒕떎.
+ *  - 肄섑뀗痢?content/)? ?뚮━ 紐⑸줉(audio/index.json): ?ㅽ듃?뚰겕 ?곗꽑, ???섎㈃ ??λ낯
+ *  - 洹??????뚯씪, ?뚮━ mp3): ??λ낯??癒쇱? ?곌퀬 ?ㅼ뿉????踰꾩쟾??諛쏆븘 ?붾떎
+ * ???뚯씪??諛붽퓭 諛고룷???뚮뒗 CACHE 踰덊샇瑜??щ━硫?????λ낯??吏?뚯쭊??
  */
-// 같은 github.io 안의 다른 사이트(테스트 사이트 등)와 저장본이 섞이지 않게 사이트 경로를 이름에 넣는다
-const CACHE_BASE = 'ja-app@' + new URL(self.registration.scope).pathname + ':';
-const CACHE = CACHE_BASE + 'v27';
-// 예전 이름(ja-app-v11 등)의 저장본은 진짜 사이트 것이므로 테스트 사이트에서는 지우지 않는다
-const OWNS_OLD = !/-test\/$/.test(new URL(self.registration.scope).pathname);
+// 媛숈? github.io ?덉쓽 ?ㅻⅨ ?ъ씠???뚯뒪???ъ씠????? ??λ낯???욎씠吏 ?딄쾶 ?ъ씠??寃쎈줈瑜??대쫫???ｋ뒗??const CACHE_BASE = 'ja-app@' + new URL(self.registration.scope).pathname + ':';
+const CACHE = CACHE_BASE + 'v28';
+// ?덉쟾 ?대쫫(ja-app-v11 ??????λ낯? 吏꾩쭨 ?ъ씠??寃껋씠誘濡??뚯뒪???ъ씠?몄뿉?쒕뒗 吏?곗? ?딅뒗??const OWNS_OLD = !/-test\/$/.test(new URL(self.registration.scope).pathname);
 const SHELL = [
   './',
   'index.html',
@@ -26,10 +24,10 @@ const SHELL = [
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
     const cache = await caches.open(CACHE);
-    // 브라우저에 남아 있는 옛 파일(Pages는 10분간 재사용 허용)이 아니라 서버의 최신 파일을 받아 둔다
+    // 釉뚮씪?곗????⑥븘 ?덈뒗 ???뚯씪(Pages??10遺꾧컙 ?ъ궗???덉슜)???꾨땲???쒕쾭??理쒖떊 ?뚯씪??諛쏆븘 ?붾떎
     await cache.addAll(SHELL.map((u) => new Request(u, { cache: 'reload' })));
 
-    // 단계마다: 코스 파일 + 일차 파일 전부, 통과 테스트 파일
+    // ?④퀎留덈떎: 肄붿뒪 ?뚯씪 + ?쇱감 ?뚯씪 ?꾨?, ?듦낵 ?뚯뒪???뚯씪
     const stages = await (await cache.match('content/stages.json')).json();
     for (const s of stages.stages) {
       for (const ref of s.courses) {
@@ -41,7 +39,7 @@ self.addEventListener('install', (e) => {
       if (s.gate) await cache.add(`content/${s.gate}`);
     }
 
-    // 소리 파일 전부 (목록이 아직 없으면 건너뜀)
+    // ?뚮━ ?뚯씪 ?꾨? (紐⑸줉???꾩쭅 ?놁쑝硫?嫄대꼫?)
     try {
       const res = await fetch('audio/index.json', { cache: 'no-cache' });
       if (res.ok) {
@@ -49,7 +47,7 @@ self.addEventListener('install', (e) => {
         await cache.addAll(Object.values((await res.json()).files || {}));
       }
     } catch (err) {
-      console.warn('[sw] 소리 파일 미리 받기 실패 — 온라인일 때 다시 받습니다', err);
+      console.warn('[sw] ?뚮━ ?뚯씪 誘몃━ 諛쏄린 ?ㅽ뙣 ???⑤씪?몄씪 ???ㅼ떆 諛쏆뒿?덈떎', err);
     }
     await self.skipWaiting();
   })());
@@ -90,7 +88,7 @@ async function networkFirst(req) {
 async function staleWhileRevalidate(req, event) {
   const cache = await caches.open(CACHE);
   const hit = await cache.match(req, { ignoreSearch: true });
-  const update = fetch(req, { cache: 'no-cache' }) // 서버에 바뀌었는지 물어보고 받는다 (안 바뀌었으면 가볍게 끝남)
+  const update = fetch(req, { cache: 'no-cache' }) // ?쒕쾭??諛붾뚯뿀?붿? 臾쇱뼱蹂닿퀬 諛쏅뒗??(??諛붾뚯뿀?쇰㈃ 媛蹂띻쾶 ?앸궓)
     .then((res) => { if (res.ok) return cache.put(req, res.clone()).then(() => res); return res; })
     .catch(() => null);
   if (hit) {

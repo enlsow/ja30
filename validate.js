@@ -33,7 +33,7 @@ const FIELDS = {
   course: ['id', 'title', 'version', 'rules', 'days'],
   rules: ['dailyNewDays', 'dayStartsAt'],
   dayRef: ['n', 'file'],
-  day: ['n', 'title', 'goal', 'type', 'access', 'status', 'hint', 'estMinutes', 'steps', 'review'],
+  day: ['n', 'title', 'goal', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'steps', 'review'],
   review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
   step: ['id', 'type', 'write', 'prompt', 'reading', 'items', 'answer', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
 };
@@ -214,6 +214,25 @@ function validateDay(day, opts, report) {
   if (!HINT_LEVELS.includes(day.hint)) r.err(`${base}.hint`, `hint는 ${HINT_LEVELS.join(' / ')} 중 하나여야 합니다 (발음 힌트 보이기/흐리게/숨기기)`);
   if (typeof day.estMinutes !== 'number' || !(day.estMinutes > 0)) r.err(`${base}.estMinutes`, 'estMinutes는 0보다 큰 숫자여야 합니다');
   else if (day.estMinutes > 10) r.warn(`${base}.estMinutes`, `${day.estMinutes}분은 '하루 5분' 목표보다 깁니다`);
+
+  // 단어장 (선택): [["일본어", "읽기"], ["일본어", "읽기", "뜻"], ...] — 끝낸 일차의 '복습하기'에서 보여 준다
+  if (day.words !== undefined) {
+    const wp = `${base}.words`;
+    if (!Array.isArray(day.words) || day.words.length === 0) r.err(wp, '[["일본어", "읽기", "뜻"], ...] 형태의 비어 있지 않은 배열이어야 합니다');
+    else {
+      const seen = new Set();
+      day.words.forEach((w, i) => {
+        if (!Array.isArray(w) || w.length < 2 || w.length > 3 || !w.every(isStr)) return r.err(`${wp}[${i}]`, '["일본어", "읽기"] 또는 ["일본어", "읽기", "뜻"]이어야 합니다');
+        if (!KANA.test(w[0])) r.err(`${wp}[${i}][0]`, '첫 칸은 일본어여야 합니다');
+        if (seen.has(w[0])) r.err(`${wp}[${i}][0]`, `"${w[0]}"가 중복됩니다`);
+        seen.add(w[0]);
+        if (opts.audioIndex && KANA.test(w[0]) && !opts.audioIndex[w[0].trim()]) {
+          r.audioMissing.push({ path: `${wp}[${i}]`, text: w[0].trim() });
+          if (opts.audioStrict) r.err(`${wp}[${i}]`, `"${w[0]}"의 소리 파일이 없습니다 — tools\\make-audio.ps1 을 실행하세요`);
+        }
+      });
+    }
+  }
 
   if (day.type === 'review') {
     if (day.steps !== undefined) r.err(`${base}.steps`, '복습일은 steps 없이 review 범위만 적습니다 (문제는 앱이 자동으로 섞음)');

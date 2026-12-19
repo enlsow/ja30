@@ -389,7 +389,7 @@ function renderHome() {
     const icon = { done: '✓', open: '▶', tomorrow: '🌙', locked: '🔒' }[st];
     const label = { done: '완료', open: '오늘 가능', tomorrow: '내일 열림', locked: '잠김' }[st];
     return h('button', {
-      class: `cell ${st}${d.type === 'review' ? ' review' : ''}`,
+      class: `cell ${st}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
       'aria-label': `${d.n}일차 ${d.title} · ${label}`,
       onclick: () => onCellClick(d.n, st),
     },
@@ -410,6 +410,7 @@ function renderHome() {
     h('section', { class: 'board-wrap' },
       h('h2', {}, `${days.length}일 진도판`),
       h('div', { class: 'board' }, cells),
+      donePanel(),
       h('div', { class: 'legend small muted' },
         h('span', {}, '✓ 완료'), h('span', {}, '▶ 오늘 가능'), h('span', {}, '🌙 내일 열림'), h('span', {}, '🔒 잠김'))),
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
@@ -424,7 +425,92 @@ function renderHome() {
 function onCellClick(n, st) {
   if (st === 'locked') return toast('앞 일차를 끝내면 열려요');
   if (st === 'tomorrow') return toast('오늘은 여기까지! 내일 이어서 해요');
+  if (st === 'done') {
+    // 끝낸 일차: 바로 시작하지 않고 '다시 시작 / 복습하기'를 펼친다 (한 번 더 누르면 닫힘)
+    cellPanelFor = cellPanelFor === n ? null : n;
+    const y = window.scrollY;
+    renderHome();
+    window.scrollTo(0, y);
+    const panel = document.querySelector('.done-panel');
+    if (panel) panel.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return;
+  }
   startDay(n);
+}
+
+// ───────── 끝낸 일차: 다시 시작 / 복습하기(단어장) ─────────
+let cellPanelFor = null; // 진도판에서 펼친 일차 번호
+
+// 일차의 단어장: words가 있으면 그것, 짝 맞추기 복습일은 pairs를 [일본어, '', 뜻]으로
+function dayWords(day) {
+  if (Array.isArray(day.words)) return day.words;
+  if (day.type === 'review' && day.review && Array.isArray(day.review.pairs)) return day.review.pairs.map(([w, m]) => [w, '', m]);
+  return [];
+}
+
+function donePanel() {
+  const n = cellPanelFor;
+  if (!n || dayStatus(n) !== 'done') return null;
+  const day = days[n - 1];
+  const hasWords = dayWords(day).length > 0;
+  return h('section', { class: 'card done-panel' },
+    h('div', { class: 'stage-head' },
+      h('b', {}, `${n}일차 · ${day.title}`),
+      h('button', { class: 'link-btn small', onclick: () => onCellClick(n, 'done') }, '닫기')),
+    h('div', { class: 'stage-btns' },
+      h('button', { class: 'btn secondary', onclick: () => { cellPanelFor = null; startDay(n); } }, '다시 시작'),
+      hasWords
+        ? h('button', { class: 'btn', onclick: () => renderWords(n) }, '복습하기')
+        : h('button', { class: 'btn', disabled: true }, '단어장 준비 중')));
+}
+
+function renderWords(n, fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) history.pushState({ screen: 'words', n }, '');
+  const day = days[n - 1];
+  const words = dayWords(day);
+  // 지금 복습 목록에 있는(틀렸던) 문제의 단어 → '틀렸던 단어' 표시
+  const missed = new Set();
+  for (const id of Object.keys(progress.review)) {
+    const e = stepIndex.get(id);
+    if (!e) continue;
+    if (e.step.write) missed.add(e.step.write);
+    if (e.step.type === 'match') e.step.items.forEach(([w]) => missed.add(w));
+  }
+  const say = (w) => (audioIndex[w] ? () => play(`tts:${w}`) : null);
+  const letters = words.filter((w) => w.length === 2 && [...w[0]].length === 1);
+  const vocab = words.filter((w) => !letters.includes(w));
+
+  const letterGrid = letters.length
+    ? h('section', {},
+      h('h2', {}, '글자'),
+      h('div', { class: 'word-letters' }, letters.map(([w, r]) =>
+        h('button', { class: `word-letter${missed.has(w) ? ' missed' : ''}`, 'aria-label': `${w} ${r} 소리 듣기`, onclick: say(w) },
+          h('span', { class: 'jp' }, w), h('span', { class: 'small muted' }, r)))))
+    : null;
+  const vocabList = vocab.length
+    ? h('section', {},
+      h('h2', {}, letters.length ? '단어' : '단어·표현'),
+      h('ul', { class: 'word-list' }, vocab.map(([w, r, m]) =>
+        h('li', { class: missed.has(w) ? 'missed' : null },
+          h('div', { class: 'word-main' },
+            h('span', { class: 'jp word-jp' }, w),
+            r ? h('span', { class: 'small muted' }, r) : null,
+            missed.has(w) ? h('span', { class: 'tag' }, '틀렸던 단어') : null),
+          h('div', { class: 'word-mean' }, m || ''),
+          audioIndex[w] ? speakerBtn(`tts:${w}`, true) : null))))
+    : null;
+
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, `${n}일차 단어장`)),
+    h('p', { class: 'small muted' }, `${day.title} · 누르면 소리가 나와요.`),
+    letterGrid,
+    vocabList,
+    h('div', { class: 'footer' },
+      h('button', { class: 'btn', onclick: () => { cellPanelFor = null; startDay(n, true); } }, `${n}일차 다시 시작`)));
 }
 
 // ───────── 수업 만들기 ─────────
@@ -508,6 +594,7 @@ window.addEventListener('popstate', (e) => {
   const st = e.state || {};
   if (st.screen === 'stages') return renderStages(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
+  if (st.screen === 'words') return renderWords(st.n, true);
   renderHome();
 });
 

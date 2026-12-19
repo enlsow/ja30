@@ -353,3 +353,20 @@ input.fill.bad { border-color: var(--bad); background: var(--bad-bg); }
 
 /* 짝 맞추기: 긴 일본어 단어는 글자를 줄여 단어 중간에서 줄이 바뀌지 않게 */
 .match .opt.kana.long { font-size: 1rem; word-break: keep-all; }
+
+/* 진도판: 끝낸 일차를 누르면 펼치는 '다시 시작 / 복습하기' */
+.cell.sel { outline: 3px solid var(--accent); outline-offset: 2px; }
+.done-panel { margin-top: 10px; }
+
+/* 단어장 (복습하기) */
+.word-letters { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.word-letter { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 10px 0; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font: inherit; color: var(--fg); cursor: pointer; }
+.word-letter .jp { font-size: 1.6rem; line-height: 1.2; }
+.word-list { list-style: none; margin: 0; padding: 0; }
+.word-list li { display: flex; align-items: center; gap: 10px; padding: 12px 4px; border-bottom: 1px solid var(--line); }
+.word-main { display: flex; flex-direction: column; gap: 2px; min-width: 7em; }
+.word-jp { font-size: 1.3rem; }
+.word-mean { flex: 1; }
+.word-letter.missed, .word-list li.missed { background: var(--bad-bg, #fdecea); }
+.word-main .tag { align-self: flex-start; }
+.done-panel .stage-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }

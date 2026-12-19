@@ -68,6 +68,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
   "hint": "show",            // 한글 발음 힌트: show(보이기) | dim(흐리게, 눌러서 보기) | hide(숨기기)
   "estMinutes": 5,
   "steps": [ … ]             // 복습일은 steps 대신 "review": { "from", "to", "count", "pairs": [["あお","파랑"], …], "per": 4, "repeat": 1 }
+  // "words": [["あ","아"], ["あお","아오","파랑"], …] — 단어장. 끝낸 일차를 누르고 '복습하기'에서 본다 (뜻 없는 항목은 글자 칸, 복습일은 pairs에 앞 일차의 읽기를 붙여 보여 줌)
   // 글자·단어 목록 화면은 step에 "audioMode": "each"를 붙이면 、로 나눈 조각을 하나씩 천천히 읽는다 (조각마다 소리 파일 필요)
   // 테스트 사이트(주소에 -test/)는 기록 앞에 test:를 붙여 진짜 사이트와 따로 저장하고 ?admin을 허용한다
 }

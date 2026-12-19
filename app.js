@@ -441,10 +441,16 @@ function onCellClick(n, st) {
 // ───────── 끝낸 일차: 다시 시작 / 복습하기(단어장) ─────────
 let cellPanelFor = null; // 진도판에서 펼친 일차 번호
 
-// 일차의 단어장: words가 있으면 그것, 짝 맞추기 복습일은 pairs를 [일본어, '', 뜻]으로
+// 일차의 단어장: words가 있으면 그것, 짝 맞추기 복습일은 pairs에 앞 일차 단어장의 읽기를 찾아 붙인다
 function dayWords(day) {
   if (Array.isArray(day.words)) return day.words;
-  if (day.type === 'review' && day.review && Array.isArray(day.review.pairs)) return day.review.pairs.map(([w, m]) => [w, '', m]);
+  if (day.type === 'review' && day.review && Array.isArray(day.review.pairs)) {
+    const reading = new Map();
+    for (let n = day.review.from; n <= day.review.to; n++) {
+      for (const w of (days[n - 1] && days[n - 1].words) || []) if (!reading.has(w[0])) reading.set(w[0], w[1]);
+    }
+    return day.review.pairs.map(([w, m]) => [w, reading.get(w) || '', m]);
+  }
   return [];
 }
 
@@ -479,7 +485,7 @@ function renderWords(n, fromPop) {
     if (e.step.type === 'match') e.step.items.forEach(([w]) => missed.add(w));
   }
   const say = (w) => (audioIndex[w] ? () => play(`tts:${w}`) : null);
-  const letters = words.filter((w) => w.length === 2 && [...w[0]].length === 1);
+  const letters = words.filter((w) => w.length === 2); // 뜻 없이 [글자, 읽기]만 있는 것 → 글자 칸
   const vocab = words.filter((w) => !letters.includes(w));
 
   const letterGrid = letters.length

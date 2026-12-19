@@ -457,3 +457,10 @@ ul.plain > li { padding: 4px 0; }
 /* 쓰기 넘어가기 안내 (P1-3) — 기존 색만 사용 */
 .write-gate { text-align: center; min-height: 1.2em; margin: 6px 0 0; }
 .write-note .speaker { vertical-align: middle; }
+
+/* P1-5 샘플 (?p15): 힌트 단계·지운 보기 — 기존 색만 사용 */
+.hint-wrap { display: flex; flex-direction: column; gap: 6px; }
+.hint-steps { display: flex; flex-direction: column; gap: 6px; }
+.hint-steps:empty { display: none; }
+.hint.answer { border-left-color: var(--muted); }
+.opt.dropped { opacity: .3; text-decoration: line-through; }

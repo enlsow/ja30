@@ -58,6 +58,48 @@ const p0Rule = (name) => {
 const p0Fail = p0Rule('fail');
 const p0Slow = p0Rule('slow');
 let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
+
+// P1-5 샘플 (승인 전 시범) — 로컬·테스트 사이트에서 주소에 ?p15 를 붙였을 때만 켜진다
+//  - 힌트 3단계: ① 모양·소리 단서(또는 틀린 보기 하나 지우기) ② 일부 보여 주기 ③ 정답 보기. 몇 단계까지 봤는지 기록
+//  - 보기 3개짜리 글자 문제에 모양이 비슷한 글자를 하나 더해 4지선다로
+//  - 결과 화면: 짝 맞추기·순서 문제 점수는 따로 보여 준다
+const P15 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p15');
+const KANA_KO = { あ: '아', い: '이', う: '우', え: '에', お: '오', か: '카', き: '키', く: '쿠', け: '케', こ: '코', さ: '사', し: '시', す: '스', せ: '세', そ: '소', た: '타', ち: '치', つ: '츠', て: '테', と: '토', な: '나', に: '니', ぬ: '누', ね: '네', の: '노', は: '하', ひ: '히', ふ: '후', へ: '헤', ほ: '호', ま: '마', み: '미', む: '무', め: '메', も: '모', や: '야', ゆ: '유', よ: '요', ら: '라', り: '리', る: '루', れ: '레', ろ: '로', わ: '와', を: '오', ん: '응' };
+// 모양이 비슷해서 자주 헷갈리는 글자 (앞쪽이 더 헷갈림)
+const LOOKALIKE = { あ: 'おめ', お: 'あむ', い: 'こり', こ: 'いに', り: 'いけ', き: 'さち', さ: 'きち', ち: 'さら', ら: 'ちう', う: 'らつ', つ: 'うし', し: 'つも', ぬ: 'めね', め: 'ぬあ', ね: 'れわぬ', れ: 'ねわ', わ: 'ねれ', る: 'ろ', ろ: 'るる', は: 'ほけ', ほ: 'はま', ま: 'ほも', も: 'しま', け: 'はに', に: 'けこ', た: 'なに', な: 'たは', く: 'へし', へ: 'く', を: 'おも', ん: 'そ', そ: 'ん', ゆ: 'よぬ', よ: 'ゆま', や: 'か', か: 'や', す: 'む', む: 'すお', て: 'そ', と: 'て', の: 'め', ひ: 'へ', ふ: 'ぶ', み: 'み', せ: 'さ', え: 'ん' };
+// 보기 3개 중 정답이 글자 하나(또는 그 한글 읽기)이면, 정답과 모양이 비슷한 글자를 보기로 하나 더한다. 원래 문제는 그대로 두고 화면용 사본만 바꾼다
+// n일차까지 나온 글자 (단어장·맛보기 단어·문제 글자). 아직 안 배운 글자는 보기로 넣지 않는다
+const learnedCache = {};
+function learnedKana(n) {
+  if (learnedCache[n]) return learnedCache[n];
+  const set = new Set();
+  const add = (s) => { if (typeof s === 'string') for (const c of s) if (KANA_KO[c]) set.add(c); };
+  for (const d of days.slice(0, n)) {
+    if (!d || d.unavailable) continue;
+    (d.words || []).forEach((w) => add(w[0]));
+    (d.steps || []).forEach((s) => { add(s.write); (s.items || []).forEach((it) => add(Array.isArray(it) ? it[0] : it)); });
+  }
+  return (learnedCache[n] = set);
+}
+function withLookalike(step, n) {
+  if (!P15 || session.kind === 'gate' || (step.type !== 'choice' && step.type !== 'listen') || step.items.length !== 3) return step;
+  const ans = step.items[step.answer];
+  let extra = null;
+  if (LOOKALIKE[ans]) {
+    extra = [...LOOKALIKE[ans]].find((c) => !step.items.includes(c) && learnedKana(n).has(c));
+  } else {
+    const m = /「(.)」/.exec(step.prompt || '');
+    if (m && KANA_KO[m[1]] === ans && LOOKALIKE[m[1]]) {
+      const c = [...LOOKALIKE[m[1]]].filter((k) => learnedKana(n).has(k)).map((k) => KANA_KO[k]).find((k) => k && !step.items.includes(k));
+      extra = c || null;
+    }
+  }
+  if (!extra) return step;
+  const at = Math.floor(Math.random() * 4);
+  const items = step.items.slice();
+  items.splice(at, 0, extra);
+  return Object.assign({}, step, { items, answer: step.answer >= at ? step.answer + 1 : step.answer, lookalike: extra });
+}
 // 홈 제목 아래 30일 약속 문구 (P1-2 A안, 2026-12-19 확정): 실제 도달 범위만 적는다
 const PROMISE = '30일이면 히라가나를 읽고, 기본 문장을 말할 수 있어요';
 
@@ -498,7 +540,7 @@ const isScored = (step) => step.type !== 'info' && step.type !== 'speak';
 // 답할 때마다 복습 목록 갱신 (위 규칙)
 // hinted: 힌트를 보고 답했는지. 힌트 사용은 progress.hints[문제 id] = { count, at }에 남긴다.
 // 직접 입력 문제(mode)는 힌트를 보고 맞혀도 점수는 정답, 복습 목록에는 올려 한 번 더 나오게 한다.
-function recordAnswer(step, correct, hinted) {
+function recordAnswer(step, correct, hinted, hintLevel = 0) {
   if (!isScored(step) || step.generated) return;
   const now = new Date().toISOString();
   // 문제별 성적 (통과 테스트 안내의 영역별 달성도에 쓴다): n 푼 횟수, ok 맞힌 횟수, last 마지막에 맞혔는지
@@ -508,13 +550,13 @@ function recordAnswer(step, correct, hinted) {
   if (hinted) {
     progress.hints = progress.hints || {};
     const hr = progress.hints[step.id] || { count: 0 };
-    progress.hints[step.id] = { count: hr.count + 1, at: now };
+    progress.hints[step.id] = Object.assign({ count: hr.count + 1, at: now }, hintLevel ? { level: hintLevel } : {}); // level: 마지막에 본 힌트 단계 (P1-5 샘플)
   }
   const rec = progress.review[step.id];
   const re = progress.recheck[step.id];
   const today = studyDate(now);
-  if (!correct || (hinted && step.mode)) {
-    progress.review[step.id] = Object.assign({ tags: step.tags || [], streak: 0, wrongAt: now, due: addDays(today, REVIEW_GAPS[0]) }, correct ? { hinted: true } : {});
+  if (!correct || (hinted && step.mode) || hintLevel >= 3) {
+    progress.review[step.id] = Object.assign({ tags: step.tags || [], streak: 0, wrongAt: now, due: addDays(today, REVIEW_GAPS[0]) }, correct ? { hinted: true } : {}); // 정답을 보고 맞힌 문제(P1-5 샘플)도 한 번 더
     delete progress.recheck[step.id];
   } else if (rec) {
     if (isDue(rec)) {
@@ -1061,6 +1103,7 @@ function renderStep() {
   const feedbackSlot = h('div');
   let hintEl = null;
   let hinted = false; // 이 문제에서 힌트를 봤는지
+  let hintLevel = 0; // P1-5 샘플: 몇 단계 힌트까지 봤는지 (0-3)
   let answered = false;
   const shownAt = Date.now(); // 문제를 보여 준 때 (걸린 시간 기록용)
 
@@ -1076,13 +1119,14 @@ function renderStep() {
     done(correct, correctText, note, missed) {
       if (answered) return;
       answered = true;
-      session.results.push({ step, correct, correctText, note, missed, hinted });
-      recordAnswer(step, correct, hinted);
+      session.results.push({ step, correct, correctText, note, missed, hinted, hintLevel });
+      recordAnswer(step, correct, hinted, hintLevel);
       logEvent('step_answer', Object.assign(sessionInfo(), {
-        step: step.id, type: step.type, mode: step.mode || null, correct: !!correct, hinted,
+        step: step.id, type: step.type, mode: step.mode || null, correct: !!correct, hinted, hintLevel, options: shown.items ? shown.items.length : null,
         warmup: !!item.warmup, recheck: !!item.recheck, ms: Date.now() - shownAt, tags: step.tags || [],
       }));
-      if (hintEl) hintEl.remove();
+      if (hintEl && !(staged && hintLevel)) hintEl.remove();
+      else if (hintEl) hintEl.querySelectorAll('.hint-btn').forEach((b) => b.remove()); // 본 힌트는 남겨 둔다
 
       setKids(feedbackSlot, 
         h('div', { class: `feedback ${correct ? 'ok' : 'bad'}`, role: 'status' },
@@ -1092,6 +1136,7 @@ function renderStep() {
             note ? h('p', {}, note) : null,
             step.explanation ? h('p', {}, step.explanation) : null,
             !correct ? h('p', { class: 'small muted' }, '다음 수업에서 한 번 더 나와요.')
+              : hintLevel >= 3 ? h('p', { class: 'small muted' }, '정답을 보고 맞혔어요. 다음 수업에서 한 번 더 나와요.')
               : hinted && step.mode ? h('p', { class: 'small muted' }, '힌트를 보고 맞혔어요. 다음 수업에서 한 번 더 나와요.') : null),
           step.audio && step.type !== 'listen' ? speakerBtn(stepSound(step), true) : null));
 
@@ -1126,9 +1171,53 @@ function renderStep() {
   }
 
   const renderers = { info: renderInfo, choice: renderChoice, listen: renderListen, order: renderOrder, match: renderMatch, fill: renderFill, speak: renderSpeak };
-  const content = renderers[step.type](step, api);
+  const shown = withLookalike(step, item.n || (session.day && session.day.n) || days.length);
+  const content = renderers[step.type](shown, api);
 
-  if (step.hint) {
+  // P1-5 샘플: 힌트 3단계 (통과 테스트에서는 쓰지 않는다)
+  const staged = P15 && session.kind !== 'gate' && ['choice', 'listen', 'fill', 'order'].includes(step.type);
+  if (staged) {
+    const ans = answerText(shown) || '';
+    const optBtns = () => [...content.querySelectorAll('button.opt')];
+    // 틀린 보기 하나를 흐리게 (눌리지 않게) 한다
+    const dropWrong = () => {
+      const wrong = optBtns().filter((b) => b.textContent !== ans && !b.disabled);
+      if (wrong.length < 2) return false;
+      const b = wrong[Math.floor(Math.random() * wrong.length)];
+      b.disabled = true;
+      b.classList.add('dropped');
+      return true;
+    };
+    const isChoice = step.type === 'choice' || step.type === 'listen';
+    const stage = [
+      // ① 모양·소리 단서. 써 둔 힌트가 없으면(보기 문제) 틀린 보기 하나 지우기
+      () => step.hint ? `💡 ${step.hint}` : isChoice && dropWrong() ? '💡 틀린 보기 하나를 지웠어요' : null,
+      // ② 일부 보여 주기: 보기 문제는 틀린 보기 하나 더 지우기, 입력·순서 문제는 첫 글자(첫 낱말)
+      () => isChoice ? (dropWrong() ? (content.querySelectorAll('.dropped').length > 1 ? '💡 틀린 보기를 하나 더 지웠어요' : '💡 틀린 보기 하나를 지웠어요') : null)
+        : step.type === 'order' ? `💡 첫 낱말: ${shown.answer.map((i) => shown.items[i])[0]}`
+          : [...ans.split(' / ')[0]].length > 1 ? `💡 첫 글자: ${[...ans.split(' / ')[0]][0]} …` : null, // 한 글자 답은 건너뛴다 (정답이 그대로 보이므로)
+      // ③ 정답 보기
+      () => `💡 정답: ${ans}`,
+    ];
+    const box = h('div', { class: 'hint-steps' });
+    const more = h('button', { class: 'hint-btn' });
+    // 남은 단서가 없으면 버튼을 바로 "정답 보기"로. 보기 문제는 지울 틀린 보기가 1개 이하로 남았을 때
+    const answerNext = () => isChoice
+      ? hintLevel >= 1 && optBtns().filter((b) => b.textContent !== ans && !b.disabled).length < 2
+      : stage.slice(hintLevel, 2).every((f) => f() === null);
+    const label = () => { more.textContent = hintLevel >= 2 || answerNext() ? '💡 정답 보기' : hintLevel === 0 ? '💡 힌트 보기' : '💡 힌트 더 보기'; };
+    more.onclick = () => {
+      while (hintLevel < 3) {
+        const text = stage[hintLevel]();
+        hintLevel++;
+        hinted = true;
+        if (text) { box.append(h('p', { class: `hint${hintLevel === 3 ? ' answer' : ''}` }, text)); break; }
+      }
+      if (hintLevel >= 3) more.remove(); else label();
+    };
+    label();
+    hintEl = h('div', { class: 'hint-wrap' }, box, more);
+  } else if (step.hint) {
     hintEl = h('button', {
       class: 'hint-btn',
       onclick: () => {
@@ -2231,6 +2320,22 @@ function markForPractice(day, results) {
 }
 
 // ───────── 결과 ─────────
+// P1-5 샘플: 결과 점수 — 글자·뜻을 직접 고르거나 쓰는 문제를 큰 점수로, 짝 맞추기·순서는 작게 따로. 힌트는 단계별 개수
+function scoreLines(results) {
+  const isMain = (r) => r.step.type !== 'match' && r.step.type !== 'order';
+  const main = results.filter(isMain);
+  const side = results.filter((r) => !isMain(r));
+  const ok = (rs) => rs.filter((r) => r.correct).length;
+  const lv = (n) => results.filter((r) => (r.hintLevel || (r.hinted ? 1 : 0)) === n).length;
+  const hintParts = [lv(1) && `1단계 ${lv(1)}개`, lv(2) && `2단계 ${lv(2)}개`, lv(3) && `정답 보기 ${lv(3)}개`].filter(Boolean);
+  return [
+    h('p', { class: 'score' }, `${ok(main)} / ${main.length}`),
+    h('p', { class: 'muted small' }, '글자·뜻 문제'),
+    side.length ? h('p', { class: 'muted small' }, `짝 맞추기·순서 맞추기 ${ok(side)} / ${side.length} (연습 점수)`) : null,
+    hintParts.length ? h('p', { class: 'muted small' }, `💡 힌트: ${hintParts.join(' · ')}`) : null,
+  ];
+}
+
 function renderResult() {
   stopAudio();
   const { kind, day, results, startedAt } = session;
@@ -2278,9 +2383,10 @@ function renderResult() {
   render(h('div', { class: 'result' },
     h('div', { class: 'emoji', 'aria-hidden': 'true' }, correct === total ? '🎉' : '👏'),
     h('h1', {}, kind === 'practice' ? '복습 끝!' : `${day.n}일차 완료!`),
-    h('p', { class: 'score' }, `${correct} / ${total}`),
+    ...(P15 ? scoreLines(results) : [
+      h('p', { class: 'score' }, `${correct} / ${total}`),
+      results.some((r) => r.hinted) ? h('p', { class: 'muted small' }, `💡 힌트를 보고 푼 문제 ${results.filter((r) => r.hinted).length}개`) : null]),
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
-    results.some((r) => r.hinted) ? h('p', { class: 'muted small' }, `💡 힌트를 보고 푼 문제 ${results.filter((r) => r.hinted).length}개`) : null,
     kind === 'day' ? canDoBox(day, results) : null,
     kind === 'day' ? tasterBox(day) : null,
     session.writing && session.writing.done ? h('p', { class: 'muted small' }, `✍️ 틀린 단어 ${session.writing.done}개를 직접 써 봤어요`) : null,

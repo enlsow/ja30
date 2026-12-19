@@ -146,17 +146,59 @@ function preloadAudio(steps) {
   }
 }
 
-const EACH_GAP_MS = 200;       // 글자 목록을 한 글자씩 읽을 때 글자 사이에 더 쉬는 시간 (글자 파일 자체에도 앞뒤 여백이 있어 한 글자에 약 2초)
+const EACH_GAP_MS = 1000;      // 여러 소리를 차례로 읽을 때, 앞 소리의 목소리가 끝나고 다음 목소리가 시작될 때까지 쉬는 시간
 let seqTimer = null;
+
+// 소리 파일마다 앞뒤에 조용한 여백이 있다 (TTS 파일은 앞 약 0.2초, 뒤 약 1.5초).
+// 파일을 한 번 풀어 목소리가 실제로 시작·끝나는 시각을 재 두고, 그 기준으로 다음 소리를 시작한다.
+const voiceSpans = new Map(); // 파일 → Promise<{ lead, end, dur } | null> (초)
+let decodeCtx = null;
+function voiceSpan(file) {
+  if (!voiceSpans.has(file)) {
+    voiceSpans.set(file, (async () => {
+      try {
+        const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+        if (!AC) return null;
+        decodeCtx = decodeCtx || new AC(1, 1, 44100);
+        const buf = await (await fetch(audioBlobs.get(file) || file)).arrayBuffer();
+        const ab = await new Promise((ok, no) => { const p = decodeCtx.decodeAudioData(buf, ok, no); if (p && p.catch) p.catch(no); });
+        const d = ab.getChannelData(0);
+        let peak = 0;
+        for (let i = 0; i < d.length; i++) { const v = Math.abs(d[i]); if (v > peak) peak = v; }
+        if (!peak) return null;
+        const th = peak * 0.03;
+        let s = 0; while (s < d.length && Math.abs(d[s]) < th) s++;
+        let e = d.length - 1; while (e > s && Math.abs(d[e]) < th) e--;
+        return { lead: s / ab.sampleRate, end: (e + 1) / ab.sampleRate, dur: ab.duration };
+      } catch (err) { return null; }
+    })());
+  }
+  return voiceSpans.get(file);
+}
 
 // src: "tts:텍스트" 하나, 또는 그런 것의 배열(한 글자씩 차례로 천천히 읽기)
 function play(src, auto) {
   stopAudio();
   if (Array.isArray(src)) {
+    const files = src.map(audioFileFor);
+    files.forEach((f) => { if (f) voiceSpan(f); }); // 첫 소리는 바로 틀고, 그동안 나머지 길이를 잰다
     let i = 0;
     const next = () => {
       seqTimer = null;
-      if (i < src.length) playOne(src[i++], auto && i === 1, () => { seqTimer = setTimeout(next, EACH_GAP_MS); });
+      if (i >= src.length) return;
+      const k = i++;
+      let moved = false;
+      const go = () => { if (moved) return; moved = true; if (seqTimer) { clearTimeout(seqTimer); seqTimer = null; } const cur = currentAudio; if (cur) cur.pause(); next(); };
+      const a = playOne(src[k], auto && k === 0, go); // 길이를 못 재면 파일이 끝날 때 넘어간다
+      if (!a || k + 1 >= src.length) return;
+      // 목소리가 시작되면: 이 목소리 끝 + 1초 − 다음 파일의 앞 여백 뒤에 다음 소리를 시작
+      a.addEventListener('playing', () => {
+        Promise.all([voiceSpan(files[k]), voiceSpan(files[k + 1])]).then(([cur, nxt]) => {
+          if (moved || currentAudio !== a || !cur) return;
+          const wait = (cur.end - a.currentTime) * 1000 + EACH_GAP_MS - (nxt ? nxt.lead * 1000 : 0);
+          seqTimer = setTimeout(go, Math.max(0, wait));
+        });
+      }, { once: true });
     };
     next();
     return;
@@ -182,6 +224,7 @@ function playOne(src, auto, onEnded) {
     if (auto && e && e.name === 'NotAllowedError') return;
     fail();
   });
+  return a;
 }
 
 function stopAudio() {

@@ -1601,6 +1601,10 @@ function romajiKey(s) {
 }
 const isRomaji = (s) => /^[a-zāīūēōâîûêô\s'’\-.,!?]+$/i.test(s.trim());
 const toHiragana = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+const toKatakana = (s) => s.replace(/[ぁ-ゖ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 0x60));
+// 받아쓰기 정답이 가타카나인지 (22·24일차 카타카나 받아쓰기). 글자판·안내 문구·채점 안내가 이것에 따라 바뀐다
+const isKataDictation = (step) => step.answer.some((a) => /[ァ-ヶ]/.test(a));
+const scriptName = (step) => (isKataDictation(step) ? '가타카나' : '히라가나');
 
 // 정답이면 { ok: true }, 아니면 { ok: false, note }
 function gradeInput(step, raw) {
@@ -1611,6 +1615,7 @@ function gradeInput(step, raw) {
     const got = v.replace(/\s+/g, '');
     if (want.includes(got)) return { ok: true };
     if (/[ァ-ヶ]/.test(got) && want.includes(toHiragana(got))) return { ok: false, note: '가타카나로 입력했어요. 히라가나로 써 보세요.' };
+    if (/[ぁ-ゖ]/.test(got) && want.includes(toKatakana(got))) return { ok: false, note: '히라가나로 입력했어요. 가타카나로 써 보세요.' };
     return { ok: false };
   }
   if (step.answer.some((a) => norm(a) === norm(v))) return { ok: true };
@@ -1625,11 +1630,11 @@ function padLetters(step) {
   if (Array.isArray(step.pad) && step.pad.length) return step.pad;
   const n = stepIndex.has(step.id) ? stepIndex.get(step.id).n : days.length;
   const lettersOf = (i) => ((days[i - 1] && days[i - 1].words) || [])
-    .filter((w) => w.length === 2 && /^[ぁ-ん]$/.test(w[0])).map((w) => w[0]);
+    .filter((w) => w.length === 2 && (isKataDictation(step) ? /^[ァ-ヶ]$/ : /^[ぁ-ん]$/).test(w[0])).map((w) => w[0]); // 카타카나 받아쓰기는 배운 카타카나 글자로
   let out = [];
   for (let i = 1; i <= n; i++) for (const ch of lettersOf(i)) if (!out.includes(ch)) out.push(ch);
   if (out.length > PAD_MAX) out = [...new Set(lettersOf(n))];
-  for (const a of step.answer) for (const ch of a) if (/[ぁ-ん]/.test(ch) && !out.includes(ch)) out.push(ch); // 정답 글자는 반드시
+  for (const a of step.answer) for (const ch of a) if (/[ぁ-んァ-ヶー]/.test(ch) && !out.includes(ch)) out.push(ch); // 정답 글자(장음 ー 포함)는 반드시
   return out;
 }
 
@@ -1707,7 +1712,7 @@ function renderDictation(step, api) {
   const shown = h('div', { class: 'kana-answer jp', lang: 'ja', 'aria-live': 'polite' });
   const kbd = h('input', {
     class: 'fill jp', type: 'text', lang: 'ja', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
-    enterkeyhint: 'done', placeholder: '히라가나로 입력', 'aria-label': '히라가나 입력', hidden: true,
+    enterkeyhint: 'done', placeholder: `${scriptName(step)}로 입력`, 'aria-label': `${scriptName(step)} 입력`, hidden: true,
   });
   keepVisible(kbd);
   const setValue = (v) => {
@@ -1717,7 +1722,7 @@ function renderDictation(step, api) {
     api.action.disabled = value.trim() === '';
   };
   const letters = padLetters(step);
-  const pad = h('div', { class: 'kana-pad', role: 'group', 'aria-label': '히라가나 글자판' },
+  const pad = h('div', { class: 'kana-pad', role: 'group', 'aria-label': `${scriptName(step)} 글자판` },
     letters.map((ch) => h('button', { class: 'tile jp', lang: 'ja', onclick: () => setValue(value + ch) }, ch)),
     h('button', { class: 'tile erase', 'aria-label': '한 글자 지우기', onclick: () => setValue([...value].slice(0, -1).join('')) }, '⌫'));
   kbd.addEventListener('input', () => setValue(kbd.value));

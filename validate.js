@@ -148,7 +148,9 @@ function checkStep(r, step, p, opts) {
         if (!isStr(step.audio)) r.err(`${p}.audio`, 'dictation 모드는 들려줄 소리(audio)가 필요합니다');
         a.forEach((x, i) => { if (isStr(x) && !/^[ぁ-んァ-ヶー\s]+$/.test(x)) r.err(`${p}.answer[${i}]`, `받아쓰기 정답 "${x}"는 가나로만 써야 합니다`); });
         if (step.pad !== undefined) {
-          if (!Array.isArray(step.pad) || !step.pad.every((x) => isStr(x) && /^[ぁ-ん]$/.test(x))) r.err(`${p}.pad`, 'pad는 히라가나 한 글자씩의 배열이어야 합니다');
+          // 글자판은 정답과 같은 글자 종류로: 히라가나 정답 → 히라가나, 가타카나 정답(22·24일차) → 가타카나·장음 ー
+          const kata = a.some((x) => isStr(x) && /[ァ-ヶ]/.test(x));
+          if (!Array.isArray(step.pad) || !step.pad.every((x) => isStr(x) && (kata ? /^[ァ-ヶー]$/ : /^[ぁ-ん]$/).test(x))) r.err(`${p}.pad`, kata ? 'pad는 가타카나(또는 ー) 한 글자씩의 배열이어야 합니다' : 'pad는 히라가나 한 글자씩의 배열이어야 합니다');
           else a.forEach((x) => [...x.replace(/\s/g, '')].forEach((ch) => { if (!step.pad.includes(ch)) r.err(`${p}.pad`, `정답 글자 "${ch}"가 글자판(pad)에 없습니다`); }));
         }
       }

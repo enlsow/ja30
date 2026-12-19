@@ -14,8 +14,8 @@
  *   - 정답률이 낮아도 다음 일차를 막지 않는다. 대신 복습을 권한다.
  *
  * 틀린 문제 복습
- *   - 틀린 문제는 태그와 함께 복습 목록에 기록 → 다음 수업 앞부분에 1~2문제로 다시 낸다.
- *   - 같은 문제를 두 번 연속 맞히면 목록에서 뺀다.
+ *   - 틀린 문제는 태그와 함께 복습 목록에 기록 → 1일·3일 뒤 수업 앞부분에 (날짜가 된 것만 최대 3문제) 다시 낸다.
+ *   - 같은 문제를 두 번 연속 맞히면 목록에서 빼고, 7일 뒤 마지막 확인으로 한 번 더 낸다. (아래 "간격 반복 복습")
  *
  * 단계(Stage) — 코스 위에 얹는 상위 레이어 (content/stages.json, content/gates/*.json)
  *   - Stage 0 = 30일 코스. 첫 단계만 처음부터 열리고, 나머지는 앞 단계 통과 테스트에 합격하면 열린다.
@@ -36,7 +36,7 @@ const STORE_PREFIX = /-test\//.test(location.pathname) ? 'test:' : '';
 const STAGES_KEY = STORE_PREFIX + 'ja:stages'; // 단계 기록 (상태, 통과 테스트 시도·점수·통과 일시)
 const AUDIO_FAIL = '음성을 불러오지 못했어요';
 const LOW_ACCURACY = 0.6;      // 이보다 낮으면 복습을 권한다
-const WARMUP_MAX = 2;          // 수업 앞에 넣는 복습 문제 수
+const WARMUP_MAX = 3;          // 수업 앞에 넣는 복습 문제 수 (날짜가 된 것만)
 const PRACTICE_MAX = 10;       // '틀린 문제 다시 풀기' 한 번에 푸는 문제 수
 const app = document.getElementById('app');
 
@@ -261,7 +261,7 @@ function studyDate(d) {
 
 // ───────── 진행 상태 ─────────
 function freshProgress() {
-  return { v: 1, courseId: course.id, completed: {}, review: {}, lastResult: null, lastVisit: null };
+  return { v: 1, courseId: course.id, completed: {}, review: {}, recheck: {}, lastResult: null, lastVisit: null };
 }
 
 // 30일 코스는 처음부터 쓰던 키를 그대로 쓰고, 이후 코스는 코스 id별 키를 쓴다
@@ -274,8 +274,14 @@ function loadProgress() {
   if (!p || p.v !== 1 || p.courseId !== course.id) p = freshProgress();
   p.completed = p.completed || {};
   p.review = p.review || {};
+  p.recheck = p.recheck || {};
   // 콘텐츠에서 사라진 문제는 복습 목록에서 정리
   for (const id of Object.keys(p.review)) if (!stepIndex.has(id)) delete p.review[id];
+  for (const id of Object.keys(p.recheck)) if (!stepIndex.has(id)) delete p.recheck[id];
+  // 예전 기록(다시 낼 날짜 due가 없음): 연속 정답 0개 → 틀린 날 +1일, 1개 → +3일
+  for (const r of Object.values(p.review)) {
+    if (!r.due) r.due = addDays(studyDate(r.wrongAt), r.streak >= 1 ? REVIEW_GAPS[1] : REVIEW_GAPS[0]);
+  }
   return p;
 }
 
@@ -418,7 +424,26 @@ function nextDayN() {
   return d ? d.n : null;
 }
 
-// 답할 때마다 복습 목록 갱신: 틀리면 추가(연속 정답 0), 목록에 있는 문제를 맞히면 +1, 2번 연속이면 졸업
+// ───────── 간격 반복 복습 ─────────
+// 복습 목록 progress.review[문제 id] = { tags, streak, wrongAt, due, priority?, hinted? }
+//   - 틀리면: 연속 정답 0, 다시 낼 날짜(due) = 오늘 +1일
+//   - 날짜가 된 뒤 맞히면: 연속 +1 → 1번째면 +3일 뒤, 2번째면 목록에서 빼고 '마지막 확인'으로 옮긴다
+//   - 날짜가 되기 전에 맞히면('틀린 문제 다시 풀기' 등): 연습으로만 치고 연속 횟수는 그대로
+//   - '조금 더 연습할래요'로 올린 문제(priority)는 날짜와 상관없이 바로 다음 수업에 나오고, 맞히면 연속으로 친다
+// 마지막 확인 progress.recheck[문제 id] = { tags, due } — 목록에서 빠진 뒤 +7일에 한 번 더. 맞히면 끝, 틀리면 다시 목록(+1일)
+// 날짜는 학습 날짜(새벽 dayStartsAt시 기준) 'YYYY-MM-DD'로 비교한다.
+const REVIEW_GAPS = [1, 3];   // 틀린 뒤 1일, 한 번 맞힌 뒤 3일
+const RECHECK_GAP = 7;        // 두 번 연속 맞힌 뒤 마지막 확인까지
+const WEAK_MIN = 2;           // 진도판: 복습 목록에 이만큼 이상 남은 일차에 표시
+
+function addDays(date, n) {
+  const [y, m, d] = date.split('-').map(Number);
+  const t = new Date(y, m - 1, d + n);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+const isDue = (r) => !!r.priority || !r.due || r.due <= studyDate();
+
+// 답할 때마다 복습 목록 갱신 (위 규칙)
 // hinted: 힌트를 보고 답했는지. 힌트 사용은 progress.hints[문제 id] = { count, at }에 남긴다.
 // 직접 입력 문제(mode)는 힌트를 보고 맞혀도 점수는 정답, 복습 목록에는 올려 한 번 더 나오게 한다.
 function recordAnswer(step, correct, hinted) {
@@ -434,24 +459,55 @@ function recordAnswer(step, correct, hinted) {
     progress.hints[step.id] = { count: hr.count + 1, at: now };
   }
   const rec = progress.review[step.id];
-  if (!correct) {
-    progress.review[step.id] = { tags: step.tags || [], streak: 0, wrongAt: now };
-  } else if (hinted && step.mode) {
-    progress.review[step.id] = { tags: step.tags || [], streak: 0, wrongAt: now, hinted: true };
+  const re = progress.recheck[step.id];
+  const today = studyDate(now);
+  if (!correct || (hinted && step.mode)) {
+    progress.review[step.id] = Object.assign({ tags: step.tags || [], streak: 0, wrongAt: now, due: addDays(today, REVIEW_GAPS[0]) }, correct ? { hinted: true } : {});
+    delete progress.recheck[step.id];
   } else if (rec) {
-    delete rec.priority; // 한 번 다시 풀었으면 맨 앞 자리는 내려놓는다
-    rec.streak += 1;
-    if (rec.streak >= 2) delete progress.review[step.id];
+    if (isDue(rec)) {
+      delete rec.priority; // 한 번 다시 풀었으면 맨 앞 자리는 내려놓는다
+      rec.streak += 1;
+      if (rec.streak >= 2) {
+        delete progress.review[step.id];
+        progress.recheck[step.id] = { tags: rec.tags, due: addDays(today, RECHECK_GAP) };
+      } else rec.due = addDays(today, REVIEW_GAPS[1]);
+    }
+  } else if (re && re.due <= today) {
+    delete progress.recheck[step.id]; // 마지막 확인도 맞힘 → 끝
   }
   saveProgress();
+}
+
+// 오늘 수업 앞에 낼 복습 문제: 날짜가 된 복습 목록 문제(priority 먼저, 오래된 것부터) → 날짜가 된 마지막 확인 문제
+function dueEntries(excludeN) {
+  const ok = (id) => stepIndex.has(id) && stepIndex.get(id).n !== excludeN;
+  const today = studyDate();
+  const rv = Object.entries(progress.review).filter(([id, r]) => ok(id) && isDue(r))
+    .sort((a, b) => (!!b[1].priority - !!a[1].priority) || (a[1].wrongAt < b[1].wrongAt ? -1 : 1))
+    .map(([id]) => stepIndex.get(id));
+  const rc = Object.entries(progress.recheck).filter(([id, r]) => ok(id) && r.due <= today)
+    .sort((a, b) => (a[1].due < b[1].due ? -1 : 1))
+    .map(([id]) => Object.assign({ recheck: true }, stepIndex.get(id)));
+  return [...rv, ...rc];
+}
+
+// 진도판 약점 표시: 일차별로 복습 목록에 남은 문제 수
+function weakByDay() {
+  const m = new Map();
+  for (const id of Object.keys(progress.review)) {
+    const e = stepIndex.get(id);
+    if (e) m.set(e.n, (m.get(e.n) || 0) + 1);
+  }
+  return m;
 }
 
 // 복습 목록에서 오래된 것부터 (특정 일차의 문제는 빼고)
 function reviewEntries(excludeN) {
   return Object.entries(progress.review)
     .filter(([id]) => stepIndex.has(id) && stepIndex.get(id).n !== excludeN)
-    // '조금 더 연습할래요'로 올린 문제(priority)가 먼저, 그다음 오래된 것부터
-    .sort((a, b) => (!!b[1].priority - !!a[1].priority) || (a[1].wrongAt < b[1].wrongAt ? -1 : 1))
+    // '조금 더 연습할래요'로 올린 문제(priority)가 먼저, 그다음 날짜가 된 것, 그다음 오래된 것부터
+    .sort((a, b) => (!!b[1].priority - !!a[1].priority) || (isDue(b[1]) - isDue(a[1])) || (a[1].wrongAt < b[1].wrongAt ? -1 : 1))
     .map(([id]) => stepIndex.get(id));
 }
 
@@ -518,18 +574,22 @@ function renderHome() {
   }
 
   // 진도판
+  const weak = weakByDay();
   const cells = days.map((d) => {
     const st = dayStatus(d.n);
+    const wk = (weak.get(d.n) || 0) >= WEAK_MIN ? weak.get(d.n) : 0;
     const icon = { done: '✓', open: '▶', tomorrow: '🌙', locked: '🔒' }[st];
     const label = { done: '완료', open: '오늘 가능', tomorrow: '내일 열림', locked: '잠김' }[st];
     return h('button', {
       class: `cell ${st}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
-      'aria-label': `${d.n}일차 ${d.title} · ${label}${st === 'done' && progress.completed[d.n].self ? (progress.completed[d.n].self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}`,
+      'aria-label': `${d.n}일차 ${d.title} · ${label}${st === 'done' && progress.completed[d.n].self ? (progress.completed[d.n].self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 복습할 문제 ${wk}개` : ''}`,
       onclick: () => onCellClick(d.n, st),
     },
     h('span', { class: 'cell-n' }, d.n),
     h('span', { class: 'cell-icon', 'aria-hidden': 'true' }, icon),
     d.type === 'review' ? h('span', { class: 'cell-tag' }, '복습') : null,
+    // 약점 표시: 이 일차 문제가 복습 목록에 WEAK_MIN개 이상 남아 있으면 왼쪽 위에 작은 숫자
+    wk ? h('span', { class: 'cell-weak', title: `복습할 문제 ${wk}개`, 'aria-hidden': 'true' }, `•${wk}`) : null,
     // 스스로 확인 표시: 해냈어요 = 작은 체크, 더 연습 = 점 (예전 기록·안 고름은 표시 없음)
     st === 'done' && progress.completed[d.n].self === 'can' ? h('span', { class: 'cell-self can', title: '해낼 수 있어요' }, '✓') : null,
     st === 'done' && progress.completed[d.n].self === 'more' ? h('span', { class: 'cell-self more', title: '조금 더 연습' }) : null);
@@ -549,7 +609,8 @@ function renderHome() {
       h('div', { class: 'board' }, cells),
       donePanel(),
       h('div', { class: 'legend small muted' },
-        h('span', {}, '✓ 완료'), h('span', {}, '▶ 오늘 가능'), h('span', {}, '🌙 내일 열림'), h('span', {}, '🔒 잠김'))),
+        h('span', {}, '✓ 완료'), h('span', {}, '▶ 오늘 가능'), h('span', {}, '🌙 내일 열림'), h('span', {}, '🔒 잠김'),
+        [...weak.values()].some((c) => c >= WEAK_MIN) ? h('span', {}, '•2 복습할 문제 수') : null)),
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
     h('p', { class: 'credits small muted' },
       '획순 데이터: ',
@@ -730,7 +791,7 @@ function startDay(n, replace) {
   if (day.type === 'review') {
     items = buildReviewDay(day);
   } else {
-    const warmup = reviewEntries(n).slice(0, WARMUP_MAX).map((e) => ({ step: e.step, n: e.n, warmup: true }));
+    const warmup = dueEntries(n).slice(0, WARMUP_MAX).map((e) => ({ step: e.step, n: e.n, warmup: true, recheck: !!e.recheck }));
     items = [...warmup, ...day.steps.map((s) => ({ step: s, n }))];
   }
   beginSession({ kind: 'day', day, items }, replace);
@@ -741,7 +802,7 @@ function startDay(n, replace) {
 const PAIR_PER = 4;
 function buildPairReview(day) {
   const { pairs, per = PAIR_PER, repeat = 2 } = day.review;
-  const warmup = reviewEntries(day.n).slice(0, WARMUP_MAX).map((e) => ({ step: e.step, n: e.n, warmup: true }));
+  const warmup = dueEntries(day.n).slice(0, WARMUP_MAX).map((e) => ({ step: e.step, n: e.n, warmup: true, recheck: !!e.recheck }));
   const rounds = [];
   for (let k = 0; k < repeat; k++) {
     const sh = shuffled(pairs);
@@ -886,7 +947,7 @@ function renderStep() {
       recordAnswer(step, correct, hinted);
       logEvent('step_answer', Object.assign(sessionInfo(), {
         step: step.id, type: step.type, mode: step.mode || null, correct: !!correct, hinted,
-        warmup: !!item.warmup, ms: Date.now() - shownAt, tags: step.tags || [],
+        warmup: !!item.warmup, recheck: !!item.recheck, ms: Date.now() - shownAt, tags: step.tags || [],
       }));
       if (hintEl) hintEl.remove();
 
@@ -1660,7 +1721,7 @@ function renderResult() {
             r.note ? h('div', { class: 'muted' }, r.note) : null,
             r.step.tags && r.step.tags.length ? h('div', { class: 'tags' }, r.step.tags.map((t) => h('span', { class: 'tag' }, t))) : null))))
       : h('p', {}, '모두 맞혔어요. 완벽해요!'),
-    kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
+    kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 1일·3일 뒤 수업 앞에 다시 나오고, 그때 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
     h('div', { class: 'footer' },
       nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작`) : null,
       // 통과 테스트에서 넘어온 영역 복습이면 바로 재시험

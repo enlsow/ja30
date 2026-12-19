@@ -412,3 +412,7 @@ ul.plain > li { padding: 4px 0; }
 /* 기록 보기 (#log) */
 .log-list { font-size: .8rem; max-height: 50vh; overflow: auto; white-space: pre-wrap; word-break: break-all; background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 8px; }
 .log-counts { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; font-size: .9rem; }
+
+/* 진도판 약점 표시: 복습할 문제가 남은 일차 (왼쪽 위 작은 숫자) */
+.cell-weak { position: absolute; top: 3px; left: 4px; font-size: .62rem; font-weight: 800; line-height: 1; color: var(--bad); }
+.cell.open .cell-weak { color: var(--accent-fg); }

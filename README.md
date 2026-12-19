@@ -47,7 +47,14 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 - 테스트에서 틀린 문제는 30일 코스의 복습 목록에도 들어가 다음 수업 앞에 다시 나온다.
 - 화면: 홈(현재 단계의 진도판, 맨 위 "단계 보기 ›") → 단계 목록 → 통과 테스트 안내 → 테스트 → 결과.
 - 기록: `localStorage`의 `ja:stages` (단계별 상태·시도 횟수·최고 점수·지난 점수·통과 일시). 30일 코스 기록 `ja30:progress`는 그대로이고, 새 코스는 `ja:progress:<코스 id>`에 저장.
+- 통과 테스트 안내 화면은 시험 전에 **통과 기준**(영역별 문제 수·통과율·힌트 숨김)과 **영역별 지금 달성도**를 보여 준다. 숫자는 모두 JSON에서 읽는다. 달성도 = 그 영역 문제 중 풀어 본 문제에서 마지막에 맞힌 비율 (`ja30:progress`의 `stats[문제 id] = {n, ok, last, at}`, 2026-12-19부터 쌓임).
 - **새 단계 콘텐츠 넣기:** 코스 파일(예: `content/n5/course.json`, 일차 파일 경로는 그 폴더 기준)과 통과 테스트 파일을 만들고, `stages.json`의 해당 단계에 `courses`·`gate`를 적고 `status`를 `"ready"`로 바꾸면 된다. check.html이 단계·테스트 파일도 검사한다.
+
+## 이벤트 기록 (기기 안에만)
+
+- `localStorage`의 `ja:events` (테스트 사이트는 `test:ja:events`). 서버로 보내지 않는다. 무작위 익명 번호(`uid`)만 쓰고 이름·이메일은 받지 않는다. 최대 5000개, 넘으면 오래된 것부터 지운다. 관리자 모드에서는 기록하지 않는다.
+- 이벤트: `app_open`, `day_return`(처음 연 날부터 며칠째 `dayNo`, 며칠 만 `gapDays`), `course_start`, `lesson_start`, `step_answer`(정답 여부·걸린 시간 `ms`·태그), `lesson_complete`, `lesson_exit`(몇 번째 문제 `at`에서, 뒤로 `back`/앱 닫기 `close`), `review_start`, `review_complete`, `course_complete`, `gate_start`, `gate_complete`(영역별 점수), `speak_attempt`, `speak_selfcheck`(따라 말하기 — 아직 없음).
+- **보기·내보내기:** 주소 끝에 `#log` (예: `https://enlsow.github.io/ja30/#log`). 종류별 개수, 최근 50개, JSON·CSV(엑셀) 내보내기, 기록 지우기.
 
 ## 따라 쓰기
 

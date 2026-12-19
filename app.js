@@ -284,6 +284,77 @@ function saveProgress() {
   try { localStorage.setItem(progressKey(course.id), JSON.stringify(progress)); } catch (_) { /* 저장 불가(개인정보 보호 모드 등) */ }
 }
 
+// ───────── 이벤트 기록 (기기 안에만) ─────────
+// localStorage('ja:events') = { v:1, uid, startedCourses:{코스 id:true}, lastOpen, firstOpen, events:[{t, e, ...}] }
+//  - uid는 무작위 익명 번호. 이름·이메일 같은 개인정보는 받지도 기록하지도 않는다.
+//  - 어디로도 보내지 않는다. 주소 끝에 #log 를 붙이면 보고 내보낼 수 있다.
+//  - 너무 쌓이면 오래된 것부터 지운다 (EVENT_MAX개까지).
+const EVENTS_KEY = STORE_PREFIX + 'ja:events';
+const EVENT_MAX = 5000;
+let eventStore = null;
+
+function newUid() {
+  if (window.crypto && crypto.randomUUID) return crypto.randomUUID();
+  const b = new Uint8Array(16);
+  (window.crypto || { getRandomValues: (a) => a.map(() => Math.random() * 256) }).getRandomValues(b);
+  return [...b].map((x) => x.toString(16).padStart(2, '0')).join('');
+}
+
+function loadEvents() {
+  let s = null;
+  if (!ADMIN) { try { s = JSON.parse(localStorage.getItem(EVENTS_KEY)); } catch (_) { /* 손상된 값 */ } }
+  if (!s || s.v !== 1 || !Array.isArray(s.events)) s = { v: 1, uid: newUid(), startedCourses: {}, events: [] };
+  s.startedCourses = s.startedCourses || {};
+  eventStore = s;
+}
+
+function saveEvents() {
+  if (ADMIN) return; // 관리자 모드는 기록하지 않는다
+  if (eventStore.events.length > EVENT_MAX) eventStore.events.splice(0, eventStore.events.length - EVENT_MAX);
+  try { localStorage.setItem(EVENTS_KEY, JSON.stringify(eventStore)); } catch (_) {
+    // 저장 공간이 꽉 찼으면 오래된 절반을 지우고 한 번 더
+    eventStore.events.splice(0, Math.ceil(eventStore.events.length / 2));
+    try { localStorage.setItem(EVENTS_KEY, JSON.stringify(eventStore)); } catch (__) { /* 저장 불가 */ }
+  }
+}
+
+function logEvent(name, data) {
+  if (!eventStore) loadEvents();
+  eventStore.events.push(Object.assign({ t: new Date().toISOString(), e: name }, data || {}));
+  saveEvents();
+}
+
+// 앱을 열 때: app_open, 그리고 다른 날 다시 왔으면 day_return(처음 연 날부터 며칠째인지, 며칠 만인지)
+function logAppOpen() {
+  loadEvents();
+  const now = new Date().toISOString();
+  const today = studyDate(now);
+  if (!eventStore.firstOpen) eventStore.firstOpen = now;
+  const last = eventStore.lastOpen;
+  eventStore.lastOpen = now;
+  logEvent('app_open', { courseId: course ? course.id : null });
+  if (last && studyDate(last) !== today) {
+    const dayNo = (a, b) => Math.round((new Date(b) - new Date(a)) / 864e5);
+    logEvent('day_return', { dayNo: dayNo(studyDate(eventStore.firstOpen), today) + 1, gapDays: dayNo(studyDate(last), today) });
+  }
+}
+
+// 수업·복습·테스트가 끝나기 전에 나가면 어느 문제에서 나갔는지 남긴다 (한 번만)
+function logExit(how) {
+  if (!session || session.finished || session.exitLogged) return;
+  session.exitLogged = true;
+  logEvent('lesson_exit', Object.assign(sessionInfo(), { at: session.i + 1, of: session.items.length, how }));
+}
+
+function sessionInfo() {
+  const s = session;
+  if (s.kind === 'day') return { kind: s.day.type === 'review' ? 'review_day' : 'day', day: s.day.n };
+  if (s.kind === 'gate') return { kind: 'gate', stage: s.stage.id };
+  return { kind: 'practice', area: s.area ? s.area.id : null };
+}
+
+window.addEventListener('pagehide', () => logExit('close'));
+
 // ───────── 단계 기록 ─────────
 const stageById = (id) => stagesCfg.stages.find((s) => s.id === id);
 const stageRec = (id) => stageProg.stages[id];
@@ -353,6 +424,10 @@ function nextDayN() {
 function recordAnswer(step, correct, hinted) {
   if (step.type === 'info' || step.generated) return;
   const now = new Date().toISOString();
+  // 문제별 성적 (통과 테스트 안내의 영역별 달성도에 쓴다): n 푼 횟수, ok 맞힌 횟수, last 마지막에 맞혔는지
+  progress.stats = progress.stats || {};
+  const sr = progress.stats[step.id] || { n: 0, ok: 0 };
+  progress.stats[step.id] = { n: sr.n + 1, ok: sr.ok + (correct ? 1 : 0), last: !!correct, at: now };
   if (hinted) {
     progress.hints = progress.hints || {};
     const hr = progress.hints[step.id] || { count: 0 };
@@ -716,7 +791,19 @@ function startPractice(replace) {
 }
 
 function beginSession(s, replace) {
+  if (session) logExit('restart'); // 결과 화면의 '다시 하기'가 아니라 푸는 도중 새로 시작한 경우
   session = Object.assign(s, { i: 0, results: [], startedAt: Date.now() });
+  const info = sessionInfo();
+  if (s.kind === 'day') {
+    if (!eventStore.startedCourses[course.id]) {
+      eventStore.startedCourses[course.id] = true;
+      // 기록을 만들기 전부터 쓰던 사람(이미 끝낸 일차가 있음)은 '처음 시작'이 아니므로 남기지 않는다
+      if (!Object.keys(progress.completed).length) logEvent('course_start', { courseId: course.id });
+      else saveEvents();
+    }
+    logEvent('lesson_start', Object.assign(info, { steps: s.items.length, warmup: s.items.filter((x) => x.warmup).length }));
+  } else if (s.kind === 'gate') logEvent('gate_start', info);
+  else logEvent('review_start', Object.assign(info, { steps: s.items.length }));
   preloadAudio(s.items.map((x) => x.step));
   // 휴대폰 '뒤로' 버튼이 앱을 닫지 않고 홈으로 오도록 기록을 하나 쌓는다
   if (replace) history.replaceState({ lesson: true }, '');
@@ -727,6 +814,7 @@ function beginSession(s, replace) {
 // 뒤로 가기: 기록에 남긴 화면으로 돌아간다 (홈 / 단계 목록 / 통과 테스트 안내)
 window.addEventListener('popstate', (e) => {
   const st = e.state || {};
+  logExit('back');
   if (st.screen === 'stages') return renderStages(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
   if (st.screen === 'words') return renderWords(st.n, true);
@@ -780,6 +868,7 @@ function renderStep() {
   let hintEl = null;
   let hinted = false; // 이 문제에서 힌트를 봤는지
   let answered = false;
+  const shownAt = Date.now(); // 문제를 보여 준 때 (걸린 시간 기록용)
 
   const next = () => {
     session.i++;
@@ -795,6 +884,10 @@ function renderStep() {
       answered = true;
       session.results.push({ step, correct, correctText, note, missed, hinted });
       recordAnswer(step, correct, hinted);
+      logEvent('step_answer', Object.assign(sessionInfo(), {
+        step: step.id, type: step.type, mode: step.mode || null, correct: !!correct, hinted,
+        warmup: !!item.warmup, ms: Date.now() - shownAt, tags: step.tags || [],
+      }));
       if (hintEl) hintEl.remove();
 
       feedbackSlot.replaceChildren(
@@ -1211,11 +1304,19 @@ function recordDayCompletion() {
   saveProgress();
   session.recorded = true;
   session.prevRecord = prev;
+  logEvent('lesson_complete', Object.assign(sessionInfo(), { correct, total, secs: Math.round((Date.now() - session.startedAt) / 1000), first: !prev }));
+  if (!prev && days.every((d) => isDone(d.n))) logEvent('course_complete', { courseId: course.id });
   return prev;
 }
 
 // 일차 수업이 끝나면: 틀린 문제 중 쓸 단어가 있으면 따라 쓰기 → 결과, 없으면 바로 결과
 function finishSession() {
+  session.finished = true;
+  if (session.kind === 'practice' && !session.logged) {
+    session.logged = true;
+    const rs = session.results;
+    logEvent('review_complete', Object.assign(sessionInfo(), { correct: rs.filter((r) => r.correct).length, total: rs.length, secs: Math.round((Date.now() - session.startedAt) / 1000) }));
+  }
   if (session.kind === 'gate') return renderGateResult();
   if (session.kind === 'day') recordDayCompletion();
   if (session.kind === 'day' && !session.writing) {
@@ -1716,15 +1817,49 @@ async function renderGateIntro(stageId, fromPop) {
     h('section', { class: `hero${st === 'passed' ? ' rest' : ''}` },
       h('div', { class: 'hero-label' }, stageName(s)),
       h('div', { class: 'hero-title' }, g.title),
-      h('p', { class: 'muted' }, `${total}문항 · 합격 기준 ${pctText(passRateOf(s, g))} 이상 · 한글 발음 힌트 없음`),
-      h('p', { class: 'small muted' }, g.areas.map((a) => `${a.title} ${a.count}문항`).join(' · ')),
+      h('p', { class: 'muted' }, `${total}문항 · 합격 기준 ${pctText(passRateOf(s, g))} 이상`),
       st === 'locked'
         ? h('button', { class: 'btn big', disabled: true }, '앞 단계를 통과하면 열려요')
         : h('button', { class: 'btn big', onclick: () => startGate(stageId) }, rec.attempts ? '다시 시험 보기' : '시작')),
+    gateCriteria(s, g),
     h('section', { class: 'card' },
       h('p', {}, record),
       next ? h('p', { class: 'small muted' }, `합격하면 ${stageName(next)}${next.courses.length ? '' : ' (준비 중)'} 단계가 열려요.`) : null,
       h('p', { class: 'small muted' }, '코스를 다 끝내지 않아도 볼 수 있어요. 재시험 횟수 제한은 없어요.')));
+}
+
+// 통과 기준 + 영역별 지금 달성도. 숫자는 모두 stages.json / gates/*.json에서 읽는다.
+// 달성도 = 그 영역 문제 중 내가 풀어 본 문제에서, 마지막에 맞힌 문제의 비율 (progress.stats)
+const HINT_TEXT = { hide: '시험 중에는 한글 발음 힌트가 나오지 않아요.', dim: '시험 중에는 한글 발음 힌트가 흐리게 나와요 (눌러야 보여요).', show: '시험 중에도 한글 발음 힌트가 보여요.' };
+function areaProgress(a) {
+  const stats = progress.stats || {};
+  const tried = a.from.filter((id) => stats[id]);
+  return { tried: tried.length, ok: tried.filter((id) => stats[id].last).length, pool: a.from.length };
+}
+function gateCriteria(s, g) {
+  const rate = passRateOf(s, g);
+  const rows = g.areas.map((a) => {
+    const p = areaProgress(a);
+    const pct = p.tried ? p.ok / p.tried : null;
+    const met = pct !== null && pct >= rate - 1e-9;
+    return h('li', { class: 'gate-area' },
+      h('div', { class: 'gate-area-head' },
+        h('b', {}, `${a.title} ${a.count}문제`),
+        h('span', { class: `tag${pct === null ? '' : met ? ' ok' : ' warn'}` }, pct === null ? '아직 안 풀어 봄' : `지금 ${pctText(pct)}`)),
+      h('div', { class: 'small muted' }, a.desc || ''),
+      h('div', { class: 'small muted' }, pct === null
+        ? `이 영역 문제(${p.pool}개)를 수업에서 풀면 달성도가 나와요.`
+        : `풀어 본 ${p.tried}문제 중 ${p.ok}문제를 맞혔어요.`));
+  });
+  return h('section', { class: 'card gate-criteria' },
+    h('h2', {}, '통과 기준'),
+    h('ul', { class: 'plain' },
+      h('li', {}, `${g.areas.map((a) => `${a.title} ${a.count}문제`).join(' · ')} (총 ${g.areas.reduce((n, a) => n + a.count, 0)}문제)`),
+      h('li', {}, `전체 ${pctText(rate)} 이상 맞히면 통과`),
+      h('li', {}, HINT_TEXT[g.hint || 'hide'])),
+    h('h2', {}, '영역별 지금 달성도'),
+    h('ul', { class: 'plain' }, rows),
+    h('p', { class: 'small muted' }, `기준선 ${pctText(rate)}. 달성도는 수업·복습에서 푼 기록으로 계산해요.`));
 }
 
 // 영역마다 문제 목록에서 count개를 새로 뽑아 섞는다 (볼 때마다 문제가 달라짐)
@@ -1768,6 +1903,7 @@ function recordGateResult() {
   const opened = stagesCfg.stages.filter((x) => !openBefore.has(x.id) && stageState(x.id) !== 'locked');
   session.recorded = true;
   session.gateResult = { pct, correct, total, pass, areas, opened };
+  logEvent('gate_complete', { stage: stage.id, pass, correct, total, pct: Math.round(pct * 100), areas: areas.map(({ id, correct: c, total: t }) => ({ id, correct: c, total: t })) });
   return session.gateResult;
 }
 
@@ -1809,6 +1945,70 @@ function startAreaPractice(stageId, areaId) {
   beginSession({ kind: 'practice', day: null, items, area: a, gateStage: stageId }, true);
 }
 
+// ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
+const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck'];
+
+function downloadText(name, text, type) {
+  const url = URL.createObjectURL(new Blob([text], { type }));
+  const a = h('a', { href: url, download: name });
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function eventsCsv() {
+  const evs = eventStore.events;
+  const keys = ['t', 'e', ...new Set(evs.flatMap((x) => Object.keys(x)).filter((k) => k !== 't' && k !== 'e'))];
+  const cell = (v) => {
+    if (v === undefined || v === null) return '';
+    const s = typeof v === 'object' ? JSON.stringify(v) : String(v);
+    return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  };
+  return '\ufeff' + [['uid', ...keys].join(','), ...evs.map((x) => [eventStore.uid, ...keys.map((k) => cell(x[k]))].join(','))].join('\n');
+}
+
+function renderLog() {
+  session = null;
+  stopAudio();
+  if (!eventStore) loadEvents();
+  const evs = eventStore.events;
+  const counts = new Map(EVENT_NAMES.map((n) => [n, 0]));
+  for (const x of evs) counts.set(x.e, (counts.get(x.e) || 0) + 1);
+  const stamp = studyDate().replace(/-/g, '');
+  const leave = () => { history.replaceState({ home: true }, '', location.pathname + location.search); renderHome(); };
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '홈으로', onclick: leave }, '‹'),
+      h('b', { class: 'screen-title' }, '기록 보기')),
+    h('section', { class: 'card' },
+      h('p', { class: 'small muted' }, '이 기기 안에만 있는 기록이에요. 어디로도 보내지 않아요. 이름·이메일은 기록하지 않고 아래의 무작위 번호만 써요.'),
+      h('p', { class: 'small' }, `익명 번호: ${eventStore.uid}`),
+      h('p', { class: 'small' }, `기록 ${evs.length}개${evs.length ? ` · ${evs[0].t.slice(0, 10)} ~ ${evs[evs.length - 1].t.slice(0, 10)}` : ''} (최대 ${EVENT_MAX}개, 넘으면 오래된 것부터 지워져요)`),
+      ADMIN ? h('p', { class: 'small muted' }, '관리자 모드에서는 기록하지 않아요.') : null),
+    h('section', { class: 'card' },
+      h('h2', {}, '종류별 개수'),
+      h('div', { class: 'log-counts' }, [...counts].flatMap(([n, c]) => [h('span', {}, n), h('b', {}, String(c))]))),
+    h('div', { class: 'stage-btns' },
+      h('button', { class: 'btn', disabled: !evs.length, onclick: () => downloadText(`ja30-log-${stamp}.json`, JSON.stringify(eventStore, null, 1), 'application/json') }, 'JSON으로 내보내기'),
+      h('button', { class: 'btn secondary', disabled: !evs.length, onclick: () => downloadText(`ja30-log-${stamp}.csv`, eventsCsv(), 'text/csv') }, 'CSV(엑셀)로 내보내기'),
+      h('button', { class: 'btn secondary', disabled: !evs.length, onclick: () => {
+        if (!confirm(`기록 ${evs.length}개를 지울까요?\n학습 진도는 그대로 남아요. 지운 기록은 되돌릴 수 없어요.`)) return;
+        eventStore.events = [];
+        saveEvents();
+        renderLog();
+      } }, '기록 지우기')),
+    h('section', {},
+      h('h2', {}, '최근 기록 50개 (최신이 위)'),
+      h('div', { class: 'log-list' }, evs.slice(-50).reverse().map((x) => {
+        const { t, e, ...rest } = x;
+        return `${t.slice(5, 19).replace('T', ' ')}  ${e}  ${JSON.stringify(rest)}\n`;
+      }).join('') || '아직 기록이 없어요.')));
+}
+
+window.addEventListener('hashchange', () => { if (location.hash === '#log' && course) renderLog(); });
+
 // ───────── 오류 화면 ─────────
 function renderError(title, lines, retry) {
   render(h('div', { class: 'error' },
@@ -1845,6 +2045,8 @@ async function boot() {
 
   await Promise.all([loadAudioIndex(), loadStrokes()]);
   saveStageProgress();
+  logAppOpen();
+  if (location.hash === '#log') { history.replaceState({ log: true }, ''); return renderLog(); }
   history.replaceState({ home: true }, '');
   renderHome();
 }

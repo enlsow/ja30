@@ -1099,6 +1099,7 @@ function renderSpeak(step, api) {
   speakState = { url: null, fresh: true };
   const my = speakState;
   let mic = canRecord() ? 'ok' : 'unsupported';
+  let micErr = '';
   let tries = 0;
   let decided = false;
 
@@ -1113,7 +1114,7 @@ function renderSpeak(step, api) {
     rec.last = result;
     rec.at = new Date().toISOString();
     saveProgress();
-    logEvent('speak_selfcheck', Object.assign(sessionInfo(), { step: step.id, result, tries, mic }));
+    logEvent('speak_selfcheck', Object.assign(sessionInfo(), { step: step.id, result, tries, mic, err: micErr || undefined }));
   };
   api.action.onclick = () => { if (!decided) finish('skip'); goNext(); };
 
@@ -1122,11 +1123,21 @@ function renderSpeak(step, api) {
   const controls = h('div', { class: 'speak-controls' });
   const box = h('div', { class: 'speak' }, say, controls, status);
 
+  // 왜 안 되는지 한 줄 (확인·문의용). 권한 거부·마이크 없음 등은 고친 뒤 '다시 시도'할 수 있게
   const failMsg = () => {
     status.textContent = '';
+    const why = {
+      unsupported: '이 브라우저는 녹음 기능을 지원하지 않아요. (카카오톡 등 앱 안 브라우저라면 Chrome이나 Safari로 열어 보세요)',
+      denied: '마이크 사용이 허용되지 않았어요. 주소창 왼쪽 아이콘 → 마이크 → 허용으로 바꾼 뒤 다시 시도해 주세요.',
+      none: '연결된 마이크를 찾지 못했어요.',
+      error: `마이크를 켜지 못했어요. 다른 프로그램이 마이크를 쓰는 중일 수 있어요. (${micErr})`,
+    }[mic] || '';
     controls.replaceChildren(
       h('p', { class: 'feedback bad' }, SPEAK_FAIL),
-      h('button', { class: 'btn secondary', onclick: () => play(step.audio) }, '🔊 원음 듣기'));
+      why ? h('p', { class: 'small muted' }, why) : null,
+      h('div', { class: 'speak-row' },
+        h('button', { class: 'btn secondary', onclick: () => play(step.audio) }, '🔊 원음 듣기'),
+        mic !== 'unsupported' ? h('button', { class: 'btn secondary', onclick: () => { mic = 'ok'; tryRecord(); } }, '다시 시도') : null));
     api.action.textContent = session.i === session.items.length - 1 ? '결과 보기' : '계속';
     api.action.classList.remove('secondary');
   };
@@ -1178,6 +1189,7 @@ function renderSpeak(step, api) {
     } catch (e) {
       mic = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'denied'
         : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'none' : 'error';
+      micErr = (e && e.name) || String(e);
       return failMsg();
     }
     if (speakState !== my) { stream.getTracks().forEach((t) => t.stop()); return; } // 그사이 화면을 떠남

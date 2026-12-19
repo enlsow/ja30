@@ -428,8 +428,3 @@ ul.plain > li { padding: 4px 0; }
 .note-card.full { grid-column: 1 / -1; }
 .note-card.full .jp { white-space: normal; }
 .speak .big-kana.longer { font-size: clamp(1.3rem, 7vw, 2rem); white-space: normal; }
-/* 소리 모양 비교 (위: 원음, 아래: 내 목소리) */
-.wave-box { border: 1px solid var(--line); border-radius: var(--radius); padding: 8px 10px; background: var(--card); }
-.wave-box p { margin: 4px 0 0; }
-.wave { display: block; margin: 4px 0; }
-.wave-legend { display: flex; gap: 14px; font-weight: 700; }

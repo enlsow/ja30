@@ -416,3 +416,11 @@ ul.plain > li { padding: 4px 0; }
 /* 진도판 약점 표시: 복습할 문제가 남은 일차 (왼쪽 위 작은 숫자) */
 .cell-weak { position: absolute; top: 3px; left: 4px; font-size: .62rem; font-weight: 800; line-height: 1; color: var(--bad); }
 .cell.open .cell-weak { color: var(--accent-fg); }
+
+/* 따라 말하기 (speak) — 기존 버튼·카드 스타일 재사용, 배치만 */
+.speak { display: flex; flex-direction: column; gap: 10px; }
+.speak-controls { display: flex; flex-direction: column; gap: 10px; }
+.speak-row { display: flex; gap: 8px; }
+.speak-row > .btn { flex: 1; }
+.speak-notice p { margin: 0 0 10px; }
+.speak .big-kana.long { font-size: clamp(1.4rem, 8.5vw, 2.4rem); white-space: nowrap; }

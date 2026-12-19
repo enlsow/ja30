@@ -75,6 +75,9 @@ let atHome = false;        // 지금 홈 화면인지 (새 버전을 바로 적�
 let updateWaiting = false; // 수업 중에 새 버전이 들어왔으면 홈으로 올 때 적용
 function render(...nodes) {
   atHome = false; // renderHome이 다시 true로
+  // 따라 말하기 화면을 벗어나면 녹음을 지우고 마이크를 끈다 (방금 만든 따라 말하기 화면을 처음 그릴 때는 제외)
+  if (speakState && speakState.fresh) speakState.fresh = false;
+  else cleanupSpeak();
   const band = ADMIN
     ? h('div', { class: 'admin-band', role: 'note' },
       h('span', {}, '🔧 관리자 모드 · 모든 일차 열림 · 기록 저장 안 됨'),
@@ -442,12 +445,14 @@ function addDays(date, n) {
   return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
 }
 const isDue = (r) => !!r.priority || !r.due || r.due <= studyDate();
+// 점수·복습 목록에 들어가는 문제인지 (설명 화면과 따라 말하기는 채점하지 않는다)
+const isScored = (step) => step.type !== 'info' && step.type !== 'speak';
 
 // 답할 때마다 복습 목록 갱신 (위 규칙)
 // hinted: 힌트를 보고 답했는지. 힌트 사용은 progress.hints[문제 id] = { count, at }에 남긴다.
 // 직접 입력 문제(mode)는 힌트를 보고 맞혀도 점수는 정답, 복습 목록에는 올려 한 번 더 나오게 한다.
 function recordAnswer(step, correct, hinted) {
-  if (step.type === 'info' || step.generated) return;
+  if (!isScored(step) || step.generated) return;
   const now = new Date().toISOString();
   // 문제별 성적 (통과 테스트 안내의 영역별 달성도에 쓴다): n 푼 횟수, ok 맞힌 횟수, last 마지막에 맞혔는지
   progress.stats = progress.stats || {};
@@ -828,7 +833,7 @@ function buildReviewDay(day) {
   const pool = [];
   for (let n = from; n <= to; n++) {
     const d = days[n - 1];
-    if (d && d.type === 'lesson') d.steps.filter((s) => s.type !== 'info').forEach((s) => pool.push({ step: s, n }));
+    if (d && d.type === 'lesson') d.steps.filter(isScored).forEach((s) => pool.push({ step: s, n }));
   }
   // 틀린 문제를 먼저 넣고, 남은 자리는 범위 안의 일차를 돌아가며 한 문제씩 채운다 (특정 일차에 몰리지 않게)
   const wrongIds = new Set(Object.keys(progress.review));
@@ -992,7 +997,7 @@ function renderStep() {
       ansBox);
   }
 
-  const renderers = { info: renderInfo, choice: renderChoice, listen: renderListen, order: renderOrder, match: renderMatch, fill: renderFill };
+  const renderers = { info: renderInfo, choice: renderChoice, listen: renderListen, order: renderOrder, match: renderMatch, fill: renderFill, speak: renderSpeak };
   const content = renderers[step.type](step, api);
 
   if (step.hint) {
@@ -1028,7 +1033,7 @@ function renderStep() {
       hintEl),
     h('div', { class: 'footer' }, feedbackSlot, action));
 
-  if (step.type === 'listen' || step.type === 'info' || step.mode === 'dictation') {
+  if (step.type === 'listen' || step.type === 'info' || step.type === 'speak' || step.mode === 'dictation') {
     if (step.audio) setTimeout(() => { if (session && session.items[session.i] === item) play(stepSound(step), true); }, 250);
   }
 }
@@ -1047,6 +1052,195 @@ function answerText(step) {
 // ── 유형별 화면 ──
 function renderInfo(step) {
   return step.audio ? speakerBtn(stepSound(step)) : null;
+}
+
+// ── 따라 말하기 (speak) ──
+// ① 원음 듣기 → ② 녹음(원음 길이 + 2초 뒤 자동 종료) → ③ 내 목소리 / 원음 번갈아 듣기 → ④ 비슷해요 / 다시 해볼래요
+//  - 채점·음성 인식 없음. 녹음은 이 화면의 메모리(blob URL)에만 있고 저장·전송하지 않는다.
+//  - 다른 화면으로 가면(render 호출) cleanupSpeak()가 녹음을 지우고 마이크를 끈다. 앱을 닫거나 숨길 때도.
+//  - 녹음을 쓸 수 없으면(권한 거부·마이크 없음·지원 안 함) 안내만 하고 수업은 그대로 진행한다.
+//  - 결과는 점수·복습·해금과 무관. progress.speaks[문제 id] = { tries, similar, retry, skip, last, at }
+//  - 이벤트: speak_attempt(녹음 한 번), speak_selfcheck(result: similar | retry | skip, mic 상태)
+const SPEAK_EXTRA_MS = 2000;   // 원음 길이에 더해 주는 녹음 시간
+const SPEAK_MIN_MS = 3000;
+const SPEAK_MAX_MS = 10000;
+const SPEAK_FAIL = '이 기기에서는 녹음을 쓸 수 없어요. 듣기만 계속해요';
+const SPEAK_NOTICE = '내 목소리는 이 기기 안에서만 쓰이고 저장되거나 전송되지 않아요.';
+let speakState = null; // { stream, rec, timer, url, tick }
+
+function cleanupSpeak() {
+  const s = speakState;
+  if (!s) return;
+  speakState = null;
+  clearTimeout(s.timer);
+  clearInterval(s.tick);
+  try { if (s.rec && s.rec.state !== 'inactive') { s.rec.onstop = null; s.rec.stop(); } } catch (_) { /* 이미 멈춤 */ }
+  if (s.stream) s.stream.getTracks().forEach((t) => t.stop());
+  if (s.url) URL.revokeObjectURL(s.url);
+  if (currentAudio && currentAudio.dataset && currentAudio.dataset.mine) stopAudio();
+}
+window.addEventListener('pagehide', cleanupSpeak);
+// 앱이 뒤로 숨으면 녹음 중이던 것은 멈춘다 (마이크를 계속 쥐고 있지 않게)
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && speakState && speakState.rec && speakState.rec.state === 'recording') speakState.rec.stop();
+});
+
+const canRecord = () => !!(navigator.mediaDevices && navigator.mediaDevices.getUserMedia && window.MediaRecorder);
+
+function speakRecord(step) {
+  progress.speaks = progress.speaks || {};
+  const r = progress.speaks[step.id] || { tries: 0, similar: 0, retry: 0, skip: 0 };
+  progress.speaks[step.id] = r;
+  return r;
+}
+
+function renderSpeak(step, api) {
+  cleanupSpeak();
+  speakState = { url: null, fresh: true };
+  const my = speakState;
+  let mic = canRecord() ? 'ok' : 'unsupported';
+  let tries = 0;
+  let decided = false;
+
+  api.action.textContent = '건너뛰기';
+  api.action.classList.add('secondary');
+  const goNext = api.action.onclick;
+  const finish = (result) => {
+    if (decided) return;
+    decided = true;
+    const rec = speakRecord(step);
+    rec[result] += 1;
+    rec.last = result;
+    rec.at = new Date().toISOString();
+    saveProgress();
+    logEvent('speak_selfcheck', Object.assign(sessionInfo(), { step: step.id, result, tries, mic }));
+  };
+  api.action.onclick = () => { if (!decided) finish('skip'); goNext(); };
+
+  const say = h('div', { class: `big-kana jp${[...step.say].length > 4 ? ' long' : ''}` }, step.say);
+  const status = h('p', { class: 'small muted center' });
+  const controls = h('div', { class: 'speak-controls' });
+  const box = h('div', { class: 'speak' }, say, controls, status);
+
+  const failMsg = () => {
+    status.textContent = '';
+    controls.replaceChildren(
+      h('p', { class: 'feedback bad' }, SPEAK_FAIL),
+      h('button', { class: 'btn secondary', onclick: () => play(step.audio) }, '🔊 원음 듣기'));
+    api.action.textContent = session.i === session.items.length - 1 ? '결과 보기' : '계속';
+    api.action.classList.remove('secondary');
+  };
+
+  const playMine = () => {
+    if (!my.url) return;
+    stopAudio();
+    const a = new Audio(my.url);
+    a.dataset.mine = '1';
+    currentAudio = a;
+    a.play().catch(() => toast('내 목소리를 재생하지 못했어요'));
+  };
+
+  const listenBtn = () => h('button', { class: 'btn secondary', onclick: () => play(step.audio) }, '🔊 원음 듣기');
+
+  // 녹음이 끝난 뒤: 번갈아 듣기 + 스스로 확인
+  const showCompare = () => {
+    status.textContent = '두 소리를 번갈아 들어 보고 골라 보세요.';
+    controls.replaceChildren(
+      h('div', { class: 'speak-row' },
+        h('button', { class: 'btn secondary', onclick: playMine }, '▶ 내 목소리 듣기'),
+        listenBtn()),
+      h('div', { class: 'speak-row' },
+        h('button', { class: 'btn', onclick: () => {
+          finish('similar');
+          stopAudio();
+          status.textContent = '잘했어요! 👏';
+          controls.replaceChildren(h('div', { class: 'speak-row' },
+            h('button', { class: 'btn secondary', onclick: playMine }, '▶ 내 목소리 듣기'), listenBtn()));
+          api.action.textContent = session.i === session.items.length - 1 ? '결과 보기' : '계속';
+          api.action.classList.remove('secondary');
+          api.action.focus({ preventScroll: true });
+        } }, '비슷해요'),
+        h('button', { class: 'btn secondary', onclick: () => {
+          const rec = speakRecord(step);
+          rec.retry += 1;
+          saveProgress();
+          logEvent('speak_selfcheck', Object.assign(sessionInfo(), { step: step.id, result: 'retry', tries, mic }));
+          stopAudio();
+          showStart('원음을 한 번 더 듣고 다시 녹음해 보세요.');
+        } }, '다시 해볼래요')));
+  };
+
+  const startRec = async () => {
+    stopAudio();
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch (e) {
+      mic = e && (e.name === 'NotAllowedError' || e.name === 'SecurityError') ? 'denied'
+        : e && (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') ? 'none' : 'error';
+      return failMsg();
+    }
+    if (speakState !== my) { stream.getTracks().forEach((t) => t.stop()); return; } // 그사이 화면을 떠남
+    my.stream = stream;
+    const type = ['audio/mp4', 'audio/webm;codecs=opus', 'audio/webm'].find((t) => MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t));
+    let rec;
+    try { rec = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch (_) {
+      stream.getTracks().forEach((t) => t.stop());
+      mic = 'unsupported';
+      return failMsg();
+    }
+    my.rec = rec;
+    const chunks = [];
+    rec.ondataavailable = (ev) => { if (ev.data && ev.data.size) chunks.push(ev.data); };
+    const startedAt = Date.now();
+    rec.onstop = () => {
+      clearTimeout(my.timer);
+      clearInterval(my.tick);
+      stream.getTracks().forEach((t) => t.stop()); // 녹음이 끝나면 바로 마이크를 끈다
+      my.stream = null;
+      if (speakState !== my) return;
+      if (my.url) URL.revokeObjectURL(my.url);
+      my.url = chunks.length ? URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })) : null;
+      if (!my.url) { status.textContent = '녹음된 소리가 없어요. 다시 해 볼까요?'; return showStart(); }
+      tries += 1;
+      speakRecord(step).tries += 1;
+      saveProgress();
+      logEvent('speak_attempt', Object.assign(sessionInfo(), { step: step.id, n: tries, ms: Date.now() - startedAt }));
+      showCompare();
+      playMine();
+    };
+    // 녹음 길이: 원음 목소리 길이 + 2초 (길이를 못 재면 4초)
+    const span = await voiceSpan(audioFileFor(step.audio) || '');
+    const limit = Math.min(SPEAK_MAX_MS, Math.max(SPEAK_MIN_MS, span ? span.end * 1000 + SPEAK_EXTRA_MS : 4000));
+    if (speakState !== my) return;
+    rec.start();
+    my.timer = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, limit);
+    const left = () => Math.max(0, Math.ceil((limit - (Date.now() - startedAt)) / 1000));
+    const stopBtn = h('button', { class: 'btn', onclick: () => { if (rec.state === 'recording') rec.stop(); } }, `⏹ 녹음 멈추기 (${left()}초)`);
+    my.tick = setInterval(() => { stopBtn.textContent = `⏹ 녹음 멈추기 (${left()}초)`; }, 250);
+    status.textContent = '🎙️ 녹음 중… 따라 말해 보세요';
+    controls.replaceChildren(stopBtn);
+  };
+
+  // 처음 마이크를 쓰기 전에 한 번만 안내한다 (progress.micNoticeAt)
+  const tryRecord = () => {
+    if (!canRecord()) { mic = 'unsupported'; return failMsg(); }
+    if (progress.micNoticeAt || ADMIN) return startRec();
+    controls.replaceChildren(
+      h('div', { class: 'card speak-notice' },
+        h('p', {}, '🔒 ', SPEAK_NOTICE),
+        h('button', { class: 'btn', onclick: () => { progress.micNoticeAt = new Date().toISOString(); saveProgress(); startRec(); } }, '알겠어요, 녹음할게요')));
+  };
+
+  const showStart = (msg) => {
+    status.textContent = msg || '원음을 듣고, 녹음 버튼을 눌러 따라 말해 보세요.';
+    controls.replaceChildren(h('div', { class: 'speak-row' },
+      listenBtn(),
+      h('button', { class: 'btn', onclick: tryRecord }, '🎙️ 녹음')));
+  };
+
+  if (!canRecord()) failMsg(); else showStart();
+  return box;
 }
 
 function renderChoice(step, api) {
@@ -1651,11 +1845,11 @@ function markForPractice(day, results) {
   const from = day.type === 'review' ? day.review.from : day.n;
   const to = day.type === 'review' ? day.review.to : day.n;
   const inDay = (id) => { const e = stepIndex.get(id); return !!e && e.n >= from && e.n <= to; };
-  const ids = new Set(results.filter((r) => !r.correct && r.step.type !== 'info' && inDay(r.step.id)).map((r) => r.step.id));
+  const ids = new Set(results.filter((r) => !r.correct && isScored(r.step) && inDay(r.step.id)).map((r) => r.step.id));
   for (const id of Object.keys(progress.review)) if (inDay(id)) ids.add(id);
   if (!ids.size) {
     const pool = [];
-    for (let n = from; n <= to; n++) (days[n - 1].steps || []).filter((s) => s.type !== 'info').forEach((s) => pool.push(s));
+    for (let n = from; n <= to; n++) (days[n - 1].steps || []).filter(isScored).forEach((s) => pool.push(s));
     shuffled(pool).slice(0, MORE_PICK).forEach((s) => {
       // 틀린 적은 없으니 한 번만 맞히면 빠지게 streak 1로 넣는다
       progress.review[s.id] = { tags: s.tags || [], streak: 1, wrongAt: now, priority: true };

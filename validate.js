@@ -22,7 +22,8 @@
  *   validateGate(gate, { stepIndex, stageId })        content/gates/*.json (통과 테스트: 영역별 출제 문제 id)
  */
 
-const STEP_TYPES = ['choice', 'order', 'fill', 'match', 'listen', 'info'];
+const STEP_TYPES = ['choice', 'order', 'fill', 'match', 'listen', 'info', 'speak'];
+const UNSCORED_TYPES = ['info', 'speak']; // 점수·복습에 들어가지 않는 단계 (설명, 따라 말하기)
 const FILL_MODES = ['read', 'dictation']; // fill 확장: 글자 보고 읽기 입력 / 듣고 받아쓰기
 const VARIANT_KANA = /[つふざじずぜぞぢづをんっゃゅょー]/; // 한글 표기가 여러 가지로 갈리는 글자
 const DAY_TYPES = ['lesson', 'review'];
@@ -37,7 +38,7 @@ const FIELDS = {
   dayRef: ['n', 'file'],
   day: ['n', 'title', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'steps', 'review'],
   review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
-  step: ['id', 'type', 'mode', 'write', 'prompt', 'reading', 'items', 'answer', 'romaji', 'pad', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
+  step: ['id', 'type', 'mode', 'write', 'prompt', 'reading', 'items', 'answer', 'romaji', 'pad', 'say', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -181,7 +182,18 @@ function checkStep(r, step, p, opts) {
       if (step.items !== undefined) r.warn(`${p}.items`, 'info 유형에서는 items를 쓰지 않습니다');
       if (step.answer !== undefined) r.warn(`${p}.answer`, 'info 유형에서는 answer를 쓰지 않습니다');
       break;
+    // 따라 말하기: 원음을 듣고 녹음해 스스로 비교한다. 채점 없음 → 정답·보기가 없다.
+    case 'speak':
+      if (!isStr(step.audio)) r.err(`${p}.audio`, 'speak 유형은 따라 할 원음(audio)이 꼭 있어야 합니다');
+      if (step.audioMode !== undefined) r.err(`${p}.audioMode`, 'speak 유형은 한 번에 이어지는 소리 하나만 씁니다 (audioMode 쓰지 않음)');
+      if (!isStr(step.say) || !KANA.test(step.say)) r.err(`${p}.say`, 'speak 유형은 화면에 보여 줄 일본어 문장(say)이 필요합니다');
+      if (step.items !== undefined) r.err(`${p}.items`, 'speak 유형에는 보기(items)가 없습니다');
+      if (step.answer !== undefined) r.err(`${p}.answer`, 'speak 유형은 채점하지 않으므로 answer를 쓰지 않습니다');
+      if (step.write !== undefined) r.warn(`${p}.write`, 'speak 유형은 틀리는 일이 없어 write(따라 쓰기)가 쓰이지 않습니다');
+      if (step.hint !== undefined) r.warn(`${p}.hint`, 'speak 유형에서는 hint(힌트 보기)를 쓰지 않습니다 — 발음은 reading에 적으세요');
+      break;
   }
+  if (step.type !== 'speak' && step.say !== undefined) r.err(`${p}.say`, 'say는 speak(따라 말하기) 유형에서만 씁니다');
 
   if (step.audio !== undefined) {
     if (!isStr(step.audio)) r.err(`${p}.audio`, 'audio는 비어 있지 않은 문자열이어야 합니다');
@@ -372,7 +384,7 @@ function validateCourse(course, days, opts) {
     for (let n = from; n <= to; n++) {
       const d = days[n - 1];
       // 범위 안의 복습일은 문제가 없으므로 자연히 건너뛴다
-      if (d && Array.isArray(d.steps)) pool += d.steps.filter((s) => s && s.type !== 'info').length;
+      if (d && Array.isArray(d.steps)) pool += d.steps.filter((s) => s && !UNSCORED_TYPES.includes(s.type)).length;
     }
     if (pool < count) r.warn(`${ref.file}.review.count`, `범위(${from}~${to}일차)에 문제가 ${pool}개뿐이라 ${count}문제를 다 채울 수 없습니다`);
   });
@@ -492,6 +504,7 @@ function validateGate(gate, opts) {
         const st = opts.stepIndex.get(id);
         if (!st) r.err(fp, `"${id}" 문제가 이 단계의 코스에 없습니다`);
         else if (st.type === 'info') r.err(fp, `"${id}"는 설명 화면이라 출제할 수 없습니다`);
+        else if (st.type === 'speak') r.err(fp, `"${id}"는 따라 말하기(채점 없음)라 출제할 수 없습니다`);
       }
       if (used.has(id)) r.warn(fp, `"${id}"가 "${used.get(id)}" 영역에도 있습니다`);
       else used.set(id, a.title);

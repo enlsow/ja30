@@ -1,5 +1,5 @@
 {
-    "generatedAt":  "2026-12-19T09:24:36",
+    "generatedAt":  "2026-12-19T16:10:38",
     "files":  {
                   "あ":  "audio/ja/あ.mp3",
                   "い":  "audio/ja/い.mp3",
@@ -7,6 +7,7 @@
                   "え":  "audio/ja/え.mp3",
                   "お":  "audio/ja/お.mp3",
                   "あお":  "audio/ja/あお.mp3",
+                  "あ、い、う、え、お":  "audio/ja/あ、い、う、え、お.mp3",
                   "か":  "audio/ja/か.mp3",
                   "き":  "audio/ja/き.mp3",
                   "く":  "audio/ja/く.mp3",

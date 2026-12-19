@@ -54,7 +54,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 ## 이벤트 기록 (기기 안에만)
 
 - `localStorage`의 `ja:events` (테스트 사이트는 `test:ja:events`). 서버로 보내지 않는다. 무작위 익명 번호(`uid`)만 쓰고 이름·이메일은 받지 않는다. 최대 5000개, 넘으면 오래된 것부터 지운다. 관리자 모드에서는 기록하지 않는다.
-- 이벤트: `app_open`, `day_return`(처음 연 날부터 며칠째 `dayNo`, 며칠 만 `gapDays`), `course_start`, `lesson_start`, `step_answer`(정답 여부·걸린 시간 `ms`·태그), `lesson_complete`, `lesson_exit`(몇 번째 문제 `at`에서, 뒤로 `back`/앱 닫기 `close`), `review_start`, `review_complete`, `course_complete`, `gate_start`, `gate_complete`(영역별 점수), `speak_attempt`, `speak_selfcheck`(따라 말하기 — 아직 없음).
+- 이벤트: `app_open`, `day_return`(처음 연 날부터 며칠째 `dayNo`, 며칠 만 `gapDays`), `course_start`, `lesson_start`, `step_answer`(정답 여부·걸린 시간 `ms`·태그), `lesson_complete`, `lesson_exit`(몇 번째 문제 `at`에서, 뒤로 `back`/앱 닫기 `close`), `review_start`, `review_complete`, `course_complete`, `gate_start`, `gate_complete`(영역별 점수), `speak_attempt`, `speak_selfcheck`(따라 말하기).
 - **보기·내보내기:** 주소 끝에 `#log` (예: `https://enlsow.github.io/ja30/#log`). 종류별 개수, 최근 50개, JSON·CSV(엑셀) 내보내기, 기록 지우기.
 
 ## 따라 쓰기
@@ -85,7 +85,8 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 }
 ```
 
-- 문제 유형: `info`, `choice`, `listen`, `order`, `match`, `fill`
+- 문제 유형: `info`, `choice`, `listen`, `order`, `match`, `fill`, `speak`
+- `speak`(따라 말하기): `say`(화면에 보여 줄 일본어)와 `audio`(원음) 필수, `answer`·`items` 없음. 원음 듣기 → 녹음(원음 목소리 길이 + 2초 뒤 자동 종료) → 내 목소리·원음 번갈아 듣기 → "비슷해요"/"다시 해볼래요". "건너뛰기"는 항상 있음. **채점·음성 인식 없음, 점수·복습·해금과 무관.** 녹음은 그 화면의 메모리에만 있고 저장·전송하지 않으며, 화면을 벗어나면 지우고 마이크를 끈다. 처음 녹음 전에 한 번 안내 문구. 녹음을 못 쓰는 기기(권한 거부·마이크 없음·미지원)는 "이 기기에서는 녹음을 쓸 수 없어요. 듣기만 계속해요". 결과: `ja30:progress`의 `speaks[문제 id] = {tries, similar, retry, skip, last, at}`, `micNoticeAt`. 이벤트 `speak_attempt`, `speak_selfcheck`(result: similar/retry/skip, mic: ok/denied/none/unsupported/error). 통과 테스트에는 넣을 수 없다(검사기 오류).
 - 문제 id는 `d02-s01`처럼 일차 번호로 시작 (복습 기록이 id로 저장되므로 한 번 정하면 바꾸지 않기)
 - `reading`: 한글 발음 힌트. 일차의 `hint` 단계에 따라 보이기/흐리게/숨기기
 - `audio`: `"tts:あか"`처럼 읽을 일본어. 소리 파일이 없거나 재생에 실패하면 "음성을 불러오지 못했어요"

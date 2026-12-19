@@ -118,7 +118,7 @@ h2 { font-size: 1.15rem; margin: 2px 0 12px; }
 .cell.done .cell-icon { color: var(--ok); font-weight: 800; }
 .cell.open { background: var(--accent); border-color: var(--accent); color: var(--accent-fg); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent); }
 .cell.open .cell-tag { color: var(--accent-fg); }
-.cell.tomorrow { border-style: dashed; }
+.cell.tomorrow, .cell.rest { border-style: dashed; }
 .cell.locked { opacity: .45; }
 .legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 10px; }
 

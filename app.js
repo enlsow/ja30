@@ -10,6 +10,7 @@
  * 해금 규칙 (course.json의 rules)
  *   - 앞 일차를 끝내면 다음 일차가 열린다.
  *   - 하루(새벽 dayStartsAt시 기준)에 새로 끝낼 수 있는 일차는 dailyNewDays개까지.
+ *   - 하루 하나씩: 오늘 하나를 끝내면 다음 일차는 "하루만 더"를 골라야 열린다 (dayStatus의 rest, progress.moreToday).
  *   - 끝낸 일차는 언제든 다시 할 수 있고, 다시 해도 하루 제한에 세지 않는다.
  *   - 정답률이 낮아도 다음 일차를 막지 않는다. 대신 복습을 권한다.
  *
@@ -414,12 +415,30 @@ function newDaysToday() {
   return Object.values(progress.completed).filter((r) => r.firstAt && studyDate(r.firstAt) === today).length;
 }
 
-// done: 끝냄 / open: 오늘 할 수 있음 / tomorrow: 열릴 차례지만 오늘 제한에 걸림 / locked: 앞 일차가 남음
+// done: 끝냄 / open: 오늘 할 수 있음 / rest: 오늘 하나 끝내서 쉬는 중(눌러서 "하루만 더"를 고르면 열림)
+// tomorrow: 열릴 차례지만 오늘 최대 개수(dailyNewDays)를 채움 / locked: 앞 일차가 남음
+// 하루 하나씩 (2026-12-19): 오늘 새 일차를 하나 끝내면 다음 일차는 바로 열지 않고 고르게 한다.
+//   "하루만 더 해볼까?"(결과 화면) 또는 "다시 시작해볼까?"(진도판에서 누름)를 고르면
+//   progress.moreToday = { date: 학습 날짜, after: 그때까지 오늘 끝낸 수 } 를 남기고 다음 일차 하나가 열린다.
+//   최대 개수(2개)는 그대로라서, 2개를 끝내면 내일까지 '내일 열림'.
 function dayStatus(n) {
   if (isDone(n)) return 'done';
   if (ADMIN) return 'open';
-  if (n === 1 || isDone(n - 1)) return newDaysToday() >= rules().dailyNewDays ? 'tomorrow' : 'open';
+  if (n === 1 || isDone(n - 1)) {
+    const today = newDaysToday();
+    if (today >= rules().dailyNewDays) return 'tomorrow';
+    if (today === 0) return 'open';
+    const m = progress.moreToday;
+    return m && m.date === studyDate() && m.after === today ? 'open' : 'rest';
+  }
   return 'locked';
+}
+
+// "하루만 더" 고름 → 다음 일차 하나를 연다
+function openOneMore(from) {
+  progress.moreToday = { date: studyDate(), after: newDaysToday() };
+  saveProgress();
+  logEvent('more_today', { choice: 'more', from });
 }
 
 function nextDayN() {
@@ -528,7 +547,18 @@ function dailyRuleText() {
   const max = rules().dailyNewDays;
   const left = Math.max(0, max - newDaysToday());
   return h('p', { class: 'small muted daily-rule' },
-    `하루에 새 일차는 ${max}개까지 열려요 · 오늘 ${left}개 더 열 수 있어요 (끝낸 일차 다시 하기는 제한 없음)`);
+    newDaysToday() === 0
+      ? `하루에 하나씩! 하나 끝내면 하루 더 할지 고를 수 있어요 (하루 최대 ${max}개 · 끝낸 일차 다시 하기는 제한 없음)`
+      : `하루 최대 ${max}개 · 오늘 ${left}개 더 할 수 있어요 (끝낸 일차 다시 하기는 제한 없음)`);
+}
+
+// 진도판에서 쉬는 중(rest)인 다음 일차를 누름 → "다시 시작해볼까?" / "아냐 오늘은 쉴래"
+async function askOneMore(n) {
+  const ok = await askConfirm(`오늘 하루도 성공했어요 🎉\n${n}일차를 지금 열어서 할 수 있어요. (하루 최대 ${rules().dailyNewDays}개)`,
+    '다시 시작해볼까?', '아냐 오늘은 쉴래');
+  if (!ok) { logEvent('more_today', { choice: 'rest', from: 'board' }); return; }
+  openOneMore('board');
+  startDay(n);
 }
 
 // ───────── 홈: 30일 진도판 ─────────
@@ -569,6 +599,13 @@ function renderHome() {
         h('p', { class: 'muted' }, `${day.goal} · 약 ${day.estMinutes}분`),
         h('button', { class: 'btn big', onclick: () => startDay(nextN) }, '오늘 수업 시작'),
         dailyRuleText());
+    } else if (status === 'rest') {
+      hero = h('section', { class: 'hero rest' },
+        h('div', { class: 'hero-label' }, `다음 수업 · ${nextN}일차`),
+        h('div', { class: 'hero-title' }, '오늘 하루도 성공! 🎉'),
+        h('p', { class: 'muted' }, `내일 새벽 ${rules().dayStartsAt}시에 ${nextN}일차가 열려요. 더 하고 싶으면 지금 열 수도 있어요.`),
+        h('button', { class: 'btn big secondary', onclick: () => askOneMore(nextN) }, `${nextN}일차 지금 열기`),
+        dailyRuleText());
     } else {
       hero = h('section', { class: 'hero rest' },
         h('div', { class: 'hero-label' }, `다음 수업 · ${nextN}일차`),
@@ -593,8 +630,8 @@ function renderHome() {
   const cells = days.map((d) => {
     const st = dayStatus(d.n);
     const wk = (weak.get(d.n) || 0) >= WEAK_MIN ? weak.get(d.n) : 0;
-    const icon = { done: '✓', open: '▶', tomorrow: '🌙', locked: '🔒' }[st];
-    const label = { done: '완료', open: '오늘 가능', tomorrow: '내일 열림', locked: '잠김' }[st];
+    const icon = { done: '✓', open: '▶', rest: '💤', tomorrow: '🌙', locked: '🔒' }[st];
+    const label = { done: '완료', open: '오늘 가능', rest: '쉬는 중 (누르면 하루 더)', tomorrow: '내일 열림', locked: '잠김' }[st];
     return h('button', {
       class: `cell ${st}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
       'aria-label': `${d.n}일차 ${d.title} · ${label}${st === 'done' && progress.completed[d.n].self ? (progress.completed[d.n].self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 복습할 문제 ${wk}개` : ''}`,
@@ -624,7 +661,7 @@ function renderHome() {
       h('div', { class: 'board' }, cells),
       donePanel(),
       h('div', { class: 'legend small muted' },
-        h('span', {}, '✓ 완료'), h('span', {}, '▶ 오늘 가능'), h('span', {}, '🌙 내일 열림'), h('span', {}, '🔒 잠김'),
+        h('span', {}, '✓ 완료'), h('span', {}, '▶ 오늘 가능'), h('span', {}, '💤 쉬는 중 (누르면 하루 더)'), h('span', {}, '🌙 내일 열림'), h('span', {}, '🔒 잠김'),
         [...weak.values()].some((c) => c >= WEAK_MIN) ? h('span', {}, '•2 복습할 문제 수') : null)),
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
     h('p', { class: 'credits small muted' },
@@ -638,7 +675,8 @@ function renderHome() {
 
 function onCellClick(n, st) {
   if (st === 'locked') return toast('앞 일차를 끝내면 열려요');
-  if (st === 'tomorrow') return toast('오늘은 여기까지! 내일 이어서 해요');
+  if (st === 'tomorrow') return toast(`오늘은 최대 ${rules().dailyNewDays}개를 다 했어요! 내일 이어서 해요`);
+  if (st === 'rest') return askOneMore(n);
   if (st === 'done') {
     // 끝낸 일차: 바로 시작하지 않고 '다시 시작 / 복습하기'를 펼친다 (한 번 더 누르면 닫힘)
     cellPanelFor = cellPanelFor === n ? null : n;
@@ -922,7 +960,8 @@ async function quitLesson() {
 function askConfirm(msg, okText, cancelText) {
   return new Promise((resolve) => {
     const prev = document.activeElement;
-    const close = (v) => { box.remove(); document.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus({ preventScroll: true }); resolve(v); };
+    const close = (v) => { box.remove(); document.removeEventListener('keydown', onKey); window.removeEventListener('popstate', onPop); if (prev && prev.focus) prev.focus({ preventScroll: true }); resolve(v); };
+    const onPop = () => close(false); // 휴대폰 뒤로 버튼으로 화면이 바뀌면 창도 닫는다
     const onKey = (e) => { if (e.key === 'Escape') close(false); };
     const okBtn = h('button', { class: 'btn', onclick: () => close(true) }, okText || '확인');
     const box = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true', onclick: (e) => { if (e.target === box) close(false); } },
@@ -933,6 +972,7 @@ function askConfirm(msg, okText, cancelText) {
           okBtn)));
     document.body.appendChild(box);
     document.addEventListener('keydown', onKey);
+    window.addEventListener('popstate', onPop);
     okBtn.focus({ preventScroll: true });
   });
 }
@@ -2059,7 +2099,23 @@ function renderResult() {
     else if (!prev) {
       const st = dayStatus(day.n + 1);
       if (st === 'open') nextMsg = h('p', { class: 'next-msg' }, `🔓 ${day.n + 1}일차가 열렸어요`);
-      else if (st === 'tomorrow') nextMsg = h('p', { class: 'next-msg' }, '오늘은 여기까지! 내일 이어서 해요');
+      else if (st === 'rest') nextMsg = h('p', { class: 'next-msg' }, `오늘 하루도 성공! ${day.n + 1}일차는 내일 열려요`);
+      else if (st === 'tomorrow') nextMsg = h('p', { class: 'next-msg' }, `오늘 ${rules().dailyNewDays}개 완료! 내일 이어서 해요`);
+      // 오늘 처음 하나를 끝냈으면 한 번만 고르게 한다: 오늘 하루도 성공!(잠금 유지) / 하루만 더 해볼까?(다음 일차 열기)
+      if (st === 'rest' && !session.moreAsked) {
+        session.moreAsked = true;
+        const s = session;
+        setTimeout(async () => {
+          const ok = await askConfirm(`🎉 ${day.n}일차 완료!\n오늘 할 일은 끝났어요. 하루 더 해 볼 수도 있어요. (하루 최대 ${rules().dailyNewDays}개)`,
+            '하루만 더 해볼까?', '오늘 하루도 성공!');
+          if (session !== s) return; // 그사이 다른 화면으로 갔으면 아무것도 하지 않는다
+          if (!ok) { logEvent('more_today', { choice: 'rest', from: 'result' }); return; }
+          openOneMore('result');
+          const y = window.scrollY;
+          renderResult(); // 결과 화면을 다시 그려 "🔓 N일차가 열렸어요"와 "N일차 시작" 버튼을 보여 준다
+          window.scrollTo(0, y);
+        }, 400);
+      }
     }
   }
 
@@ -2391,7 +2447,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

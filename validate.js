@@ -36,7 +36,8 @@ const FIELDS = {
   course: ['id', 'title', 'version', 'rules', 'days'],
   rules: ['dailyNewDays', 'dayStartsAt'],
   dayRef: ['n', 'file'],
-  day: ['n', 'title', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'steps', 'review'],
+  day: ['n', 'title', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'taster', 'steps', 'review'],
+  taster: ['words', 'greeting'],
   review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
   step: ['id', 'type', 'mode', 'write', 'prompt', 'reading', 'items', 'answer', 'romaji', 'pad', 'say', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
 };
@@ -285,6 +286,32 @@ function validateDay(day, opts, report) {
     }
   }
 
+  // 맛보기 (선택, 2026-12-19): 수업이 끝난 결과 화면에 "오늘 글자로 읽는 단어"와 인사 맛보기. 점수·복습과 무관
+  //   { "words": [["일본어", "읽기", "뜻"], ...], "greeting": ["일본어", "읽기", "뜻"] }
+  if (day.taster !== undefined) {
+    const tp = `${base}.taster`;
+    if (!isObj(day.taster)) r.err(tp, '{ "words": [...], "greeting": [...] } 형태여야 합니다');
+    else {
+      unknownFields(r, day.taster, 'taster', tp);
+      const t = day.taster;
+      const entries = [];
+      if (t.words !== undefined) {
+        if (!Array.isArray(t.words) || t.words.length === 0) r.err(`${tp}.words`, '[["일본어", "읽기", "뜻"], ...] 형태의 비어 있지 않은 배열이어야 합니다');
+        else t.words.forEach((w, i) => entries.push([`${tp}.words[${i}]`, w]));
+      }
+      if (t.greeting !== undefined) entries.push([`${tp}.greeting`, t.greeting]);
+      if (!entries.length) r.err(tp, 'words나 greeting 중 하나는 있어야 합니다');
+      entries.forEach(([p, w]) => {
+        if (!Array.isArray(w) || w.length !== 3 || !w.every(isStr)) return r.err(p, '["일본어", "읽기", "뜻"]이어야 합니다');
+        if (!KANA.test(w[0])) r.err(`${p}[0]`, '첫 칸은 일본어여야 합니다');
+        if (opts.audioIndex && !opts.audioIndex[w[0].trim()]) {
+          r.audioMissing.push({ path: p, text: w[0].trim() });
+          if (opts.audioStrict) r.err(p, `"${w[0]}"의 소리 파일이 없습니다 — tools\\make-audio.ps1 을 실행하세요`);
+        }
+      });
+    }
+  }
+
   if (day.type === 'review') {
     if (day.steps !== undefined) r.err(`${base}.steps`, '복습일은 steps 없이 review 범위만 적습니다 (문제는 앱이 자동으로 섞음)');
     const rv = day.review;
@@ -374,6 +401,20 @@ function validateCourse(course, days, opts) {
     const day = days ? days[i] : undefined;
     if (day === undefined || day === null) return r.err(rp, `일차 파일 "${ref.file}"을(를) 읽지 못했습니다`);
     validateDay(day, { ids, audioIndex: opts.audioIndex, audioStrict: opts.audioStrict, strokes: opts.strokes, expectN: i + 1, label: ref.file }, r);
+  });
+
+  // 맛보기 단어는 그날까지 배운 글자(단어장의 한 글자짜리 항목)만으로 써야 한다 — 인사(greeting)는 소리 맛보기라 예외
+  const learned = new Set();
+  course.days.forEach((ref, i) => {
+    const day = days && days[i];
+    if (!isObj(day)) return;
+    (Array.isArray(day.words) ? day.words : []).forEach((w) => { if (Array.isArray(w) && w.length === 2 && isStr(w[0])) [...w[0]].forEach((ch) => learned.add(ch)); });
+    const tw = isObj(day.taster) && Array.isArray(day.taster.words) ? day.taster.words : [];
+    tw.forEach((w, j) => {
+      if (!Array.isArray(w) || !isStr(w[0])) return;
+      const miss = [...w[0].replace(/\s/g, '')].filter((ch) => !learned.has(ch));
+      if (miss.length) r.err(`${ref.file}.taster.words[${j}]`, `"${w[0]}"에 아직 안 배운 글자가 있습니다: ${[...new Set(miss)].join(' ')}`);
+    });
   });
 
   // 복습일 범위에 문제가 충분한지

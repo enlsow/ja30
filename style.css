@@ -442,3 +442,11 @@ ul.plain > li { padding: 4px 0; }
 .spinner.big { width: 36px; height: 36px; border-width: 3px; margin-bottom: 12px; }
 @keyframes spin { to { transform: rotate(360deg); } }
 .error .emoji { font-size: 2.5rem; margin-bottom: 8px; }
+
+/* P1 샘플 맛보기 카드 (?p1) — 기존 색만 사용 */
+.taster-words { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 8px 0 4px; }
+.taster-word { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 12px 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; font: inherit; color: inherit; cursor: pointer; }
+.taster-word .jp { font-size: 1.6rem; }
+.taster-greet { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0 4px; }
+.taster-greet > div { flex: 1; min-width: 0; }
+.taster-greet .jp { font-size: 1.3rem; }

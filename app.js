@@ -71,7 +71,10 @@ function h(tag, attrs, ...children) {
   return el;
 }
 
+let atHome = false;        // 지금 홈 화면인지 (새 버전을 바로 적용해도 되는 때)
+let updateWaiting = false; // 수업 중에 새 버전이 들어왔으면 홈으로 올 때 적용
 function render(...nodes) {
+  atHome = false; // renderHome이 다시 true로
   const band = ADMIN
     ? h('div', { class: 'admin-band', role: 'note' },
       h('span', {}, '🔧 관리자 모드 · 모든 일차 열림 · 기록 저장 안 됨'),
@@ -385,6 +388,7 @@ function suggestReview() {
 
 // ───────── 홈: 30일 진도판 ─────────
 function renderHome() {
+  if (updateWaiting) { location.reload(); return; }
   session = null;
   stopAudio();
   progress.lastVisit = new Date().toISOString();
@@ -478,6 +482,7 @@ function renderHome() {
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
       ')'));
+  atHome = true;
 }
 
 function onCellClick(n, st) {
@@ -1849,5 +1854,13 @@ boot();
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('sw.js').catch((e) => console.warn('서비스워커 등록 실패', e));
+  });
+  // 배포 후 새 버전이 들어오면: 홈 화면이면 바로 다시 불러오고, 수업 중이면 홈으로 돌아올 때 적용 (푸는 중에 끊지 않음)
+  // 처음 설치(원래 관리자 없음)일 때는 다시 불러오지 않는다
+  const hadController = !!navigator.serviceWorker.controller;
+  let reloading = false;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    if (!hadController || reloading) return;
+    if (atHome) { reloading = true; location.reload(); } else updateWaiting = true;
   });
 }

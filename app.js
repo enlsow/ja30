@@ -58,6 +58,11 @@ const p0Rule = (name) => {
 const p0Fail = p0Rule('fail');
 const p0Slow = p0Rule('slow');
 let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
+// P1-3 샘플 (승인 전 시범): 테스트 사이트·로컬에서 주소에 ?p1 을 붙였을 때만. 진짜 사이트에서는 켜지지 않는다.
+//  - 빈 칸(또는 획이 너무 적으면) "다음"·"다 썼어요"를 누를 수 없음
+//  - 혼자 쓰기에 🔊 소리와 뜻 단서
+//  - 다 쓰면 본보기와 대략 비교해 "비슷해요 / 조금 달라요" 안내 (판정은 참고용, 스스로 확인 버튼은 그대로)
+const P13 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p1');
 // 홈 제목 아래 30일 약속 문구 (P1-2 A안, 2026-12-19 확정): 실제 도달 범위만 적는다
 const PROMISE = '30일이면 히라가나를 읽고, 기본 문장을 말할 수 있어요';
 
@@ -1901,6 +1906,16 @@ function drawStrokes(svg, word, { width, faint, grid }) {
   return paths;
 }
 
+// 단어의 읽기·뜻 (코스 단어장·맛보기에서 찾음). 없으면 null
+function wordInfo(word) {
+  for (const d of days) {
+    for (const w of [...(d.words || []), ...((d.taster && d.taster.words) || [])]) {
+      if (w[0] === word) return { reading: w[1], meaning: w[2] || null };
+    }
+  }
+  return null;
+}
+
 let padResize = null;
 
 // note가 있으면 쓰기 노트에서 연 것: { word, title, onWritten() → 쓴 횟수, next: 다음 카드 열기 함수 | null }
@@ -1940,7 +1955,7 @@ function renderWriting(note) {
   const guide = document.createElementNS(SVG_NS, 'svg');
   guide.setAttribute('class', 'write-guide');
   guide.setAttribute('aria-hidden', 'true');
-  drawStrokes(guide, word, { width: 7, faint: true, grid: true });
+  const guidePaths = drawStrokes(guide, word, { width: 7, faint: true, grid: true });
   const canvas = h('canvas', { class: 'write-canvas', 'aria-label': '글씨 쓰는 칸. 손가락이나 마우스로 쓰세요' });
   const fitWidth = Math.round(Math.max(160, window.innerHeight - 300) * perRow / rows);
   const pad = h('div', { class: 'write-pad', style: `aspect-ratio:${perRow} / ${rows};max-width:${Math.min(Math.round(maxWidth * 1.25), fitWidth)}px` }, guide, canvas);
@@ -1990,10 +2005,68 @@ function renderWriting(note) {
     for (const ev of (e.getCoalescedEvents ? e.getCoalescedEvents() : [e])) cur.push(pos(ev));
     redraw();
   });
-  const endLine = () => { cur = null; };
+  const endLine = () => { cur = null; if (P13) updateGate(); };
   canvas.addEventListener('pointerup', endLine);
   canvas.addEventListener('pointercancel', endLine);
-  const clear = () => { lines = []; redraw(); };
+  const clear = () => { lines = []; redraw(); if (P13) updateGate(); };
+
+  // P1-3 샘플: 최소 획수 (본보기 획수의 절반 이상, 너무 짧은 점은 획으로 치지 않음)
+  const needStrokes = [...word].reduce((s, ch) => s + (strokeData[ch] || []).length, 0);
+  const minStrokes = Math.max(1, Math.ceil(needStrokes / 2));
+  const realLines = () => lines.filter((s) => s.length > 1 && s.some((p) => Math.hypot((p.x - s[0].x) * perRow, (p.y - s[0].y) * rows) > 0.06));
+  let gateBtn = null;
+  let gateMsg = null;
+  const updateGate = () => {
+    if (!gateBtn) return;
+    const ok = realLines().length >= minStrokes;
+    gateBtn.disabled = !ok;
+    if (gateMsg) gateMsg.textContent = ok ? '' : `글자를 써야 넘어갈 수 있어요 (${minStrokes}획 이상)`;
+  };
+  const gated = (b) => { gateBtn = b; requestAnimationFrame(updateGate); return b; };
+
+  // P1-3 샘플: 본보기와 대략 비교 — 쓰는 순서대로 획끼리 맞대어(각 획을 같은 수의 점으로 나눠) 평균 거리를 잰다.
+  // 획 수가 다르면 "획 수가 달라요". 획 모양·방향·순서가 크게 다르면 그 획은 안 맞는 것으로 친다. 손글씨 인식이 아니라 대략적인 참고
+  const resample = (pts, N) => {
+    const d = [0];
+    for (let i = 1; i < pts.length; i++) d.push(d[i - 1] + Math.hypot(pts[i].x - pts[i - 1].x, pts[i].y - pts[i - 1].y));
+    const L = d[d.length - 1] || 1;
+    const out = [];
+    let j = 0;
+    for (let k = 0; k < N; k++) {
+      const t = (L * k) / (N - 1);
+      while (j < d.length - 2 && d[j + 1] < t) j++;
+      const seg = d[j + 1] - d[j] || 1;
+      const f = Math.min(1, Math.max(0, (t - d[j]) / seg));
+      const a = pts[j], b = pts[Math.min(j + 1, pts.length - 1)];
+      out.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f });
+    }
+    return out;
+  };
+  const roughCheck = () => {
+    const N = 16;
+    const model = guidePaths.map((p) => {
+      const m = /translate\(([\d.]+),([\d.]+)\)/.exec(p.parentNode.getAttribute('transform') || '');
+      const ox = m ? +m[1] : 0, oy = m ? +m[2] : 0;
+      const L = p.getTotalLength();
+      const pts = [];
+      for (let k = 0; k < N; k++) { const q = p.getPointAtLength((L * k) / (N - 1)); pts.push({ x: (q.x + ox) / CELL, y: (q.y + oy) / CELL }); }
+      return pts;
+    });
+    const mine = realLines().map((s) => resample(s.map((p) => ({ x: p.x * perRow, y: p.y * rows })), N));
+    const strokes = mine.length;
+    const TOL = 0.16; // 칸 크기의 16%
+    let good = 0;
+    if (strokes === model.length) {
+      model.forEach((ms, i) => {
+        const avg = ms.reduce((s, a, k) => s + Math.hypot(a.x - mine[i][k].x, a.y - mine[i][k].y), 0) / N;
+        if (avg < TOL) good++;
+      });
+    }
+    const ok = strokes === model.length && good >= Math.ceil(model.length * 0.75);
+    return { strokes, good, ok };
+  };
+  // P1-3 샘플: 혼자 쓰기 단서 (소리 + 뜻)
+  const info = P13 ? wordInfo(word) : null;
 
   if (padResize) window.removeEventListener('resize', padResize);
   padResize = resize;
@@ -2024,6 +2097,7 @@ function renderWriting(note) {
     else { window.removeEventListener('resize', padResize); padResize = null; renderResult(); }
   };
   const page1 = () => {
+    gateBtn = null; if (gateMsg) gateMsg.textContent = '';
     showPage(1, '① 획순을 먼저 보세요', '색과 번호 순서대로 한 획씩 그려져요.');
     setKids(btns, btn('따라 쓰러 가기', '', page2));
     setTimeout(playOrder, 300);
@@ -2031,17 +2105,27 @@ function renderWriting(note) {
   const page2 = () => {
     writable = true; clear(); setGuide('');
     showPage(2, '② 흐린 글자 위에 따라 쓰세요', '번호 순서대로 써요. 휴대폰은 손가락, 컴퓨터는 마우스를 누른 채 움직이면 써져요.');
-    setKids(btns, btn('획순', 'secondary', page1), btn('지우기', 'secondary', clear), btn('다음', '', page3));
+    setKids(btns, btn('획순', 'secondary', page1), btn('지우기', 'secondary', clear), P13 ? gated(btn('다음', '', page3)) : btn('다음', '', page3));
   };
   const page3 = () => {
     writable = true; clear(); setGuide('off');
-    showPage(3, '③ 이번엔 혼자 써 보세요', '');
-    setKids(btns, btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => setGuide(guide.classList.contains('off') ? '' : 'off')), btn('다 썼어요', '', check));
+    showPage(3, '③ 이번엔 혼자 써 보세요', P13 && info ? [info.meaning && `뜻: ${info.meaning}`, info.reading && `읽기: ${info.reading}`].filter(Boolean).join(' · ') : '');
+    if (P13 && audioFile) noteEl.append(' ', speakerBtn(audioFile, true));
+    setKids(btns, btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => setGuide(guide.classList.contains('off') ? '' : 'off')), P13 ? gated(btn('다 썼어요', '', check)) : btn('다 썼어요', '', check));
   };
   const check = () => {
+    gateBtn = null; if (gateMsg) gateMsg.textContent = '';
     writable = false; setGuide('compare');
     phaseEl.textContent = '본보기와 겹쳐 봤어요. 맞게 썼나요?';
     noteEl.textContent = '흐린 색이 본보기, 진한 색이 내가 쓴 글씨예요.';
+    if (P13) {
+      const r = roughCheck();
+      if (r) {
+        phaseEl.textContent = r.ok ? '본보기와 비슷하게 썼어요 👍' : r.strokes !== needStrokes ? `획 수가 달라요 (${r.strokes}획 / 본보기 ${needStrokes}획)` : '본보기와 조금 달라요. 겹쳐 보고 확인해 보세요';
+        noteEl.textContent = r.strokes === needStrokes ? `본보기와 비슷한 획 ${r.good}/${needStrokes} · 흐린 색이 본보기, 진한 색이 내 글씨예요` : '번호 순서대로 한 획씩 써 보세요. 흐린 색이 본보기, 진한 색이 내 글씨예요';
+        logEvent('write_check', { word, strokes: r.strokes, need: needStrokes, good: r.good, ok: r.ok });
+      }
+    }
     setKids(btns, btn('다시 쓸래요', 'secondary', page3), note
       ? btn('맞게 썼어요', '', written)
       : btn(wr.i + 1 < wr.words.length ? '맞게 썼어요 · 다음 단어' : '맞게 썼어요', '', nextWord));
@@ -2065,7 +2149,7 @@ function renderWriting(note) {
       : h('div', { class: 'topbar' },
         h('div', { class: 'write-title' }, `✍️ 틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
         h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
-    h('div', { class: 'step' }, pageEl, phaseEl, noteEl, modelBox, pad),
+    h('div', { class: 'step' }, pageEl, phaseEl, noteEl, modelBox, pad, P13 ? (gateMsg = h('p', { class: 'small muted write-gate', role: 'status' })) : null),
     h('div', { class: 'footer' }, btns));
   page1();
 }
@@ -2585,7 +2669,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

@@ -622,7 +622,7 @@ window.addEventListener('popstate', (e) => {
 function quitLesson() {
   const msg = session.kind === 'gate'
     ? '테스트를 그만둘까요?\n점수는 기록되지 않아요. 틀린 문제는 복습 목록에 남아요.'
-    : '수업을 그만둘까요?\n지금까지 푼 문제의 복습 기록은 남지만, 일차 완료는 되지 않아요.';
+    : '홈으로 갈까요?\n이번 수업은 처음부터 다시 하게 돼요. 지금까지 틀린 문제는 복습 목록에 남아요.';
   if (confirm(msg)) history.back();
 }
 
@@ -742,7 +742,7 @@ function renderStep() {
   const pct = (session.i / session.items.length) * 100;
   render(
     h('div', { class: 'topbar' },
-      h('button', { class: 'close', 'aria-label': session.kind === 'gate' ? '테스트 그만두기' : '수업 그만두기', onclick: quitLesson }, '✕'),
+      h('button', { class: 'close home-btn', 'aria-label': session.kind === 'gate' ? '테스트 그만두고 홈으로' : '수업 그만두고 홈으로', onclick: quitLesson }, '🏠 홈'),
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i },
         h('i', { style: `width:${pct}%` }))),
     adminBar,

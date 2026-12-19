@@ -68,6 +68,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
   "hint": "show",            // 한글 발음 힌트: show(보이기) | dim(흐리게, 눌러서 보기) | hide(숨기기)
   "estMinutes": 5,
   "steps": [ … ]             // 복습일은 steps 대신 "review": { "from", "to", "count", "pairs": [["あお","파랑"], …], "per": 4, "repeat": 1 }
+  // 직접 입력: fill에 "mode": "read"(글자 write를 보고 한글·로마자로 읽기 입력, "romaji": ["shi"] — 로마자 표기 변형은 앱이 자동 인정) / "dictation"(audio를 듣고 가나로 받아쓰기, 앱 안 가나 글자판 + 일본어 키보드 전환, "pad"로 글자판 지정 가능). 발음 reading은 숨기고 hint("힌트 보기")로만. 힌트 사용은 progress.hints에 기록, 힌트 보고 맞힌 입력 문제는 복습 목록에도 올림
   // "canDo": "…할 수 있어요" — 일차 끝 완료 화면에 크게 보여 주고 "해낼 수 있어요 / 조금 더 연습할래요"로 스스로 확인 (기록: completed[n].self = can/more, 진도판에 작은 체크/점). "canDoReview": true = 일본어 표현이 있어 검수 필요
   // "words": [["あ","아"], ["あお","아오","파랑"], …] — 단어장. 끝낸 일차를 누르고 '복습하기'에서 본다 (뜻 없는 항목은 글자 칸, 복습일은 pairs에 앞 일차의 읽기를 붙여 보여 줌)
   // 글자·단어 목록 화면은 step에 "audioMode": "each"를 붙이면 、로 나눈 조각을 하나씩 천천히 읽는다 (조각마다 소리 파일 필요)

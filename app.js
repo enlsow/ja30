@@ -302,11 +302,21 @@ function nextDayN() {
 }
 
 // 답할 때마다 복습 목록 갱신: 틀리면 추가(연속 정답 0), 목록에 있는 문제를 맞히면 +1, 2번 연속이면 졸업
-function recordAnswer(step, correct) {
+// hinted: 힌트를 보고 답했는지. 힌트 사용은 progress.hints[문제 id] = { count, at }에 남긴다.
+// 직접 입력 문제(mode)는 힌트를 보고 맞혀도 점수는 정답, 복습 목록에는 올려 한 번 더 나오게 한다.
+function recordAnswer(step, correct, hinted) {
   if (step.type === 'info' || step.generated) return;
+  const now = new Date().toISOString();
+  if (hinted) {
+    progress.hints = progress.hints || {};
+    const hr = progress.hints[step.id] || { count: 0 };
+    progress.hints[step.id] = { count: hr.count + 1, at: now };
+  }
   const rec = progress.review[step.id];
   if (!correct) {
-    progress.review[step.id] = { tags: step.tags || [], streak: 0, wrongAt: new Date().toISOString() };
+    progress.review[step.id] = { tags: step.tags || [], streak: 0, wrongAt: now };
+  } else if (hinted && step.mode) {
+    progress.review[step.id] = { tags: step.tags || [], streak: 0, wrongAt: now, hinted: true };
   } else if (rec) {
     delete rec.priority; // 한 번 다시 풀었으면 맨 앞 자리는 내려놓는다
     rec.streak += 1;
@@ -627,6 +637,7 @@ function hintLevelFor(item) {
 // 한글 발음 힌트: 초반은 보이기, 중반은 흐리게(눌러서 보기), 후반은 숨기기
 function readingEl(item) {
   const { reading } = item.step;
+  if (item.step.mode) return null; // 직접 입력 문제는 발음이 곧 정답이라 숨긴다 (힌트 보기로만)
   if (!reading) return null;
   const level = hintLevelFor(item);
   if (level === 'hide' && !ADMIN) return null; // 관리자 모드는 검수용으로 숨긴 힌트도 흐리게 보여 준다
@@ -650,6 +661,7 @@ function renderStep() {
   const action = h('button', { class: 'btn' }, isLast ? '결과 보기' : '계속');
   const feedbackSlot = h('div');
   let hintEl = null;
+  let hinted = false; // 이 문제에서 힌트를 봤는지
   let answered = false;
 
   const next = () => {
@@ -664,8 +676,8 @@ function renderStep() {
     done(correct, correctText, note, missed) {
       if (answered) return;
       answered = true;
-      session.results.push({ step, correct, correctText, note, missed });
-      recordAnswer(step, correct);
+      session.results.push({ step, correct, correctText, note, missed, hinted });
+      recordAnswer(step, correct, hinted);
       if (hintEl) hintEl.remove();
 
       feedbackSlot.replaceChildren(
@@ -675,7 +687,8 @@ function renderStep() {
             !correct && correctText ? h('p', {}, '정답: ', h('b', { class: 'jp' }, correctText)) : null,
             note ? h('p', {}, note) : null,
             step.explanation ? h('p', {}, step.explanation) : null,
-            !correct ? h('p', { class: 'small muted' }, '다음 수업에서 한 번 더 나와요.') : null),
+            !correct ? h('p', { class: 'small muted' }, '다음 수업에서 한 번 더 나와요.')
+              : hinted && step.mode ? h('p', { class: 'small muted' }, '힌트를 보고 맞혔어요. 다음 수업에서 한 번 더 나와요.') : null),
           step.audio && step.type !== 'listen' ? speakerBtn(stepSound(step), true) : null));
 
       // 듣기 문제가 아니면 답한 뒤에 소리를 들려준다 (미리 들려주면 정답이 노출됨)
@@ -715,6 +728,7 @@ function renderStep() {
     hintEl = h('button', {
       class: 'hint-btn',
       onclick: () => {
+        hinted = true;
         const box = h('p', { class: 'hint' }, '💡 ', step.hint);
         hintEl.replaceWith(box);
         hintEl = box;
@@ -743,7 +757,7 @@ function renderStep() {
       hintEl),
     h('div', { class: 'footer' }, feedbackSlot, action));
 
-  if (step.type === 'listen' || step.type === 'info') {
+  if (step.type === 'listen' || step.type === 'info' || step.mode === 'dictation') {
     if (step.audio) setTimeout(() => { if (session && session.items[session.i] === item) play(stepSound(step), true); }, 250);
   }
 }
@@ -753,7 +767,7 @@ function answerText(step) {
   switch (step.type) {
     case 'choice': case 'listen': return step.items[step.answer];
     case 'order': return step.answer.map((i) => step.items[i]).join(' ');
-    case 'fill': return step.answer.join(' / ');
+    case 'fill': return step.mode || step.romaji ? inputAnswerText(step) : step.answer.join(' / ');
     case 'match': return step.items.map((p) => `${p[0]}=${p[1]}`).join(', ');
     default: return null;
   }
@@ -877,7 +891,70 @@ function renderMatch(step, api) {
     h('div', { class: 'col' }, order.map((i) => mk('R', i, pairs[i][1]))));
 }
 
+// ───────── 직접 입력 채점 ─────────
+// 로마자: 헵번식·훈령식 등 표기 차이를 한 가지 모양으로 맞춘 뒤 비교한다 (shi/si, chi/ti, tsu/tu, fu/hu, ji/zi, wo/o, ō/ou/oo …)
+const MACRON = { ā: 'aa', ī: 'ii', ū: 'uu', ē: 'ee', ō: 'ou', â: 'aa', î: 'ii', û: 'uu', ê: 'ee', ô: 'ou' };
+const ROMAJI_RULES = [
+  [/shi/g, 'si'], [/sh([aueo])/g, 'sy$1'],
+  [/chi/g, 'ti'], [/ch([aueo])/g, 'ty$1'],
+  [/tsu/g, 'tu'], [/fu/g, 'hu'],
+  [/jy([aueo])/g, 'zy$1'], [/ji/g, 'zi'], [/j([aueo])/g, 'zy$1'],
+  [/dzu/g, 'zu'], [/du/g, 'zu'], [/di/g, 'zi'],
+  [/wo/g, 'o'], [/m(?=[bpm])/g, 'n'],
+  [/oo/g, 'ou'], [/oh(?=[^aiueo]|$)/g, 'ou'],
+];
+function romajiKey(s) {
+  let t = s.normalize('NFKC').toLowerCase().replace(/[āīūēōâîûêô]/g, (c) => MACRON[c]).replace(/[\s'’\-.,!?]/g, '');
+  for (const [re, to] of ROMAJI_RULES) t = t.replace(re, to);
+  return t;
+}
+const isRomaji = (s) => /^[a-zāīūēōâîûêô\s'’\-.,!?]+$/i.test(s.trim());
+const toHiragana = (s) => s.replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+// 정답이면 { ok: true }, 아니면 { ok: false, note }
+function gradeInput(step, raw) {
+  const v = raw.normalize('NFKC').trim();
+  if (!v) return { ok: false };
+  if (step.mode === 'dictation') {
+    const want = step.answer.map((a) => a.replace(/\s+/g, ''));
+    const got = v.replace(/\s+/g, '');
+    if (want.includes(got)) return { ok: true };
+    if (/[ァ-ヶ]/.test(got) && want.includes(toHiragana(got))) return { ok: false, note: '가타카나로 입력했어요. 히라가나로 써 보세요.' };
+    return { ok: false };
+  }
+  if (step.answer.some((a) => norm(a) === norm(v))) return { ok: true };
+  if (Array.isArray(step.romaji) && isRomaji(v) && step.romaji.some((r) => romajiKey(r) === romajiKey(v))) return { ok: true };
+  return { ok: false };
+}
+
+// 받아쓰기 가나 패드: 이 일차까지 배운 글자 (단어장 words의 글자 칸). pad를 적으면 그것
+function padLetters(step) {
+  if (Array.isArray(step.pad) && step.pad.length) return step.pad;
+  const n = stepIndex.has(step.id) ? stepIndex.get(step.id).n : days.length;
+  const out = [];
+  for (let i = 1; i <= n; i++) {
+    for (const w of (days[i - 1] && days[i - 1].words) || []) {
+      if (w.length === 2 && /^[ぁ-ん]$/.test(w[0]) && !out.includes(w[0])) out.push(w[0]);
+    }
+  }
+  for (const a of step.answer) for (const ch of a) if (/[ぁ-ん]/.test(ch) && !out.includes(ch)) out.push(ch); // 정답 글자는 반드시
+  return out;
+}
+
+// 입력칸이 휴대폰 키보드에 가려지지 않게: 키보드가 올라오면(화면 높이 변화) 입력칸을 가운데로
+function keepVisible(input) {
+  const show = () => { if (document.activeElement === input) input.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
+  input.addEventListener('focus', () => setTimeout(show, 300));
+  if (window.visualViewport) {
+    const vv = window.visualViewport;
+    vv.addEventListener('resize', show);
+    input.addEventListener('blur', () => vv.removeEventListener('resize', show), { once: true });
+  }
+}
+
 function renderFill(step, api) {
+  if (step.mode === 'dictation') return renderDictation(step, api);
+  if (step.mode === 'read' || Array.isArray(step.romaji)) return renderReadInput(step, api);
   const input = h('input', {
     class: 'fill', type: 'text', autocomplete: 'off', autocapitalize: 'off', spellcheck: 'false',
     enterkeyhint: 'done', placeholder: '여기에 입력', 'aria-label': '답 입력',
@@ -900,6 +977,79 @@ function renderFill(step, api) {
   };
   setTimeout(() => input.focus(), 50);
   return input;
+}
+
+// 정답 보여 주기: 한글 대표 표기 (+ 로마자)
+const inputAnswerText = (step) => (step.mode === 'dictation' ? step.answer[0]
+  : [step.answer[0], Array.isArray(step.romaji) && step.romaji[0]].filter(Boolean).join(' / '));
+
+// 글자 보고 읽기 입력: 한글 또는 로마자
+function renderReadInput(step, api) {
+  const input = h('input', {
+    class: 'fill', type: 'text', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
+    enterkeyhint: 'done', placeholder: '한글 또는 로마자 (예: 아 / a)', 'aria-label': '읽는 법 입력',
+  });
+  keepVisible(input);
+  input.addEventListener('input', () => { api.action.disabled = input.value.trim() === ''; });
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && !api.action.disabled) { e.preventDefault(); api.action.click(); }
+  });
+  api.action.textContent = '확인';
+  api.action.disabled = true;
+  api.action.onclick = () => {
+    input.disabled = true;
+    const g = gradeInput(step, input.value);
+    input.classList.add(g.ok ? 'ok' : 'bad');
+    if (!g.ok) input.classList.add('shake');
+    api.done(g.ok, inputAnswerText(step), g.note);
+  };
+  return h('div', { class: 'input-q' },
+    step.mode === 'read' && step.write ? h('div', { class: 'big-kana jp', lang: 'ja' }, step.write) : null,
+    input);
+}
+
+// 듣고 받아쓰기: 가나 패드(기본) 또는 휴대폰 키보드
+function renderDictation(step, api) {
+  let value = '';
+  let useKeyboard = false;
+  const shown = h('div', { class: 'kana-answer jp', lang: 'ja', 'aria-live': 'polite' });
+  const kbd = h('input', {
+    class: 'fill jp', type: 'text', lang: 'ja', autocomplete: 'off', autocapitalize: 'off', autocorrect: 'off', spellcheck: 'false',
+    enterkeyhint: 'done', placeholder: '히라가나로 입력', 'aria-label': '히라가나 입력', hidden: true,
+  });
+  keepVisible(kbd);
+  const setValue = (v) => {
+    value = v;
+    shown.textContent = value || '　';
+    shown.classList.toggle('empty', !value);
+    api.action.disabled = value.trim() === '';
+  };
+  const letters = padLetters(step);
+  const pad = h('div', { class: 'kana-pad', role: 'group', 'aria-label': '히라가나 글자판' },
+    letters.map((ch) => h('button', { class: 'tile jp', lang: 'ja', onclick: () => setValue(value + ch) }, ch)),
+    h('button', { class: 'tile erase', 'aria-label': '한 글자 지우기', onclick: () => setValue([...value].slice(0, -1).join('')) }, '⌫'));
+  kbd.addEventListener('input', () => setValue(kbd.value));
+  kbd.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing && !api.action.disabled) { e.preventDefault(); api.action.click(); }
+  });
+  const toggle = h('button', { class: 'link-btn small', onclick: () => {
+    useKeyboard = !useKeyboard;
+    pad.hidden = useKeyboard; shown.hidden = useKeyboard; kbd.hidden = !useKeyboard;
+    toggle.textContent = useKeyboard ? '글자판으로 입력' : '일본어 키보드로 입력';
+    if (useKeyboard) { kbd.value = value; kbd.focus(); } else setValue(kbd.value);
+  } }, '일본어 키보드로 입력');
+  api.action.textContent = '확인';
+  setValue('');
+  api.action.onclick = () => {
+    const g = gradeInput(step, value);
+    [pad, kbd, toggle].forEach((el) => { el.querySelectorAll ? el.querySelectorAll('button').forEach((b) => { b.disabled = true; }) : null; });
+    kbd.disabled = true; toggle.disabled = true;
+    (useKeyboard ? kbd : shown).classList.add(g.ok ? 'ok' : 'bad');
+    api.done(g.ok, inputAnswerText(step), g.note);
+  };
+  return h('div', { class: 'input-q' },
+    h('div', { class: 'options' }, speakerBtn(step.audio)),
+    shown, kbd, pad, toggle);
 }
 
 // ───────── 따라 쓰기: 수업 끝에 그날 틀린 단어를 손으로 써 본다 ─────────
@@ -1253,6 +1403,7 @@ function renderResult() {
     h('h1', {}, kind === 'practice' ? '복습 끝!' : `${day.n}일차 완료!`),
     h('p', { class: 'score' }, `${correct} / ${total}`),
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
+    results.some((r) => r.hinted) ? h('p', { class: 'muted small' }, `💡 힌트를 보고 푼 문제 ${results.filter((r) => r.hinted).length}개`) : null,
     kind === 'day' ? canDoBox(day, results) : null,
     session.writing && session.writing.done ? h('p', { class: 'muted small' }, `✍️ 틀린 단어 ${session.writing.done}개를 직접 써 봤어요`) : null,
     nextMsg,

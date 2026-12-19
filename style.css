@@ -380,3 +380,15 @@ input.fill.bad { border-color: var(--bad); background: var(--bad-bg); }
 .cell-self { position: absolute; bottom: 3px; right: 4px; font-size: .62rem; font-weight: 800; line-height: 1; }
 .cell-self.can { color: #fff; background: var(--ok); border-radius: 99px; width: 14px; height: 14px; display: grid; place-items: center; }
 .cell-self.more { width: 8px; height: 8px; border-radius: 99px; background: #e08a00; bottom: 6px; right: 7px; }
+
+/* 직접 입력·받아쓰기 */
+.input-q { display: flex; flex-direction: column; gap: 12px; }
+.big-kana { font-size: 3.4rem; text-align: center; line-height: 1.2; }
+.kana-answer { min-height: 56px; border: 2px solid var(--line); border-radius: 12px; background: var(--card); font-size: 1.8rem; display: flex; align-items: center; justify-content: center; letter-spacing: .1em; }
+.kana-answer.empty { color: var(--muted, #999); }
+.kana-answer.ok { border-color: var(--ok); background: var(--ok-bg); }
+.kana-answer.bad { border-color: var(--bad); background: var(--bad-bg); }
+.kana-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
+.kana-pad .tile { font-size: 1.4rem; padding: 10px 0; }
+.kana-pad .erase { font-size: 1.1rem; }
+.input-q .link-btn { align-self: center; }

@@ -23,6 +23,8 @@
  */
 
 const STEP_TYPES = ['choice', 'order', 'fill', 'match', 'listen', 'info'];
+const FILL_MODES = ['read', 'dictation']; // fill 확장: 글자 보고 읽기 입력 / 듣고 받아쓰기
+const VARIANT_KANA = /[つふざじずぜぞぢづをんっゃゅょー]/; // 한글 표기가 여러 가지로 갈리는 글자
 const DAY_TYPES = ['lesson', 'review'];
 const HINT_LEVELS = ['show', 'dim', 'hide'];
 const ACCESS = ['free', 'paid'];
@@ -35,7 +37,7 @@ const FIELDS = {
   dayRef: ['n', 'file'],
   day: ['n', 'title', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'steps', 'review'],
   review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
-  step: ['id', 'type', 'write', 'prompt', 'reading', 'items', 'answer', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
+  step: ['id', 'type', 'mode', 'write', 'prompt', 'reading', 'items', 'answer', 'romaji', 'pad', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -104,6 +106,7 @@ function checkStep(r, step, p, opts) {
     else if (step.answer < 0 || step.answer >= n) r.err(`${p}.answer`, `정답 번호 ${step.answer}이(가) 범위를 벗어납니다 (보기 0~${n - 1})`);
   };
 
+  if (step.type !== 'fill' && (step.mode !== undefined || step.romaji !== undefined || step.pad !== undefined)) r.err(p, 'mode·romaji·pad는 fill 유형에서만 씁니다');
   switch (step.type) {
     case 'choice':
       checkChoice();
@@ -127,6 +130,32 @@ function checkStep(r, step, p, opts) {
       if (typeof a === 'string') { r.err(`${p}.answer`, `허용 정답 배열이어야 합니다 (예: ["${a}"])`); break; }
       checkStringList(r, a, `${p}.answer`, 1);
       if (step.items !== undefined) r.warn(`${p}.items`, 'fill 유형에서는 items를 쓰지 않습니다');
+      if (!Array.isArray(a) || a.length === 0) break;
+      // 직접 입력 확장: mode "read"(글자 보고 읽기 입력: 한글·로마자) / "dictation"(듣고 가나로 받아쓰기)
+      if (step.mode !== undefined && !FILL_MODES.includes(step.mode)) r.err(`${p}.mode`, `mode는 ${FILL_MODES.join(' / ')} 중 하나여야 합니다`);
+      if (step.mode && step.reading) r.err(`${p}.reading`, '직접 입력 문제에 발음 힌트(reading)를 보이면 정답이 드러납니다 — hint(힌트 보기)로 옮기세요');
+      if (step.mode && !isStr(step.hint)) r.warn(`${p}.hint`, '직접 입력 문제는 hint(발음·로마자)를 적어 두면 "힌트 보기"로 도울 수 있습니다');
+      if (step.romaji !== undefined) {
+        checkStringList(r, step.romaji, `${p}.romaji`, 1);
+        if (Array.isArray(step.romaji)) step.romaji.forEach((x, i) => { if (isStr(x) && !/^[a-z' -]+$/i.test(x)) r.err(`${p}.romaji[${i}]`, `"${x}"는 로마자(영문)여야 합니다`); });
+      }
+      if (step.mode === 'read') {
+        if (!isStr(step.write) || !KANA.test(step.write)) r.err(`${p}.write`, 'read 모드는 보여 줄 일본어 글자(write)가 필요합니다');
+        if (step.romaji === undefined) r.warn(`${p}.romaji`, 'read 모드에 romaji가 없으면 로마자 입력은 정답이 되지 않습니다');
+      }
+      if (step.mode === 'dictation') {
+        if (!isStr(step.audio)) r.err(`${p}.audio`, 'dictation 모드는 들려줄 소리(audio)가 필요합니다');
+        a.forEach((x, i) => { if (isStr(x) && !/^[ぁ-んァ-ヶー\s]+$/.test(x)) r.err(`${p}.answer[${i}]`, `받아쓰기 정답 "${x}"는 가나로만 써야 합니다`); });
+        if (step.pad !== undefined) {
+          if (!Array.isArray(step.pad) || !step.pad.every((x) => isStr(x) && /^[ぁ-ん]$/.test(x))) r.err(`${p}.pad`, 'pad는 히라가나 한 글자씩의 배열이어야 합니다');
+          else a.forEach((x) => [...x.replace(/\s/g, '')].forEach((ch) => { if (!step.pad.includes(ch)) r.err(`${p}.pad`, `정답 글자 "${ch}"가 글자판(pad)에 없습니다`); }));
+        }
+      }
+      // 한글 정답이 하나뿐인데 표기가 갈리는 글자(つ→츠/쓰, ふ→후/푸, ざ행, を, ん, っ, 작은 ゃゅょ, 장음)가 있으면 경고
+      const shown = step.mode === 'read' ? step.write : (/한글/.test(step.prompt || '') ? step.write : null);
+      if (step.mode !== 'dictation' && isStr(shown) && a.length === 1 && VARIANT_KANA.test(shown)) {
+        r.warn(`${p}.answer`, `「${shown}」에는 한글 표기가 갈리는 글자가 있어요 — 흔한 변형(예: 츠/쓰, 후/푸)도 정답에 함께 적어 주세요`);
+      }
       break;
     }
     case 'match': {

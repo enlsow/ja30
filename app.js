@@ -58,11 +58,6 @@ const p0Rule = (name) => {
 const p0Fail = p0Rule('fail');
 const p0Slow = p0Rule('slow');
 let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
-// P1-3 샘플 (승인 전 시범): 테스트 사이트·로컬에서 주소에 ?p1 을 붙였을 때만. 진짜 사이트에서는 켜지지 않는다.
-//  - 빈 칸(또는 획이 너무 적으면) "다음"·"다 썼어요"를 누를 수 없음
-//  - 혼자 쓰기에 🔊 소리와 뜻 단서
-//  - 다 쓰면 본보기와 대략 비교해 "비슷해요 / 조금 달라요" 안내 (판정은 참고용, 스스로 확인 버튼은 그대로)
-const P13 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p1');
 // 홈 제목 아래 30일 약속 문구 (P1-2 A안, 2026-12-19 확정): 실제 도달 범위만 적는다
 const PROMISE = '30일이면 히라가나를 읽고, 기본 문장을 말할 수 있어요';
 
@@ -2005,12 +2000,12 @@ function renderWriting(note) {
     for (const ev of (e.getCoalescedEvents ? e.getCoalescedEvents() : [e])) cur.push(pos(ev));
     redraw();
   });
-  const endLine = () => { cur = null; if (P13) updateGate(); };
+  const endLine = () => { cur = null; updateGate(); };
   canvas.addEventListener('pointerup', endLine);
   canvas.addEventListener('pointercancel', endLine);
-  const clear = () => { lines = []; redraw(); if (P13) updateGate(); };
+  const clear = () => { lines = []; redraw(); updateGate(); };
 
-  // P1-3 샘플: 최소 획수 (본보기 획수의 절반 이상, 너무 짧은 점은 획으로 치지 않음)
+  // P1-3 (2026-12-19): 최소 획수 (본보기 획수의 절반 이상, 너무 짧은 점은 획으로 치지 않음)
   const needStrokes = [...word].reduce((s, ch) => s + (strokeData[ch] || []).length, 0);
   const minStrokes = Math.max(1, Math.ceil(needStrokes / 2));
   const realLines = () => lines.filter((s) => s.length > 1 && s.some((p) => Math.hypot((p.x - s[0].x) * perRow, (p.y - s[0].y) * rows) > 0.06));
@@ -2024,7 +2019,7 @@ function renderWriting(note) {
   };
   const gated = (b) => { gateBtn = b; requestAnimationFrame(updateGate); return b; };
 
-  // P1-3 샘플: 본보기와 대략 비교 — 쓰는 순서대로 획끼리 맞대어(각 획을 같은 수의 점으로 나눠) 평균 거리를 잰다.
+  // P1-3 (2026-12-19): 본보기와 대략 비교 — 쓰는 순서대로 획끼리 맞대어(각 획을 같은 수의 점으로 나눠) 평균 거리를 잰다.
   // 획 수가 다르면 "획 수가 달라요". 획 모양·방향·순서가 크게 다르면 그 획은 안 맞는 것으로 친다. 손글씨 인식이 아니라 대략적인 참고
   const resample = (pts, N) => {
     const d = [0];
@@ -2065,8 +2060,8 @@ function renderWriting(note) {
     const ok = strokes === model.length && good >= Math.ceil(model.length * 0.75);
     return { strokes, good, ok };
   };
-  // P1-3 샘플: 혼자 쓰기 단서 (소리 + 뜻)
-  const info = P13 ? wordInfo(word) : null;
+  // P1-3 (2026-12-19): 혼자 쓰기 단서 (소리 + 뜻)
+  const info = wordInfo(word);
 
   if (padResize) window.removeEventListener('resize', padResize);
   padResize = resize;
@@ -2105,20 +2100,20 @@ function renderWriting(note) {
   const page2 = () => {
     writable = true; clear(); setGuide('');
     showPage(2, '② 흐린 글자 위에 따라 쓰세요', '번호 순서대로 써요. 휴대폰은 손가락, 컴퓨터는 마우스를 누른 채 움직이면 써져요.');
-    setKids(btns, btn('획순', 'secondary', page1), btn('지우기', 'secondary', clear), P13 ? gated(btn('다음', '', page3)) : btn('다음', '', page3));
+    setKids(btns, btn('획순', 'secondary', page1), btn('지우기', 'secondary', clear), gated(btn('다음', '', page3)));
   };
   const page3 = () => {
     writable = true; clear(); setGuide('off');
-    showPage(3, '③ 이번엔 혼자 써 보세요', P13 && info ? [info.meaning && `뜻: ${info.meaning}`, info.reading && `읽기: ${info.reading}`].filter(Boolean).join(' · ') : '');
-    if (P13 && audioFile) noteEl.append(' ', speakerBtn(audioFile, true));
-    setKids(btns, btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => setGuide(guide.classList.contains('off') ? '' : 'off')), P13 ? gated(btn('다 썼어요', '', check)) : btn('다 썼어요', '', check));
+    showPage(3, '③ 이번엔 혼자 써 보세요', info ? [info.meaning && `뜻: ${info.meaning}`, info.reading && `읽기: ${info.reading}`].filter(Boolean).join(' · ') : '');
+    if (audioFile) noteEl.append(' ', speakerBtn(audioFile, true));
+    setKids(btns, btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => setGuide(guide.classList.contains('off') ? '' : 'off')), gated(btn('다 썼어요', '', check)));
   };
   const check = () => {
     gateBtn = null; if (gateMsg) gateMsg.textContent = '';
     writable = false; setGuide('compare');
     phaseEl.textContent = '본보기와 겹쳐 봤어요. 맞게 썼나요?';
     noteEl.textContent = '흐린 색이 본보기, 진한 색이 내가 쓴 글씨예요.';
-    if (P13) {
+    {
       const r = roughCheck();
       if (r) {
         phaseEl.textContent = r.ok ? '본보기와 비슷하게 썼어요 👍' : r.strokes !== needStrokes ? `획 수가 달라요 (${r.strokes}획 / 본보기 ${needStrokes}획)` : '본보기와 조금 달라요. 겹쳐 보고 확인해 보세요';
@@ -2149,7 +2144,7 @@ function renderWriting(note) {
       : h('div', { class: 'topbar' },
         h('div', { class: 'write-title' }, `✍️ 틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
         h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
-    h('div', { class: 'step' }, pageEl, phaseEl, noteEl, modelBox, pad, P13 ? (gateMsg = h('p', { class: 'small muted write-gate', role: 'status' })) : null),
+    h('div', { class: 'step' }, pageEl, phaseEl, noteEl, modelBox, pad, (gateMsg = h('p', { class: 'small muted write-gate', role: 'status' }))),
     h('div', { class: 'footer' }, btns));
   page1();
 }

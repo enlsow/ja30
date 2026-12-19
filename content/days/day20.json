@@ -8,6 +8,10 @@
   "status": "ready",
   "hint": "dim",
   "estMinutes": 5,
+  "taster": {
+    "words": [["ふくろ", "후쿠로", "봉투"], ["おはし", "오하시", "젓가락"]],
+    "greeting": ["なにが すきですか", "나니가 스키데스카", "뭘 좋아해요?"]
+  },
   "review": {
     "from": 16,
     "to": 19,

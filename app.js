@@ -58,9 +58,6 @@ const p0Rule = (name) => {
 const p0Fail = p0Rule('fail');
 const p0Slow = p0Rule('slow');
 let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
-// P1 샘플 (승인 전 시범): 테스트 사이트·로컬에서 주소에 ?p1 을 붙였을 때만 켜진다. 진짜 사이트에서는 켜지지 않는다.
-//  - P1-1 맛보기: 수업 결과 화면에 "오늘 글자로 읽는 단어"와 인사 맛보기 (일차 JSON의 taster)
-const P1 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p1');
 
 let course = null;             // course.json
 let days = [];                 // 일차 객체 (index = n-1)
@@ -2072,7 +2069,8 @@ function renderWriting(note) {
 
 // ───────── 오늘 할 수 있게 된 것 (canDo) + 스스로 확인 ─────────
 // 기록: progress.completed[n].self = 'can'(해낼 수 있어요) | 'more'(조금 더 연습), selfAt. 예전 기록에는 없으므로 없으면 '안 고름'.
-// 맛보기 카드: 먼저 읽어 보고 → 눌러서 읽기·뜻 확인 + 소리. 점수·복습 목록과는 무관
+// 맛보기 카드 (P1-1, 2026-12-19): 1-10일차는 "오늘 글자로 읽어 봐요"(그날까지 배운 글자만) + 인사 맛보기,
+// 11일차부터는 "보너스 단어"(수업에 없던 단어) + 오늘의 한마디. 먼저 읽어 보고 → 눌러서 읽기·뜻 확인 + 소리. 점수·복습 목록과는 무관
 function tasterBox(day) {
   const t = day.taster;
   if (!t) return null;
@@ -2089,15 +2087,16 @@ function tasterBox(day) {
     return btn;
   };
   const g = t.greeting;
+  const early = day.n <= 10; // 히라가나를 배우는 기간 (1-10일차)
   return h('section', { class: 'card taster' },
-    t.words ? h('h2', {}, '🎁 오늘 글자로 읽어 봐요') : null,
-    t.words ? h('p', { class: 'small muted' }, '지금까지 배운 글자만으로 읽을 수 있는 단어예요.') : null,
+    t.words ? h('h2', {}, early ? '🎁 오늘 글자로 읽어 봐요' : '🎁 보너스 단어') : null,
+    t.words ? h('p', { class: 'small muted' }, early ? '지금까지 배운 글자만으로 읽을 수 있는 단어예요.' : '오늘 수업에 없던 단어예요. 먼저 읽어 보고 눌러서 확인하세요.') : null,
     t.words ? h('div', { class: 'taster-words' }, t.words.map(wordBtn)) : null,
-    g ? h('h2', {}, '👋 인사 맛보기') : null,
+    g ? h('h2', {}, early ? '👋 인사 맛보기' : '💬 오늘의 한마디') : null,
     g ? h('div', { class: 'taster-greet' },
       h('div', {}, h('div', { class: 'jp' }, g[0]), h('div', {}, h('b', {}, g[1]), ` · ${g[2]}`)),
       audioIndex[g[0]] ? h('button', { class: 'speaker small', 'aria-label': '인사 듣기', onclick: () => { play(`tts:${g[0]}`); logEvent('taster', { day: day.n, what: 'greeting', text: g[0] }); } }, '🔊') : null) : null,
-    g ? h('p', { class: 'small muted' }, '듣고 소리 내어 따라 말해 보세요. 아직 안 배운 글자도 섞여 있어요 — 11일차부터 제대로 배워요.') : null);
+    g ? h('p', { class: 'small muted' }, early ? '듣고 소리 내어 따라 말해 보세요. 아직 안 배운 글자도 섞여 있어요 — 11일차부터 제대로 배워요.' : '듣고 소리 내어 따라 말해 보세요.') : null);
 }
 
 function canDoBox(day, results) {
@@ -2201,7 +2200,7 @@ function renderResult() {
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
     results.some((r) => r.hinted) ? h('p', { class: 'muted small' }, `💡 힌트를 보고 푼 문제 ${results.filter((r) => r.hinted).length}개`) : null,
     kind === 'day' ? canDoBox(day, results) : null,
-    P1 && kind === 'day' ? tasterBox(day) : null,
+    kind === 'day' ? tasterBox(day) : null,
     session.writing && session.writing.done ? h('p', { class: 'muted small' }, `✍️ 틀린 단어 ${session.writing.done}개를 직접 써 봤어요`) : null,
     nextMsg,
     low && reviewLeft

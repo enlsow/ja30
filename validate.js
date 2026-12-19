@@ -403,12 +403,12 @@ function validateCourse(course, days, opts) {
     validateDay(day, { ids, audioIndex: opts.audioIndex, audioStrict: opts.audioStrict, strokes: opts.strokes, expectN: i + 1, label: ref.file }, r);
   });
 
-  // 맛보기 단어는 그날까지 배운 글자(단어장의 한 글자짜리 항목)만으로 써야 한다 — 인사(greeting)는 소리 맛보기라 예외
+  // 맛보기 단어는 그날까지 나온 글자(그날까지 단어장에 나온 모든 글자)만으로 써야 한다 — 인사(greeting)는 소리 맛보기라 예외
   const learned = new Set();
   course.days.forEach((ref, i) => {
     const day = days && days[i];
     if (!isObj(day)) return;
-    (Array.isArray(day.words) ? day.words : []).forEach((w) => { if (Array.isArray(w) && w.length === 2 && isStr(w[0])) [...w[0]].forEach((ch) => learned.add(ch)); });
+    (Array.isArray(day.words) ? day.words : []).forEach((w) => { if (Array.isArray(w) && isStr(w[0])) [...w[0].replace(/\s/g, '')].forEach((ch) => learned.add(ch)); });
     const tw = isObj(day.taster) && Array.isArray(day.taster.words) ? day.taster.words : [];
     tw.forEach((w, j) => {
       if (!Array.isArray(w) || !isStr(w[0])) return;

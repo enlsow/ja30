@@ -8,6 +8,10 @@
   "status": "ready",
   "hint": "show",
   "estMinutes": 5,
+  "taster": {
+    "words": [["きょう", "쿄오", "오늘"], ["ひゃくえん", "햐쿠엔", "100엔"]],
+    "greeting": ["おつかれさまでした", "오츠카레사마데시타", "수고하셨습니다"]
+  },
   "review": {
     "from": 1,
     "to": 9,

@@ -8,6 +8,10 @@
   "status": "ready",
   "hint": "dim",
   "estMinutes": 5,
+  "taster": {
+    "words": [["かさ", "카사", "우산"], ["ねこ", "네코", "고양이"]],
+    "greeting": ["いらっしゃいませ", "이랏샤이마세", "어서 오세요"]
+  },
   "review": {
     "from": 11,
     "to": 14,

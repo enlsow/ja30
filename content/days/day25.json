@@ -8,6 +8,10 @@
   "status": "ready",
   "hint": "hide",
   "estMinutes": 5,
+  "taster": {
+    "words": [["がっこう", "각코오", "학교"], ["かぞく", "카조쿠", "가족"]],
+    "greeting": ["どうも", "도오모", "고마워요 (가볍게)"]
+  },
   "review": {
     "from": 21,
     "to": 24,

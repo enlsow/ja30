@@ -153,7 +153,7 @@ function checkStep(r, step, p, opts) {
       }
       // 한글 정답이 하나뿐인데 표기가 갈리는 글자(つ→츠/쓰, ふ→후/푸, ざ행, を, ん, っ, 작은 ゃゅょ, 장음)가 있으면 경고
       const shown = step.mode === 'read' ? step.write : (/한글/.test(step.prompt || '') ? step.write : null);
-      if (step.mode !== 'dictation' && isStr(shown) && a.length === 1 && VARIANT_KANA.test(shown)) {
+      if (step.mode !== 'dictation' && isStr(shown) && a.length === 1 && VARIANT_KANA.test(shown.replace(/し[ゃゅょ]/g, ''))) { // しゃ·しゅ·しょ는 샤·슈·쇼 한 가지
         r.warn(`${p}.answer`, `「${shown}」에는 한글 표기가 갈리는 글자가 있어요 — 흔한 변형(예: 츠/쓰, 후/푸)도 정답에 함께 적어 주세요`);
       }
       break;

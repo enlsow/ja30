@@ -388,7 +388,7 @@ input.fill.bad { border-color: var(--bad); background: var(--bad-bg); }
 .kana-answer.empty { color: var(--muted, #999); }
 .kana-answer.ok { border-color: var(--ok); background: var(--ok-bg); }
 .kana-answer.bad { border-color: var(--bad); background: var(--bad-bg); }
-.kana-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 6px; }
-.kana-pad .tile { font-size: 1.4rem; padding: 10px 0; }
+.kana-pad { display: grid; grid-template-columns: repeat(5, 1fr); gap: 5px; }
+.kana-pad .tile { font-size: 1.3rem; padding: 4px 0; min-height: 0; }
 .kana-pad .erase { font-size: 1.1rem; }
 .input-q .link-btn { align-self: center; }

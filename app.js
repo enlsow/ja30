@@ -928,15 +928,16 @@ function gradeInput(step, raw) {
 }
 
 // 받아쓰기 가나 패드: 이 일차까지 배운 글자 (단어장 words의 글자 칸). pad를 적으면 그것
+// 배운 글자가 PAD_MAX개를 넘으면 휴대폰 화면을 넘치므로 그 일차에 배운 글자만 (+ 정답 글자)
+const PAD_MAX = 20;
 function padLetters(step) {
   if (Array.isArray(step.pad) && step.pad.length) return step.pad;
   const n = stepIndex.has(step.id) ? stepIndex.get(step.id).n : days.length;
-  const out = [];
-  for (let i = 1; i <= n; i++) {
-    for (const w of (days[i - 1] && days[i - 1].words) || []) {
-      if (w.length === 2 && /^[ぁ-ん]$/.test(w[0]) && !out.includes(w[0])) out.push(w[0]);
-    }
-  }
+  const lettersOf = (i) => ((days[i - 1] && days[i - 1].words) || [])
+    .filter((w) => w.length === 2 && /^[ぁ-ん]$/.test(w[0])).map((w) => w[0]);
+  let out = [];
+  for (let i = 1; i <= n; i++) for (const ch of lettersOf(i)) if (!out.includes(ch)) out.push(ch);
+  if (out.length > PAD_MAX) out = [...new Set(lettersOf(n))];
   for (const a of step.answer) for (const ch of a) if (/[ぁ-ん]/.test(ch) && !out.includes(ch)) out.push(ch); // 정답 글자는 반드시
   return out;
 }

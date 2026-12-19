@@ -1,5 +1,5 @@
 {
-    "generatedAt":  "2026-12-19T16:10:38",
+    "generatedAt":  "2026-12-19T18:12:30",
     "files":  {
                   "あ":  "audio/ja/あ.mp3",
                   "い":  "audio/ja/い.mp3",
@@ -15,6 +15,7 @@
                   "こ":  "audio/ja/こ.mp3",
                   "あか":  "audio/ja/あか.mp3",
                   "かお":  "audio/ja/かお.mp3",
+                  "か、き、く、け、こ":  "audio/ja/か、き、く、け、こ.mp3",
                   "さ":  "audio/ja/さ.mp3",
                   "し":  "audio/ja/し.mp3",
                   "す":  "audio/ja/す.mp3",
@@ -28,6 +29,7 @@
                   "すし":  "audio/ja/すし.mp3",
                   "あした":  "audio/ja/あした.mp3",
                   "ちかてつ":  "audio/ja/ちかてつ.mp3",
+                  "た、ち、つ、て、と":  "audio/ja/た、ち、つ、て、と.mp3",
                   "な":  "audio/ja/な.mp3",
                   "に":  "audio/ja/に.mp3",
                   "ぬ":  "audio/ja/ぬ.mp3",
@@ -40,6 +42,7 @@
                   "ほ":  "audio/ja/ほ.mp3",
                   "ねこ":  "audio/ja/ねこ.mp3",
                   "さかな":  "audio/ja/さかな.mp3",
+                  "は、ひ、ふ、へ、ほ":  "audio/ja/は、ひ、ふ、へ、ほ.mp3",
                   "ま":  "audio/ja/ま.mp3",
                   "み":  "audio/ja/み.mp3",
                   "む":  "audio/ja/む.mp3",
@@ -51,6 +54,7 @@
                   "やま":  "audio/ja/やま.mp3",
                   "ゆめ":  "audio/ja/ゆめ.mp3",
                   "もも":  "audio/ja/もも.mp3",
+                  "ま、み、む、め、も":  "audio/ja/ま、み、む、め、も.mp3",
                   "ら":  "audio/ja/ら.mp3",
                   "り":  "audio/ja/り.mp3",
                   "る":  "audio/ja/る.mp3",

@@ -91,6 +91,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 
 - 문제 유형: `info`, `choice`, `listen`, `order`, `match`, `fill`, `speak`
 - `speak`(따라 말하기): `say`(화면에 보여 줄 일본어)와 `audio`(원음) 필수, `answer`·`items` 없음. 원음 듣기 → 녹음(원음 목소리 길이 + 2초 뒤 자동 종료) → 내 목소리·원음 번갈아 듣기 → "비슷해요"/"다시 해볼래요". "건너뛰기"는 항상 있음. **채점·음성 인식 없음, 점수·복습·해금과 무관.** 녹음은 그 화면의 메모리에만 있고 저장·전송하지 않으며, 화면을 벗어나면 지우고 마이크를 끈다. 처음 녹음 전에 한 번 안내 문구. 녹음을 못 쓰는 기기(권한 거부·마이크 없음·미지원)는 "이 기기에서는 녹음을 쓸 수 없어요. 듣기만 계속해요". 결과: `ja30:progress`의 `speaks[문제 id] = {tries, similar, retry, skip, last, at}`, `micNoticeAt`. 이벤트 `speak_attempt`, `speak_selfcheck`(result: similar/retry/skip, mic: ok/denied/none/unsupported/error). 통과 테스트에는 넣을 수 없다(검사기 오류).
+- 따라 말하기가 들어간 일차: 1일차(あ행 줄, あお) · 2일차(か행 줄, かお) · 3일차(た행 줄, ちかてつ) · 4일차(は행 줄, さかな) · 6일차(ま행 줄, もも). 일차마다 "소리 줄 1개(설명 바로 뒤) + 그날 마지막 단어 1개(마지막 문제 뒤)". 5일차는 자동 복습일이라 없음.
 - 문제 id는 `d02-s01`처럼 일차 번호로 시작 (복습 기록이 id로 저장되므로 한 번 정하면 바꾸지 않기)
 - `reading`: 한글 발음 힌트. 일차의 `hint` 단계에 따라 보이기/흐리게/숨기기
 - `audio`: `"tts:あか"`처럼 읽을 일본어. 소리 파일이 없거나 재생에 실패하면 "음성을 불러오지 못했어요"

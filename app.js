@@ -1101,16 +1101,13 @@ function speakRecord(step) {
 }
 
 // ── 소리 모양 비교 (채점 아님) ──
-// 원음과 내 녹음을 기기 안에서 풀어(decode) 10ms마다 크기(RMS)를 재고, 목소리 부분만 잘라
-// 위(원음)·아래(내 목소리)에 같은 폭으로 늘려 부드러운 곡선으로 그린다 → 길이와 상관없이 "모양"(끊는 곳, 강하게 내는 곳)을 비교.
-// 길이는 숫자로 따로 보여 주고, 짧은 소리는 차이가 커 보이기 쉬워 0.3초 이내 차이는 "비슷해요"로 본다.
-// 내 녹음은 맨 앞 조용한 부분으로 잡음 수준을 재서, 잡음·숨소리·울림은 목소리로 세지 않는다.
+// 원음과 내 녹음을 기기 안에서 풀어(decode) 목소리 부분만 잘라 20ms마다 크기(RMS)를 잰 뒤,
+// 같은 시간 눈금으로 위(원음)·아래(내 목소리)에 막대로 그린다. 길이·박자(끊는 곳, 길게 끄는 곳)를 눈으로 비교하는 용도.
 // 크기는 각자 가장 큰 소리를 기준으로 맞춘다 (마이크 음량 차이 무시). 결과는 어디에도 저장하지 않는다.
-const WAVE_BIN_SEC = 0.01;
-const WAVE_SAME_SEC = 0.3;   // 이만큼 이내 길이 차이는 비슷하다고 본다
+const WAVE_BIN_SEC = 0.02;
 const origWaves = new Map(); // 원음 파일 → Promise<wave|null>
 
-async function decodeWave(buf, isMic) {
+async function decodeWave(buf, threshold) {
   const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
   if (!AC) return null;
   decodeCtx = decodeCtx || new AC(1, 1, 44100);
@@ -1124,26 +1121,18 @@ async function decodeWave(buf, isMic) {
     for (let j = i; j < end; j++) sum += d[j] * d[j];
     bins.push(Math.sqrt(sum / (end - i)));
   }
-  // 가볍게 고르기 (30ms 이동 평균) — 한두 칸 튀는 잡음 때문에 잘리는 위치가 흔들리지 않게
-  const sm = bins.map((_, i) => (bins[Math.max(0, i - 1)] + bins[i] + bins[Math.min(bins.length - 1, i + 1)]) / 3);
-  const peak = Math.max(...sm);
+  const peak = Math.max(...bins);
   if (!peak) return null;
-  let th = peak * 0.06;
-  if (isMic) {
-    // 잡음 수준: 조용한 쪽 20%의 평균. 그 3배 또는 가장 큰 소리의 15% 중 큰 값보다 작으면 목소리가 아니라고 본다
-    const quiet = [...sm].sort((a, b) => a - b).slice(0, Math.max(1, Math.floor(sm.length * 0.2)));
-    const noise = quiet.reduce((a, b) => a + b, 0) / quiet.length;
-    th = Math.max(peak * 0.15, noise * 3);
-  }
-  let s = 0; while (s < sm.length && sm[s] < th) s++;
-  let e = sm.length - 1; while (e > s && sm[e] < th) e--;
-  const env = sm.slice(s, e + 1).map((v) => v / peak);
-  return env.length ? { env, dur: env.length * WAVE_BIN_SEC } : null;
+  // 앞뒤 조용한 부분(숨소리·잡음 포함)을 잘라 목소리 부분만 남긴다
+  let s = 0; while (s < bins.length && bins[s] < peak * threshold) s++;
+  let e = bins.length - 1; while (e > s && bins[e] < peak * threshold) e--;
+  const env = bins.slice(Math.max(0, s - 1), e + 2).map((v) => v / peak);
+  return { env, dur: env.length * WAVE_BIN_SEC };
 }
 
 function origWave(file) {
   if (!origWaves.has(file)) {
-    origWaves.set(file, fetch(audioBlobs.get(file) || file).then((r) => r.arrayBuffer()).then((b) => decodeWave(b, false)).catch(() => null));
+    origWaves.set(file, fetch(audioBlobs.get(file) || file).then((r) => r.arrayBuffer()).then((b) => decodeWave(b, 0.05)).catch(() => null));
   }
   return origWaves.get(file);
 }
@@ -1154,46 +1143,39 @@ function waveCompare(audio, blob) {
   (async () => {
     try {
       const file = audioFileFor(audio);
-      const [o, m] = await Promise.all([file ? origWave(file) : null, blob.arrayBuffer().then((b) => decodeWave(b, true))]);
+      const [o, m] = await Promise.all([file ? origWave(file) : null, blob.arrayBuffer().then((b) => decodeWave(b, 0.12))]);
       if (!o || !m || !box.isConnected) { box.remove(); return; }
       const css = getComputedStyle(document.documentElement);
       const colO = css.getPropertyValue('--accent').trim() || '#e0533d';
       const colM = css.getPropertyValue('--ok').trim() || '#23874d';
-      const W = Math.max(200, box.clientWidth - 20 || 300);
-      const rowH = 44;
+      const W = Math.max(200, box.clientWidth || 300);
+      const rowH = 40;
       const dpr = window.devicePixelRatio || 1;
       const cv = h('canvas', { class: 'wave', width: Math.round(W * dpr), height: Math.round(rowH * 2 * dpr), style: `width:${W}px;height:${rowH * 2}px`, 'aria-hidden': 'true' });
       const g = cv.getContext('2d');
       g.scale(dpr, dpr);
-      // 한 줄: 가운데 선을 기준으로 위아래 대칭 곡선, 폭은 각자 전체 폭으로 늘린다
+      const total = Math.max(o.dur, m.dur);
+      const px = (W - 4) / total; // 1초당 픽셀 (두 줄 같은 눈금)
       const draw = (w, y, col) => {
-        const n = w.env.length;
-        const mid = y + rowH / 2;
-        const amp = (v) => Math.max(0.5, v * (rowH / 2 - 3));
-        const x = (i) => (n === 1 ? W / 2 : (i / (n - 1)) * (W - 2) + 1);
         g.fillStyle = col;
-        g.beginPath();
-        g.moveTo(x(0), mid);
-        for (let i = 0; i < n; i++) g.lineTo(x(i), mid - amp(w.env[i]));
-        for (let i = n - 1; i >= 0; i--) g.lineTo(x(i), mid + amp(w.env[i]));
-        g.closePath();
-        g.fill();
+        const bw = Math.max(1, WAVE_BIN_SEC * px - 1);
+        w.env.forEach((v, i) => {
+          const bh = Math.max(1, v * (rowH - 8));
+          g.fillRect(2 + i * WAVE_BIN_SEC * px, y + (rowH - bh) / 2, bw, bh);
+        });
       };
       draw(o, 0, colO);
       draw(m, rowH, colM);
-      const diff = m.dur - o.dur;
       const ratio = m.dur / o.dur;
-      const same = Math.abs(diff) <= WAVE_SAME_SEC || (ratio >= 0.75 && ratio <= 1.4);
-      const lenMsg = same ? '길이는 원음과 비슷해요.'
-        : diff > 0 ? '내 목소리가 원음보다 꽤 길어요. 조금 더 빠르게 말해 볼까요?'
-          : '내 목소리가 원음보다 꽤 짧아요. 길게 끄는 소리나 멈추는 곳이 있는지 들어 보세요.';
+      const lenMsg = ratio > 1.35 ? '내 목소리가 원음보다 꽤 길어요. 조금 더 빠르게 말해 볼까요?'
+        : ratio < 0.7 ? '내 목소리가 원음보다 꽤 짧아요. 길게 끄는 소리나 멈추는 곳이 있는지 들어 보세요.'
+          : '길이는 원음과 비슷해요.';
       box.replaceChildren(
         h('div', { class: 'wave-legend small' },
-          h('span', { style: `color:${colO}` }, `■ 원음 ${o.dur.toFixed(2)}초`),
-          h('span', { style: `color:${colM}` }, `■ 내 목소리 ${m.dur.toFixed(2)}초`)),
+          h('span', { style: `color:${colO}` }, `■ 원음 ${o.dur.toFixed(1)}초`),
+          h('span', { style: `color:${colM}` }, `■ 내 목소리 ${m.dur.toFixed(1)}초`)),
         cv,
-        h('p', { class: 'small muted' }, lenMsg),
-        h('p', { class: 'small muted' }, '두 모양은 같은 폭으로 맞춰 그렸어요. 어디서 끊고 어디를 세게 말했는지 비교해 보세요. (점수는 아니에요)'));
+        h('p', { class: 'small muted' }, `${lenMsg} (막대 모양은 소리의 크기와 끊기는 곳이에요. 점수는 아니에요.)`));
     } catch (_) { box.remove(); }
   })();
   return box;

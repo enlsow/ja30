@@ -370,3 +370,13 @@ input.fill.bad { border-color: var(--bad); background: var(--bad-bg); }
 .word-letter.missed, .word-list li.missed { background: var(--bad-bg, #fdecea); }
 .word-main .tag { align-self: flex-start; }
 .done-panel .stage-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+
+/* 오늘 할 수 있게 된 것 (완료 화면) */
+.result .cando { text-align: left; }
+.cando-text { font-size: 1.25rem; font-weight: 800; line-height: 1.45; margin: 6px 0 12px; }
+.cando .stage-btns { margin: 8px 0 4px; }
+.cando [role="status"]:empty { display: none; }
+/* 진도판: 스스로 확인 표시 (해냈어요 = 작은 체크, 더 연습 = 점) */
+.cell-self { position: absolute; bottom: 3px; right: 4px; font-size: .62rem; font-weight: 800; line-height: 1; }
+.cell-self.can { color: #fff; background: var(--ok); border-radius: 99px; width: 14px; height: 14px; display: grid; place-items: center; }
+.cell-self.more { width: 8px; height: 8px; border-radius: 99px; background: #e08a00; bottom: 6px; right: 7px; }

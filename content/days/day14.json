@@ -2,6 +2,7 @@
   "n": 14,
   "title": "시간",
   "goal": "'몇 시예요?' 묻고 '~시 / ~시 반'으로 답하기",
+  "canDo": "지금 몇 시인지 묻고, '~시', '~시 반'으로 답할 수 있어요",
   "type": "lesson",
   "access": "free",
   "status": "ready",

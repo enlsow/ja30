@@ -2,6 +2,7 @@
   "n": 2,
   "title": "か행 かきくけこ",
   "goal": "히라가나 か행(かきくけこ) 읽기",
+  "canDo": "か행 5글자를 읽고, あ행과 구분할 수 있어요",
   "type": "lesson",
   "access": "free",
   "status": "ready",

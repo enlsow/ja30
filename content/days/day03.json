@@ -2,6 +2,8 @@
   "n": 3,
   "title": "さ행·た행",
   "goal": "히라가나 さ행(さしすせそ)·た행(たちつてと) 읽기",
+  "canDo": "さ행·た행 10글자를 읽고, すし·あした 같은 단어를 읽을 수 있어요",
+  "canDoReview": true,
   "type": "lesson",
   "access": "free",
   "status": "ready",

@@ -2,6 +2,7 @@
   "n": 13,
   "title": "숫자",
   "goal": "숫자 1~10 읽고 듣기, 두 자리 숫자 만들기",
+  "canDo": "1~99까지의 숫자를 일본어로 말하고 알아들을 수 있어요",
   "type": "lesson",
   "access": "free",
   "status": "ready",

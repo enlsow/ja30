@@ -2,6 +2,8 @@
   "n": 16,
   "title": "가격",
   "goal": "'얼마예요?' 묻고 100~9000엔 가격 알아듣기",
+  "canDo": "「これ、いくらですか」로 값을 묻고, 엔 가격을 알아들을 수 있어요",
+  "canDoReview": true,
   "type": "lesson",
   "access": "free",
   "status": "ready",

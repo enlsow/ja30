@@ -2,6 +2,8 @@
   "n": 21,
   "title": "카페 ① 주문하기",
   "goal": "「～を ください」로 주문하고 ひとつ·ふたつ·みっつ로 개수 말하기",
+  "canDo": "카페에서 「~を ください」로 원하는 것을 개수와 함께 주문할 수 있어요",
+  "canDoReview": true,
   "type": "lesson",
   "access": "free",
   "status": "ready",

@@ -2,6 +2,8 @@
   "n": 22,
   "title": "카페 ② 카타카나 메뉴",
   "goal": "카타카나 맛보기 — コーヒー·ケーキ·ミルク·パン 읽고 주문하기",
+  "canDo": "카페 메뉴의 카타카나(コーヒー·ケーキ·ミルク)를 읽을 수 있어요",
+  "canDoReview": true,
   "type": "lesson",
   "access": "free",
   "status": "ready",

@@ -2,6 +2,8 @@
   "n": 18,
   "title": "あります・います",
   "goal": "'있습니다/없습니다' — 물건은 あります, 사람·동물은 います",
+  "canDo": "あります와 います를 구분해서 '있다·없다'를 말할 수 있어요",
+  "canDoReview": true,
   "type": "lesson",
   "access": "free",
   "status": "ready",

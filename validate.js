@@ -33,7 +33,7 @@ const FIELDS = {
   course: ['id', 'title', 'version', 'rules', 'days'],
   rules: ['dailyNewDays', 'dayStartsAt'],
   dayRef: ['n', 'file'],
-  day: ['n', 'title', 'goal', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'steps', 'review'],
+  day: ['n', 'title', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'steps', 'review'],
   review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
   step: ['id', 'type', 'write', 'prompt', 'reading', 'items', 'answer', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
 };
@@ -208,6 +208,14 @@ function validateDay(day, opts, report) {
   else if (opts.expectN && day.n !== opts.expectN) r.err(`${base}.n`, `n이 ${opts.expectN}이어야 합니다 (목차 순서와 다름, 현재 ${day.n})`);
   if (!isStr(day.title)) r.err(`${base}.title`, 'title이 비어 있습니다');
   if (!isStr(day.goal)) r.err(`${base}.goal`, 'goal이 비어 있습니다');
+  // 오늘 할 수 있게 된 것 (일차 끝 완료 화면에 크게 보여 줌). 한 줄 한국어. canDoReview: 일본어 표현이 있어 검수가 필요함
+  if (day.canDo === undefined) r.warn(`${base}.canDo`, "canDo(오늘 할 수 있게 된 것)가 없습니다 — 완료 화면에 '할 수 있게 된 것'이 안 보입니다");
+  else if (!isStr(day.canDo)) r.err(`${base}.canDo`, 'canDo는 비어 있지 않은 문자열이어야 합니다');
+  else {
+    if (/\n/.test(day.canDo)) r.err(`${base}.canDo`, 'canDo는 한 줄이어야 합니다');
+    if (day.canDo.length > 60) r.warn(`${base}.canDo`, `canDo가 깁니다 (${day.canDo.length}자) — 휴대폰에서 한눈에 읽히게 60자 안으로 써 주세요`);
+  }
+  if (day.canDoReview !== undefined && typeof day.canDoReview !== 'boolean') r.err(`${base}.canDoReview`, 'canDoReview는 true/false여야 합니다');
   if (!DAY_TYPES.includes(day.type)) r.err(`${base}.type`, `type은 ${DAY_TYPES.join(' / ')} 중 하나여야 합니다`);
   if (!ACCESS.includes(day.access)) r.err(`${base}.access`, `access는 ${ACCESS.join(' / ')} 중 하나여야 합니다`);
   if (!STATUS.includes(day.status)) r.err(`${base}.status`, `status는 ${STATUS.join(' / ')} 중 하나여야 합니다`);

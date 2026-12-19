@@ -2,6 +2,8 @@
   "n": 9,
   "title": "요음·촉음·장음",
   "goal": "작은 ゃゅょ(요음), 작은 っ(촉음), 길게 읽는 소리(장음) 구별하기",
+  "canDo": "작은 ゃ·ゅ·ょ, っ, 긴소리가 들어간 단어(きょう·がっこう)를 읽을 수 있어요",
+  "canDoReview": true,
   "type": "lesson",
   "access": "free",
   "status": "ready",

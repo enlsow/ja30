@@ -308,6 +308,7 @@ function recordAnswer(step, correct) {
   if (!correct) {
     progress.review[step.id] = { tags: step.tags || [], streak: 0, wrongAt: new Date().toISOString() };
   } else if (rec) {
+    delete rec.priority; // 한 번 다시 풀었으면 맨 앞 자리는 내려놓는다
     rec.streak += 1;
     if (rec.streak >= 2) delete progress.review[step.id];
   }
@@ -318,7 +319,8 @@ function recordAnswer(step, correct) {
 function reviewEntries(excludeN) {
   return Object.entries(progress.review)
     .filter(([id]) => stepIndex.has(id) && stepIndex.get(id).n !== excludeN)
-    .sort((a, b) => (a[1].wrongAt < b[1].wrongAt ? -1 : 1))
+    // '조금 더 연습할래요'로 올린 문제(priority)가 먼저, 그다음 오래된 것부터
+    .sort((a, b) => (!!b[1].priority - !!a[1].priority) || (a[1].wrongAt < b[1].wrongAt ? -1 : 1))
     .map(([id]) => stepIndex.get(id));
 }
 
@@ -390,12 +392,15 @@ function renderHome() {
     const label = { done: '완료', open: '오늘 가능', tomorrow: '내일 열림', locked: '잠김' }[st];
     return h('button', {
       class: `cell ${st}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
-      'aria-label': `${d.n}일차 ${d.title} · ${label}`,
+      'aria-label': `${d.n}일차 ${d.title} · ${label}${st === 'done' && progress.completed[d.n].self ? (progress.completed[d.n].self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}`,
       onclick: () => onCellClick(d.n, st),
     },
     h('span', { class: 'cell-n' }, d.n),
     h('span', { class: 'cell-icon', 'aria-hidden': 'true' }, icon),
-    d.type === 'review' ? h('span', { class: 'cell-tag' }, '복습') : null);
+    d.type === 'review' ? h('span', { class: 'cell-tag' }, '복습') : null,
+    // 스스로 확인 표시: 해냈어요 = 작은 체크, 더 연습 = 점 (예전 기록·안 고름은 표시 없음)
+    st === 'done' && progress.completed[d.n].self === 'can' ? h('span', { class: 'cell-self can', title: '해낼 수 있어요' }, '✓') : null,
+    st === 'done' && progress.completed[d.n].self === 'more' ? h('span', { class: 'cell-self more', title: '조금 더 연습' }) : null);
   });
 
   render(
@@ -929,6 +934,8 @@ function recordDayCompletion() {
     best: Math.max(correct, prev ? prev.best : 0),
     plays: (prev ? prev.plays : 0) + 1,
   };
+  // 스스로 확인(해낼 수 있어요 / 더 연습)은 이번에 다시 고르기 전까지 지난 선택을 유지한다
+  if (prev && prev.self) Object.assign(progress.completed[day.n], { self: prev.self, selfAt: prev.selfAt });
   progress.lastResult = { n: day.n, correct, total, at: now };
   saveProgress();
   session.recorded = true;
@@ -1161,6 +1168,57 @@ function renderWriting() {
   page1();
 }
 
+// ───────── 오늘 할 수 있게 된 것 (canDo) + 스스로 확인 ─────────
+// 기록: progress.completed[n].self = 'can'(해낼 수 있어요) | 'more'(조금 더 연습), selfAt. 예전 기록에는 없으므로 없으면 '안 고름'.
+function canDoBox(day, results) {
+  if (!day.canDo) return null;
+  const msg = h('p', { class: 'small muted', role: 'status' });
+  const btns = h('div', { class: 'stage-btns' });
+  const choose = (self) => {
+    const rec = progress.completed[day.n];
+    if (rec) { rec.self = self; rec.selfAt = new Date().toISOString(); }
+    if (self === 'more') markForPractice(day, results);
+    saveProgress();
+    btns.querySelectorAll('button').forEach((b) => b.classList.toggle('secondary', b.dataset.self !== self));
+    msg.textContent = self === 'more'
+      ? '좋아요. 내일 수업 전에 짧게 다시 풀어봐요. (다음 일차는 그대로 열려 있어요)'
+      : '멋져요! 이 기분으로 다음 일차도 가 봐요.';
+  };
+  const btn = (self, text) => h('button', { class: 'btn secondary', 'data-self': self, onclick: () => choose(self) }, text);
+  btns.append(btn('can', '해낼 수 있어요'), btn('more', '조금 더 연습할래요'));
+  return h('section', { class: 'card cando' },
+    h('div', { class: 'small muted' }, '오늘 할 수 있게 된 것'),
+    h('p', { class: 'cando-text' }, day.canDo),
+    h('div', { class: 'small' }, '스스로 확인해 볼까요?'),
+    btns, msg);
+}
+
+// '조금 더 연습할래요': 그 일차에서 틀린 문제를 복습 목록 맨 앞으로(priority).
+// 틀린 문제가 없으면 그 일차 문제 2개를 복습 목록에 넣는다. 다음 일차는 막지 않는다.
+const MORE_PICK = 2;
+function markForPractice(day, results) {
+  const now = new Date().toISOString();
+  // 그 일차의 문제만 (복습일은 복습 범위 일차의 문제). 앞에 나온 다른 일차 복습 문제는 제외
+  const from = day.type === 'review' ? day.review.from : day.n;
+  const to = day.type === 'review' ? day.review.to : day.n;
+  const inDay = (id) => { const e = stepIndex.get(id); return !!e && e.n >= from && e.n <= to; };
+  const ids = new Set(results.filter((r) => !r.correct && r.step.type !== 'info' && inDay(r.step.id)).map((r) => r.step.id));
+  for (const id of Object.keys(progress.review)) if (inDay(id)) ids.add(id);
+  if (!ids.size) {
+    const pool = [];
+    for (let n = from; n <= to; n++) (days[n - 1].steps || []).filter((s) => s.type !== 'info').forEach((s) => pool.push(s));
+    shuffled(pool).slice(0, MORE_PICK).forEach((s) => {
+      // 틀린 적은 없으니 한 번만 맞히면 빠지게 streak 1로 넣는다
+      progress.review[s.id] = { tags: s.tags || [], streak: 1, wrongAt: now, priority: true };
+    });
+    return;
+  }
+  for (const id of ids) {
+    const step = stepIndex.get(id).step;
+    progress.review[id] = Object.assign(progress.review[id] || { tags: step.tags || [], streak: 0, wrongAt: now }, { priority: true });
+  }
+}
+
 // ───────── 결과 ─────────
 function renderResult() {
   stopAudio();
@@ -1195,6 +1253,7 @@ function renderResult() {
     h('h1', {}, kind === 'practice' ? '복습 끝!' : `${day.n}일차 완료!`),
     h('p', { class: 'score' }, `${correct} / ${total}`),
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
+    kind === 'day' ? canDoBox(day, results) : null,
     session.writing && session.writing.done ? h('p', { class: 'muted small' }, `✍️ 틀린 단어 ${session.writing.done}개를 직접 써 봤어요`) : null,
     nextMsg,
     low && reviewLeft

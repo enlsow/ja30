@@ -522,6 +522,15 @@ function suggestReview() {
   return !!r && !r.reviewedAt && r.total > 0 && r.correct / r.total < LOW_ACCURACY && Object.keys(progress.review).length > 0;
 }
 
+// 하루 규칙을 늘 보이게 (2026-12-19): "하루 새 일차 N개까지 · 오늘 M개 더 열 수 있어요". 숫자는 course.json rules에서.
+function dailyRuleText() {
+  if (ADMIN) return null;
+  const max = rules().dailyNewDays;
+  const left = Math.max(0, max - newDaysToday());
+  return h('p', { class: 'small muted daily-rule' },
+    `하루에 새 일차는 ${max}개까지 열려요 · 오늘 ${left}개 더 열 수 있어요 (끝낸 일차 다시 하기는 제한 없음)`);
+}
+
 // ───────── 홈: 30일 진도판 ─────────
 function renderHome() {
   if (updateWaiting) { location.reload(); return; }
@@ -558,7 +567,8 @@ function renderHome() {
         h('div', { class: 'hero-label' }, `오늘의 수업 · ${nextN}일차${day.type === 'review' ? ' (복습일)' : ''}`),
         h('div', { class: 'hero-title' }, day.title),
         h('p', { class: 'muted' }, `${day.goal} · 약 ${day.estMinutes}분`),
-        h('button', { class: 'btn big', onclick: () => startDay(nextN) }, '오늘 수업 시작'));
+        h('button', { class: 'btn big', onclick: () => startDay(nextN) }, '오늘 수업 시작'),
+        dailyRuleText());
     } else {
       hero = h('section', { class: 'hero rest' },
         h('div', { class: 'hero-label' }, `다음 수업 · ${nextN}일차`),

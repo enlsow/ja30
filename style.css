@@ -433,3 +433,4 @@ ul.plain > li { padding: 4px 0; }
 .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 20px; z-index: 50; }
 .modal { width: 100%; max-width: 380px; }
 .modal-msg { white-space: pre-line; margin: 0 0 14px; }
+.hero .daily-rule { margin: 10px 0 0; }

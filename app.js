@@ -72,6 +72,12 @@ function h(tag, attrs, ...children) {
   return el;
 }
 
+// 요소의 내용을 통째로 바꾼다. 브라우저 기본 replaceChildren은 null·undefined를 "null" 글자로 그려 버리므로
+// (따라 말하기 화면에 "null"이 보였던 원인) 빈 값(null, undefined, false, '')은 건너뛴다. 내용 교체는 항상 이 함수로.
+function setKids(el, ...kids) {
+  el.replaceChildren(...kids.flat().filter((k) => k != null && k !== false && k !== ''));
+}
+
 let atHome = false;        // 지금 홈 화면인지 (새 버전을 바로 적용해도 되는 때)
 let updateWaiting = false; // 수업 중에 새 버전이 들어왔으면 홈으로 올 때 적용
 function render(...nodes) {
@@ -84,7 +90,7 @@ function render(...nodes) {
       h('span', {}, '🔧 관리자 모드 · 모든 일차 열림 · 기록 저장 안 됨'),
       h('a', { href: location.pathname }, '끄기'))
     : null;
-  app.replaceChildren(...[band, ...nodes].filter(Boolean));
+  setKids(app, ...[band, ...nodes].filter(Boolean));
   window.scrollTo(0, 0);
 }
 
@@ -330,7 +336,9 @@ function saveEvents() {
 
 function logEvent(name, data) {
   if (!eventStore) loadEvents();
-  eventStore.events.push(Object.assign({ t: new Date().toISOString(), e: name }, data || {}));
+  // 값이 비어 있는(null·undefined·NaN) 칸은 남기지 않는다 — 기록 화면·CSV에 개발용 값이 보이지 않게
+  const clean = Object.fromEntries(Object.entries(data || {}).filter(([, v]) => v != null && !(typeof v === 'number' && Number.isNaN(v))));
+  eventStore.events.push(Object.assign({ t: new Date().toISOString(), e: name }, clean));
   saveEvents();
 }
 
@@ -360,7 +368,7 @@ function sessionInfo() {
   const s = session;
   if (s.kind === 'day') return { kind: s.day.type === 'review' ? 'review_day' : 'day', day: s.day.n };
   if (s.kind === 'gate') return { kind: 'gate', stage: s.stage.id };
-  return { kind: 'practice', area: s.area ? s.area.id : null };
+  return s.area ? { kind: 'practice', area: s.area.id } : { kind: 'practice' }; // 전체 복습이면 area 칸을 아예 두지 않는다 (기록 화면에 null이 보이지 않게)
 }
 
 window.addEventListener('pagehide', () => logExit('close'));
@@ -1047,7 +1055,7 @@ function renderStep() {
       }));
       if (hintEl) hintEl.remove();
 
-      feedbackSlot.replaceChildren(
+      setKids(feedbackSlot, 
         h('div', { class: `feedback ${correct ? 'ok' : 'bad'}`, role: 'status' },
           h('div', {},
             h('h3', {}, correct ? pick(['정답이에요!', '좋아요!', '잘했어요!']) : '아쉬워요'),
@@ -1209,9 +1217,9 @@ function speakPanel(opts) {
       unsupported: '이 브라우저는 녹음 기능을 지원하지 않아요. (카카오톡 등 앱 안 브라우저라면 Chrome이나 Safari로 열어 보세요)',
       denied: '마이크 사용이 허용되지 않았어요. 주소창 왼쪽 아이콘 → 마이크 → 허용으로 바꾼 뒤 다시 시도해 주세요.',
       none: '연결된 마이크를 찾지 못했어요.',
-      error: `마이크를 켜지 못했어요. 다른 프로그램이 마이크를 쓰는 중일 수 있어요. (${micErr})`,
+      error: '마이크를 켜지 못했어요. 다른 프로그램이 마이크를 쓰는 중일 수 있어요.', // 오류 이름(micErr)은 화면에 보이지 않고 기록에만 남긴다
     }[mic] || '';
-    controls.replaceChildren(
+    setKids(controls, 
       h('p', { class: 'feedback bad' }, SPEAK_FAIL),
       why ? h('p', { class: 'small muted' }, why) : null,
       h('div', { class: 'speak-row' },
@@ -1235,14 +1243,14 @@ function speakPanel(opts) {
   // 녹음이 끝난 뒤: 번갈아 듣기 + 스스로 확인
   const showCompare = () => {
     status.textContent = '두 소리를 번갈아 들어 보고 골라 보세요.';
-    controls.replaceChildren(
+    setKids(controls, 
       compareRow(),
       h('div', { class: 'speak-row' },
         h('button', { class: 'btn', onclick: () => {
           stopAudio();
           opts.onCheck('similar', tries, mic, micErr);
           status.textContent = '잘했어요! 👏';
-          controls.replaceChildren(compareRow(),
+          setKids(controls, compareRow(),
             opts.again ? h('button', { class: 'btn secondary', onclick: () => showStart('한 번 더 녹음해 볼까요?') }, '🎙️ 한 번 더 녹음') : null);
         } }, '비슷해요'),
         h('button', { class: 'btn secondary', onclick: () => {
@@ -1300,14 +1308,14 @@ function speakPanel(opts) {
     const stopBtn = h('button', { class: 'btn', onclick: () => { if (rec.state === 'recording') rec.stop(); } }, `⏹ 녹음 멈추기 (${left()}초)`);
     my.tick = setInterval(() => { stopBtn.textContent = `⏹ 녹음 멈추기 (${left()}초)`; }, 250);
     status.textContent = '🎙️ 녹음 중… 따라 말해 보세요';
-    controls.replaceChildren(stopBtn);
+    setKids(controls, stopBtn);
   };
 
   // 처음 마이크를 쓰기 전에 한 번만 안내한다 (progress.micNoticeAt)
   const tryRecord = () => {
     if (!canRecord()) { mic = 'unsupported'; return failMsg(); }
     if (progress.micNoticeAt || ADMIN) return startRec();
-    controls.replaceChildren(
+    setKids(controls, 
       h('div', { class: 'card speak-notice' },
         h('p', {}, '🔒 ', SPEAK_NOTICE),
         h('button', { class: 'btn', onclick: () => { progress.micNoticeAt = new Date().toISOString(); saveProgress(); startRec(); } }, '알겠어요, 녹음할게요')));
@@ -1315,7 +1323,7 @@ function speakPanel(opts) {
 
   const showStart = (msg) => {
     status.textContent = msg || '원음을 듣고, 녹음 버튼을 눌러 따라 말해 보세요.';
-    controls.replaceChildren(h('div', { class: 'speak-row' },
+    setKids(controls, h('div', { class: 'speak-row' },
       listenBtn(),
       h('button', { class: 'btn', onclick: tryRecord }, '🎙️ 녹음')));
   };
@@ -1488,7 +1496,7 @@ function renderOrder(step, api) {
     }, item));
 
   function draw() {
-    slots.replaceChildren(...picked.map((idx, pos) =>
+    setKids(slots, ...picked.map((idx, pos) =>
       h('button', {
         class: `tile${hasKana(step.items[idx]) ? ' jp' : ''}`,
         'aria-label': `${step.items[idx]} 빼기`,
@@ -1825,7 +1833,7 @@ function writeLayout(word) {
 function drawStrokes(svg, word, { width, faint, grid }) {
   const { perRow, rows } = writeLayout(word);
   svg.setAttribute('viewBox', `0 0 ${perRow * CELL} ${rows * CELL}`);
-  svg.replaceChildren();
+  setKids(svg);
   const paths = [];
   [...word].forEach((ch, ci) => {
     const g = svgEl('g', { transform: `translate(${(ci % perRow) * CELL},${Math.floor(ci / perRow) * CELL})` });
@@ -1963,7 +1971,7 @@ function renderWriting(note) {
   const btn = (text, cls, onclick) => h('button', { class: `btn${cls ? ' ' + cls : ''}`, onclick }, text);
   const setGuide = (mode) => guide.setAttribute('class', `write-guide${mode ? ' ' + mode : ''}`);
   const showPage = (n, phase, note) => {
-    pageEl.replaceChildren(...['획순 보기', '따라 쓰기', '혼자 쓰기'].map((t, i) =>
+    setKids(pageEl, ...['획순 보기', '따라 쓰기', '혼자 쓰기'].map((t, i) =>
       h('span', { class: i + 1 === n ? 'on' : null }, `${i + 1} ${t}`)));
     phaseEl.textContent = phase;
     noteEl.textContent = note;
@@ -1981,24 +1989,24 @@ function renderWriting(note) {
   };
   const page1 = () => {
     showPage(1, '① 획순을 먼저 보세요', '색과 번호 순서대로 한 획씩 그려져요.');
-    btns.replaceChildren(btn('따라 쓰러 가기', '', page2));
+    setKids(btns, btn('따라 쓰러 가기', '', page2));
     setTimeout(playOrder, 300);
   };
   const page2 = () => {
     writable = true; clear(); setGuide('');
     showPage(2, '② 흐린 글자 위에 따라 쓰세요', '번호 순서대로 써요. 휴대폰은 손가락, 컴퓨터는 마우스를 누른 채 움직이면 써져요.');
-    btns.replaceChildren(btn('획순', 'secondary', page1), btn('지우기', 'secondary', clear), btn('다음', '', page3));
+    setKids(btns, btn('획순', 'secondary', page1), btn('지우기', 'secondary', clear), btn('다음', '', page3));
   };
   const page3 = () => {
     writable = true; clear(); setGuide('off');
     showPage(3, '③ 이번엔 혼자 써 보세요', '');
-    btns.replaceChildren(btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => setGuide(guide.classList.contains('off') ? '' : 'off')), btn('다 썼어요', '', check));
+    setKids(btns, btn('지우기', 'secondary', clear), btn('살짝 보기', 'secondary', () => setGuide(guide.classList.contains('off') ? '' : 'off')), btn('다 썼어요', '', check));
   };
   const check = () => {
     writable = false; setGuide('compare');
     phaseEl.textContent = '본보기와 겹쳐 봤어요. 맞게 썼나요?';
     noteEl.textContent = '흐린 색이 본보기, 진한 색이 내가 쓴 글씨예요.';
-    btns.replaceChildren(btn('다시 쓸래요', 'secondary', page3), note
+    setKids(btns, btn('다시 쓸래요', 'secondary', page3), note
       ? btn('맞게 썼어요', '', written)
       : btn(wr.i + 1 < wr.words.length ? '맞게 썼어요 · 다음 단어' : '맞게 썼어요', '', nextWord));
   };
@@ -2007,7 +2015,7 @@ function renderWriting(note) {
     const count = note.onWritten();
     phaseEl.textContent = `잘했어요! 「${word}」를 ${count}번 썼어요 ✍️`;
     noteEl.textContent = '손에 익을 때까지 몇 번 더 써 봐요.';
-    btns.replaceChildren(
+    setKids(btns, 
       btn('한 번 더', note.next ? 'secondary' : '', page3),
       note.next ? btn('다음 글자 ›', '', note.next) : btn('노트로', 'secondary', () => history.back()));
   };
@@ -2503,7 +2511,7 @@ function renderLog() {
       h('h2', {}, '최근 기록 50개 (최신이 위)'),
       h('div', { class: 'log-list' }, evs.slice(-50).reverse().map((x) => {
         const { t, e, ...rest } = x;
-        return `${t.slice(5, 19).replace('T', ' ')}  ${e}  ${JSON.stringify(rest)}\n`;
+        return `${t.slice(5, 19).replace('T', ' ')}  ${e}  ${JSON.stringify(rest, (k, v) => (v === null ? undefined : v))}\n`; // 예전 기록의 빈 값(null)은 빼고 보여 준다
       }).join('') || '아직 기록이 없어요.')));
 }
 
@@ -2513,7 +2521,9 @@ window.addEventListener('hashchange', () => { if (location.hash === '#log' && co
 function renderError(title, lines, retry) {
   render(h('div', { class: 'error' },
     h('h1', {}, title),
-    h('pre', {}, lines.join('\n')),
+    h('p', { class: 'muted' }, '인터넷 연결을 확인한 뒤 다시 시도해 주세요. 계속 안 되면 앱을 닫았다가 다시 열어 주세요.'),
+    // 오류 원문(파일 이름·HTTP 코드 등)은 접힌 '자세한 내용' 안에만 둔다 — 문제를 알려 줄 때 보여 주면 된다
+    lines && lines.length ? h('details', { class: 'small muted' }, h('summary', {}, '자세한 내용'), h('pre', {}, lines.join('\n'))) : null,
     retry ? h('button', { class: 'btn', onclick: boot }, '다시 시도') : null));
 }
 

@@ -397,4 +397,6 @@ input.fill.bad { border-color: var(--bad); background: var(--bad-bg); }
 /* 쓰기 노트 */
 .done-panel .note-btn { width: 100%; margin-top: 8px; }
 .note-card.wide { grid-column: span 2; }
+.note-card.wider { grid-column: span 3; }
+.note-card .jp { white-space: nowrap; }
 .note-card .small { font-size: .75rem; white-space: nowrap; }

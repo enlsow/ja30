@@ -587,8 +587,8 @@ function renderWords(n, fromPop) {
 
 // ───────── 쓰기 노트: 그날 배운 글자·단어를 원하는 만큼 반복해서 써 본다 ─────────
 // 기록: progress.writes[글자·단어] = { count, at } (맞게 썼다고 스스로 확인한 횟수). 예전 기록에는 없다.
-const NOTE_TRIAL_MAX = 2;  // 시범: 1~2일차에만 먼저 연다
-const NOTE_MAX_LEN = 4;    // 휴대폰 화면에 쓰기 알맞은 길이까지만 (긴 문장은 빼기)
+const NOTE_TRIAL_MAX = 30; // 쓰기 노트를 여는 마지막 일차 (1~2일차 시범 뒤 전체로)
+const NOTE_MAX_LEN = 6;    // 수업 끝 따라 쓰기와 같은 길이까지 (4~6자는 두 줄로). 더 긴 문장은 빼기
 
 function noteItems(day) {
   return dayWords(day).map((w) => w[0])
@@ -606,7 +606,7 @@ function renderNote(n, fromPop) {
   const day = days[n - 1];
   const items = noteItems(day);
   const card = (w, i) => h('button', {
-    class: `word-letter note-card${[...w].length > 1 ? ' wide' : ''}`,
+    class: `word-letter note-card${[...w].length > 3 ? ' wider' : [...w].length > 1 ? ' wide' : ''}`,
     'aria-label': `${w} 쓰기${writeCount(w) ? ` · ${writeCount(w)}번 씀` : ''}`,
     onclick: () => openNoteWrite(n, i),
   },

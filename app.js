@@ -885,8 +885,11 @@ function renderOrder(step, api) {
 function renderMatch(step, api) {
   api.action.hidden = true;
   const pairs = step.items;
-  let order = shuffled(pairs.map((_, i) => i));
-  if (pairs.length > 1 && order.every((v, i) => v === i)) order.reverse();
+  // 왼쪽(일본어)·오른쪽(뜻) 모두 무작위로. 같은 줄에 정답 짝이 나란히 놓이지 않게 섞는다
+  const left = shuffled(pairs.map((_, i) => i));
+  let order = shuffled(left);
+  for (let t = 0; pairs.length > 1 && t < 30 && order.some((v, i) => v === left[i]); t++) order = shuffled(left);
+  if (pairs.length > 1 && order.some((v, i) => v === left[i])) order = left.slice(1).concat(left[0]); // 한 칸씩 밀기
 
   let selected = null;
   let mistakes = 0;
@@ -930,7 +933,7 @@ function renderMatch(step, api) {
     return b;
   };
   return h('div', { class: 'match' },
-    h('div', { class: 'col' }, pairs.map((p, i) => mk('L', i, p[0]))),
+    h('div', { class: 'col' }, left.map((i) => mk('L', i, pairs[i][0]))),
     h('div', { class: 'col' }, order.map((i) => mk('R', i, pairs[i][1]))));
 }
 

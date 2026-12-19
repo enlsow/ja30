@@ -674,6 +674,9 @@ function donePanel() {
         : h('button', { class: 'btn', disabled: true }, '단어장 준비 중')),
     hasNote(n)
       ? h('button', { class: 'btn secondary note-btn', onclick: () => renderNote(n) }, '✍️ 쓰기 노트')
+      : null,
+    hasSayNote(n)
+      ? h('button', { class: 'btn secondary note-btn', onclick: () => renderSayNote(n) }, '🗣️ 말하기 노트')
       : null);
 }
 
@@ -886,6 +889,8 @@ window.addEventListener('popstate', (e) => {
   if (st.screen === 'words') return renderWords(st.n, true);
   if (st.screen === 'note') return renderNote(st.n, true);
   if (st.screen === 'noteWrite') return openNoteWrite(st.n, st.i, true);
+  if (st.screen === 'sayNote') return renderSayNote(st.n, true);
+  if (st.screen === 'sayNoteItem') return openSayNote(st.n, st.i, true);
   if (padResize) { window.removeEventListener('resize', padResize); padResize = null; }
   renderHome();
 });
@@ -1094,34 +1099,22 @@ function speakRecord(step) {
   return r;
 }
 
-function renderSpeak(step, api) {
+// 녹음 → 번갈아 듣기 → 스스로 확인 화면 조각. 수업의 따라 말하기(renderSpeak)와 말하기 노트가 같이 쓴다.
+// opts: { audio, say, onAttempt(n, ms), onCheck(result, tries, mic, err), onUnavailable(), again(=비슷해요 뒤 '한 번 더 녹음' 버튼) }
+function speakPanel(opts) {
   cleanupSpeak();
   speakState = { url: null, fresh: true };
   const my = speakState;
   let mic = canRecord() ? 'ok' : 'unsupported';
   let micErr = '';
   let tries = 0;
-  let decided = false;
 
-  api.action.textContent = '건너뛰기';
-  api.action.classList.add('secondary');
-  const goNext = api.action.onclick;
-  const finish = (result) => {
-    if (decided) return;
-    decided = true;
-    const rec = speakRecord(step);
-    rec[result] += 1;
-    rec.last = result;
-    rec.at = new Date().toISOString();
-    saveProgress();
-    logEvent('speak_selfcheck', Object.assign(sessionInfo(), { step: step.id, result, tries, mic, err: micErr || undefined }));
-  };
-  api.action.onclick = () => { if (!decided) finish('skip'); goNext(); };
-
-  const say = h('div', { class: `big-kana jp${[...step.say].length > 4 ? ' long' : ''}` }, step.say);
+  const len = [...opts.say].length;
+  const say = h('div', { class: `big-kana jp${len > 9 ? ' longer' : len > 4 ? ' long' : ''}` }, opts.say);
   const status = h('p', { class: 'small muted center' });
   const controls = h('div', { class: 'speak-controls' });
   const box = h('div', { class: 'speak' }, say, controls, status);
+  const listenBtn = () => h('button', { class: 'btn secondary', onclick: () => play(opts.audio) }, '🔊 원음 듣기');
 
   // 왜 안 되는지 한 줄 (확인·문의용). 권한 거부·마이크 없음 등은 고친 뒤 '다시 시도'할 수 있게
   const failMsg = () => {
@@ -1136,10 +1129,9 @@ function renderSpeak(step, api) {
       h('p', { class: 'feedback bad' }, SPEAK_FAIL),
       why ? h('p', { class: 'small muted' }, why) : null,
       h('div', { class: 'speak-row' },
-        h('button', { class: 'btn secondary', onclick: () => play(step.audio) }, '🔊 원음 듣기'),
+        listenBtn(),
         mic !== 'unsupported' ? h('button', { class: 'btn secondary', onclick: () => { mic = 'ok'; tryRecord(); } }, '다시 시도') : null));
-    api.action.textContent = session.i === session.items.length - 1 ? '결과 보기' : '계속';
-    api.action.classList.remove('secondary');
+    if (opts.onUnavailable) opts.onUnavailable(mic);
   };
 
   const playMine = () => {
@@ -1150,33 +1142,26 @@ function renderSpeak(step, api) {
     currentAudio = a;
     a.play().catch(() => toast('내 목소리를 재생하지 못했어요'));
   };
-
-  const listenBtn = () => h('button', { class: 'btn secondary', onclick: () => play(step.audio) }, '🔊 원음 듣기');
+  const compareRow = () => h('div', { class: 'speak-row' },
+    h('button', { class: 'btn secondary', onclick: playMine }, '▶ 내 목소리 듣기'),
+    listenBtn());
 
   // 녹음이 끝난 뒤: 번갈아 듣기 + 스스로 확인
   const showCompare = () => {
     status.textContent = '두 소리를 번갈아 들어 보고 골라 보세요.';
     controls.replaceChildren(
-      h('div', { class: 'speak-row' },
-        h('button', { class: 'btn secondary', onclick: playMine }, '▶ 내 목소리 듣기'),
-        listenBtn()),
+      compareRow(),
       h('div', { class: 'speak-row' },
         h('button', { class: 'btn', onclick: () => {
-          finish('similar');
           stopAudio();
+          opts.onCheck('similar', tries, mic, micErr);
           status.textContent = '잘했어요! 👏';
-          controls.replaceChildren(h('div', { class: 'speak-row' },
-            h('button', { class: 'btn secondary', onclick: playMine }, '▶ 내 목소리 듣기'), listenBtn()));
-          api.action.textContent = session.i === session.items.length - 1 ? '결과 보기' : '계속';
-          api.action.classList.remove('secondary');
-          api.action.focus({ preventScroll: true });
+          controls.replaceChildren(compareRow(),
+            opts.again ? h('button', { class: 'btn secondary', onclick: () => showStart('한 번 더 녹음해 볼까요?') }, '🎙️ 한 번 더 녹음') : null);
         } }, '비슷해요'),
         h('button', { class: 'btn secondary', onclick: () => {
-          const rec = speakRecord(step);
-          rec.retry += 1;
-          saveProgress();
-          logEvent('speak_selfcheck', Object.assign(sessionInfo(), { step: step.id, result: 'retry', tries, mic }));
           stopAudio();
+          opts.onCheck('retry', tries, mic, micErr);
           showStart('원음을 한 번 더 듣고 다시 녹음해 보세요.');
         } }, '다시 해볼래요')));
   };
@@ -1213,16 +1198,14 @@ function renderSpeak(step, api) {
       if (speakState !== my) return;
       if (my.url) URL.revokeObjectURL(my.url);
       my.url = chunks.length ? URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })) : null;
-      if (!my.url) { status.textContent = '녹음된 소리가 없어요. 다시 해 볼까요?'; return showStart(); }
+      if (!my.url) return showStart('녹음된 소리가 없어요. 다시 해 볼까요?');
       tries += 1;
-      speakRecord(step).tries += 1;
-      saveProgress();
-      logEvent('speak_attempt', Object.assign(sessionInfo(), { step: step.id, n: tries, ms: Date.now() - startedAt }));
+      opts.onAttempt(tries, Date.now() - startedAt);
       showCompare();
       playMine();
     };
     // 녹음 길이: 원음 목소리 길이 + 2초 (길이를 못 재면 4초)
-    const span = await voiceSpan(audioFileFor(step.audio) || '');
+    const span = await voiceSpan(audioFileFor(opts.audio) || '');
     const limit = Math.min(SPEAK_MAX_MS, Math.max(SPEAK_MIN_MS, span ? span.end * 1000 + SPEAK_EXTRA_MS : 4000));
     if (speakState !== my) return;
     rec.start();
@@ -1254,6 +1237,140 @@ function renderSpeak(step, api) {
   if (!canRecord()) failMsg(); else showStart();
   return box;
 }
+
+// 수업 안의 따라 말하기 단계: 아래 버튼은 처음엔 '건너뛰기', 비슷해요(또는 녹음 불가) 뒤엔 '계속'
+function renderSpeak(step, api) {
+  let decided = false;
+  const isLast = () => session.i === session.items.length - 1;
+  api.action.textContent = '건너뛰기';
+  api.action.classList.add('secondary');
+  const goNext = api.action.onclick;
+  const toContinue = () => {
+    api.action.textContent = isLast() ? '결과 보기' : '계속';
+    api.action.classList.remove('secondary');
+  };
+  const save = (result, extra) => {
+    const rec = speakRecord(step);
+    rec[result] += 1;
+    if (result !== 'retry') { rec.last = result; rec.at = new Date().toISOString(); }
+    saveProgress();
+    logEvent('speak_selfcheck', Object.assign(sessionInfo(), { step: step.id, result }, extra));
+  };
+  let micState = { tries: 0, mic: 'ok' };
+  api.action.onclick = () => { if (!decided) { decided = true; save('skip', micState); } goNext(); };
+  return speakPanel({
+    audio: step.audio,
+    say: step.say,
+    onAttempt: (n, ms) => {
+      micState.tries = n;
+      speakRecord(step).tries += 1;
+      saveProgress();
+      logEvent('speak_attempt', Object.assign(sessionInfo(), { step: step.id, n, ms }));
+    },
+    onCheck: (result, tries, mic, err) => {
+      micState = { tries, mic, err: err || undefined };
+      if (result === 'retry') return save('retry', micState);
+      if (decided) return;
+      decided = true;
+      save('similar', micState);
+      toContinue();
+      api.action.focus({ preventScroll: true });
+    },
+    onUnavailable: (mic) => { micState.mic = mic; toContinue(); },
+  });
+}
+
+// ───────── 말하기 노트: 그날 나온 글자·단어를 듣고 따라 말해 녹음해 본다 ─────────
+// 쓰기 노트와 같은 모양: 카드 목록 → 한 단어 연습(원음·한글 발음·뜻 + 녹음·비교) → 한 번 더 / 다음 단어
+// 기록: progress.says[글자·단어] = { count('비슷해요' 횟수), tries(녹음 횟수), at }. 녹음 자체는 저장하지 않는다.
+// 이벤트: speak_attempt / speak_selfcheck 에 source: 'note', word 를 붙여 수업의 따라 말하기와 구분한다.
+function sayItems(day) {
+  const seen = new Set();
+  return dayWords(day).filter(([w]) => w && audioIndex[w] && !seen.has(w) && seen.add(w));
+}
+const hasSayNote = (n) => sayItems(days[n - 1]).length > 0;
+const sayCount = (w) => (progress.says && progress.says[w] ? progress.says[w].count : 0);
+function sayRecord(w) {
+  progress.says = progress.says || {};
+  const r = progress.says[w] || { count: 0, tries: 0 };
+  progress.says[w] = r;
+  return r;
+}
+
+function renderSayNote(n, fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) history.pushState({ screen: 'sayNote', n }, '');
+  const day = days[n - 1];
+  const items = sayItems(day);
+  const card = ([w, r], i) => h('button', {
+    class: `word-letter note-card${[...w].length > 6 ? ' full' : [...w].length > 3 ? ' wider' : [...w].length > 1 ? ' wide' : ''}`,
+    'aria-label': `${w} 말하기${sayCount(w) ? ` · ${sayCount(w)}번 말함` : ''}`,
+    onclick: () => openSayNote(n, i),
+  },
+  h('span', { class: 'jp' }, w),
+  h('span', { class: 'small muted' }, r || ''),
+  h('span', { class: 'small muted' }, sayCount(w) ? `🗣️ ${sayCount(w)}번` : '아직 안 함'));
+  const letters = items.filter((x) => x.length === 2);  // [글자, 읽기]
+  const words = items.filter((x) => x.length !== 2);    // [단어, 읽기, 뜻]
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, `${n}일차 말하기 노트`)),
+    h('p', { class: 'small muted' }, `${day.title} · 말해 보고 싶은 글자·단어를 누르세요. 원음을 듣고 녹음해서 비교해 봐요. 녹음은 저장되지 않아요.`),
+    letters.length ? h('section', {}, h('h2', {}, '글자'), h('div', { class: 'word-letters' }, letters.map((x) => card(x, items.indexOf(x))))) : null,
+    words.length ? h('section', {}, h('h2', {}, letters.length ? '단어' : '단어·표현'), h('div', { class: 'word-letters' }, words.map((x) => card(x, items.indexOf(x))))) : null,
+    h('div', { class: 'footer' },
+      h('button', { class: 'btn', onclick: () => openSayNote(n, 0) }, '처음부터 차례로 말하기')));
+}
+
+// 노트의 i번째 글자·단어 말하기. 노트 → 연습은 기록을 하나 쌓고(뒤로 = 노트), 다음으로 넘어갈 때는 바꿔 끼운다
+function openSayNote(n, i, fromPop, replace) {
+  const items = sayItems(days[n - 1]);
+  const item = items[i];
+  if (!item) return renderSayNote(n, true);
+  if (!fromPop) {
+    if (replace) history.replaceState({ screen: 'sayNoteItem', n, i }, '');
+    else history.pushState({ screen: 'sayNoteItem', n, i }, '');
+  }
+  session = null;
+  stopAudio();
+  const [w, reading, meaning] = item;
+  const info = { source: 'note', day: n, word: w };
+  const next = i + 1 < items.length;
+  const panel = speakPanel({
+    audio: `tts:${w}`,
+    say: w,
+    again: true,
+    onAttempt: (k, ms) => {
+      const r = sayRecord(w);
+      r.tries += 1;
+      saveProgress();
+      logEvent('speak_attempt', Object.assign({ n: k, ms }, info));
+    },
+    onCheck: (result, tries, mic, err) => {
+      if (result === 'similar') {
+        const r = sayRecord(w);
+        r.count += 1;
+        r.at = new Date().toISOString();
+        saveProgress();
+      }
+      logEvent('speak_selfcheck', Object.assign({ result, tries, mic, err: err || undefined }, info));
+    },
+  });
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '노트로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, `🗣️ ${n}일차 말하기 노트 · ${i + 1}/${items.length}`)),
+    h('div', { class: 'step' },
+      h('p', { class: 'prompt' }, meaning ? `「${w}」 — ${meaning}` : `「${w}」를 듣고 따라 말해 보세요.`),
+      reading ? h('p', { class: 'reading' }, reading) : null,
+      panel),
+    h('div', { class: 'footer' },
+      h('button', { class: `btn${next ? '' : ' secondary'}`, onclick: () => (next ? openSayNote(n, i + 1, false, true) : history.back()) }, next ? '다음 ›' : '노트로')));
+  setTimeout(() => { if (speakState && document.body.contains(panel)) play(`tts:${w}`, true); }, 250);
+}
+
 
 function renderChoice(step, api) {
   api.action.hidden = true;

@@ -64,6 +64,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 - 위쪽 본보기는 획마다 색과 번호, "▶ 획순 보기"로 한 획씩 그려진다. 휴대폰은 손가락, 컴퓨터는 마우스로 쓴다.
 - 일차 완료는 문제를 다 푼 순간 기록된다 (따라 쓰기를 건너뛰거나 도중에 나가도 완료).
 - **쓰기 노트:** 진도판에서 끝낸 일차를 누르면 "✍️ 쓰기 노트" → 그날 단어장(`words`)의 글자·단어(6글자 이하, 획순 데이터가 있는 것) 카드. 카드를 누르면 같은 세 화면으로 쓰고, "맞게 썼어요"마다 `progress.writes[글자] = { count, at }`가 하나씩 는다. "한 번 더 / 다음 글자 ›"로 반복. 30일 전체 (`NOTE_TRIAL_MAX`).
+- **말하기 노트:** 쓰기 노트 아래 "🗣️ 말하기 노트" → 그날 단어장(`words`, 복습일은 `review.pairs`)에서 소리 파일이 있는 글자·단어·표현 카드(한글 발음·말한 횟수 표시, 7자 넘는 표현은 한 줄 전체). 카드를 누르면 뜻·한글 발음과 함께 원음이 나오고, 수업의 따라 말하기와 같은 녹음 → 번갈아 듣기 → "비슷해요 / 다시 해볼래요". "비슷해요"마다 `progress.says[단어] = { count, tries, at }`. "🎙️ 한 번 더 녹음 / 다음 ›"로 반복. 녹음은 저장하지 않고 화면을 벗어나면 지운다. 이벤트는 `speak_attempt`·`speak_selfcheck`에 `source: "note"`, `word`를 붙인다. 30일 전체.
 - 새 글자가 필요하면 `powershell -ExecutionPolicy Bypass -File tools\fetch-strokes.ps1` (KanjiVG에서 다시 받음). 출처 표기는 홈 화면 아래와 `strokes/LICENSE.txt`.
 
 ## 일차 파일 형식

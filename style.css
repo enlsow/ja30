@@ -424,3 +424,7 @@ ul.plain > li { padding: 4px 0; }
 .speak-row > .btn { flex: 1; }
 .speak-notice p { margin: 0 0 10px; }
 .speak .big-kana.long { font-size: clamp(1.4rem, 8.5vw, 2.4rem); white-space: nowrap; }
+/* 말하기 노트: 7자 넘는 표현은 한 줄 전체, 줄바꿈 허용 / 긴 문장은 연습 화면에서 작게·줄바꿈 */
+.note-card.full { grid-column: 1 / -1; }
+.note-card.full .jp { white-space: normal; }
+.speak .big-kana.longer { font-size: clamp(1.3rem, 7vw, 2rem); white-space: normal; }

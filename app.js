@@ -45,6 +45,22 @@ const app = document.getElementById('app');
 const IS_LOCAL = ['localhost', '127.0.0.1', '[::1]', '::1'].includes(location.hostname) || location.hostname.endsWith('.localhost');
 // 관리자 모드: 내 컴퓨터(localhost)와 테스트 사이트에서만. 진짜 사이트에서는 ?admin을 붙여도 꺼져 있다
 const ADMIN = (IS_LOCAL || STORE_PREFIX === 'test:') && new URLSearchParams(location.search).has('admin');
+// P0 샘플 (2026-12-19, 승인 전 시범): 테스트 사이트·로컬에서 주소에 ?p0 를 붙였을 때만 켜진다. 진짜 사이트에서는 절대 켜지지 않는다.
+//  - 로딩 실패를 사용자용 문구로 + 재시도(로딩 표시·캐시 우회) + 일차 하나가 실패해도 나머지는 동작
+//  - 통과 테스트 안내를 여는 즉시 "준비 중" 표시, 단계 화면에서 미리 불러오기
+//  - 수업·복습·테스트 화면에 "3 / 12" 진행 숫자
+//  실패 흉내: &fail=day08 (그 파일만 계속 실패) / &fail=stages:1 (처음 1번만 실패) · 느린 응답 흉내: &slow=gates:5000 (ms)
+const P0_PARAMS = new URLSearchParams(location.search);
+const P0 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p0');
+const p0Rule = (name) => {
+  const v = P0 ? P0_PARAMS.get(name) : null;
+  if (!v) return null;
+  const [key, num] = v.split(':');
+  return { key, num: num === undefined ? Infinity : Number(num) };
+};
+const p0Fail = p0Rule('fail');
+const p0Slow = p0Rule('slow');
+let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
 
 let course = null;             // course.json
 let days = [];                 // 일차 객체 (index = n-1)
@@ -430,6 +446,7 @@ function newDaysToday() {
 //   progress.moreToday = { date: 학습 날짜, after: 그때까지 오늘 끝낸 수 } 를 남기고 다음 일차 하나가 열린다.
 //   최대 개수(2개)는 그대로라서, 2개를 끝내면 내일까지 '내일 열림'.
 function dayStatus(n) {
+  if (P0 && days[n - 1] && days[n - 1].unavailable) return 'unavailable'; // P0 샘플: 파일을 못 받은 일차
   if (isDone(n)) return 'done';
   if (ADMIN) return 'open';
   if (n === 1 || isDone(n - 1)) {
@@ -600,7 +617,14 @@ function renderHome() {
       reviewCount ? h('button', { class: `btn${gateBtn ? ' secondary' : ' big'}`, onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기`) : null);
   } else {
     const day = days[nextN - 1];
-    if (status === 'open') {
+    if (status === 'unavailable') {
+      // P0 샘플: 이 일차 파일만 못 받았을 때 — 다른 일차·복습·단계는 그대로
+      hero = h('section', { class: 'hero' },
+        h('div', { class: 'hero-label' }, `오늘의 수업 · ${nextN}일차`),
+        h('div', { class: 'hero-title' }, '잠시 문제가 생겼어요'),
+        h('p', { class: 'muted' }, '이 일차를 불러오지 못했어요. 다시 시도해 주세요.'),
+        h('button', { class: 'btn big', onclick: () => retryDay(nextN) }, '다시 불러오기'));
+    } else if (status === 'open') {
       hero = h('section', { class: 'hero' },
         h('div', { class: 'hero-label' }, `오늘의 수업 · ${nextN}일차${day.type === 'review' ? ' (복습일)' : ''}`),
         h('div', { class: 'hero-title' }, day.title),
@@ -638,8 +662,8 @@ function renderHome() {
   const cells = days.map((d) => {
     const st = dayStatus(d.n);
     const wk = (weak.get(d.n) || 0) >= WEAK_MIN ? weak.get(d.n) : 0;
-    const icon = { done: '✓', open: '▶', rest: '💤', tomorrow: '🌙', locked: '🔒' }[st];
-    const label = { done: '완료', open: '오늘 가능', rest: '쉬는 중 (누르면 하루 더)', tomorrow: '내일 열림', locked: '잠김' }[st];
+    const icon = { done: '✓', open: '▶', rest: '💤', tomorrow: '🌙', locked: '🔒', unavailable: '⚠️' }[st];
+    const label = { done: '완료', open: '오늘 가능', rest: '쉬는 중 (누르면 하루 더)', tomorrow: '내일 열림', locked: '잠김', unavailable: '준비 중 (눌러서 다시 불러오기)' }[st];
     return h('button', {
       class: `cell ${st}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
       'aria-label': `${d.n}일차 ${d.title} · ${label}${st === 'done' && progress.completed[d.n].self ? (progress.completed[d.n].self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 복습할 문제 ${wk}개` : ''}`,
@@ -682,6 +706,7 @@ function renderHome() {
 }
 
 function onCellClick(n, st) {
+  if (st === 'unavailable') return retryDay(n);
   if (st === 'locked') return toast('앞 일차를 끝내면 열려요');
   if (st === 'tomorrow') return toast(`오늘은 최대 ${rules().dailyNewDays}개를 다 했어요! 내일 이어서 해요`);
   if (st === 'rest') return askOneMore(n);
@@ -1119,7 +1144,9 @@ function renderStep() {
     h('div', { class: 'topbar' },
       h('button', { class: 'close home-btn', 'aria-label': session.kind === 'gate' ? '테스트 그만두고 홈으로' : '수업 그만두고 홈으로', onclick: quitLesson }, '🏠 홈'),
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i },
-        h('i', { style: `width:${pct}%` }))),
+        h('i', { style: `width:${pct}%` })),
+      // P0 샘플: 진행 숫자. 전체 수 = 시작할 때 정해진 문제 수 (틀려도 늘지 않음 — 틀린 문제는 다음 복습으로)
+      P0 ? h('span', { class: 'count', 'aria-label': `${session.i + 1}번째 문제, 전체 ${session.items.length}개` }, `${session.i + 1} / ${session.items.length}`) : null),
     adminBar,
     h('div', { class: 'step' },
       h('div', { class: 'step-meta small muted' },
@@ -2171,9 +2198,14 @@ function renderResult() {
 // ───────── 코스 불러오기 (단계마다 코스가 다를 수 있다) ─────────
 // 일차 파일 경로는 코스 파일이 있는 폴더 기준
 async function loadCourseData(file) {
-  if (courseCache.has(file)) return courseCache.get(file);
+  if (courseCache.has(file)) {
+    const cached = courseCache.get(file);
+    if (P0 && cacheBust) await refillDays(cached); // 다시 시도: 못 받았던 일차만 새로 받기
+    return cached;
+  }
   const dir = file.includes('/') ? file.slice(0, file.lastIndexOf('/') + 1) : '';
   const c = await fetchJson(`content/${file}`);
+  if (P0) return loadCourseDataSafe(file, dir, c);
   const ds = await Promise.all(c.days.map((ref) => fetchJson(`content/${dir}${ref.file}`)));
   // 소리 누락은 검사기(check.html)에서 잡고, 앱은 구조 오류만 막는다
   const { errors, warnings } = validateCourse(c, ds);
@@ -2186,6 +2218,63 @@ async function loadCourseData(file) {
   const data = { course: c, days: ds };
   courseCache.set(file, data);
   return data;
+}
+
+// P0 샘플: 일차 파일을 하나씩 따로 받고 검사한다. 못 받았거나 검사에서 걸린 일차만 "준비 중"(unavailable)으로 막고
+// 나머지 일차·홈은 그대로 쓴다. 목차(course.json) 자체가 실패하면 그때만 전체 오류 화면.
+function unavailableDay(n, why) {
+  return { n, title: `${n}일차`, goal: '', canDo: '', type: 'lesson', estMinutes: 5, steps: [], words: [], unavailable: true, why };
+}
+async function loadDaySafe(dir, ref, n) {
+  try {
+    const d = await fetchJson(`content/${dir}${ref.file}`);
+    const r = validateDay(d, { expectN: n, label: ref.file });
+    if (r.errors.length) throw Object.assign(new Error('검사 오류'), { lines: r.errors.map((x) => `${x.path} ${x.msg}`) });
+    return d;
+  } catch (e) {
+    console.error('[일차 불러오기 실패]', ref.file, e.message, ...(e.lines || []));
+    logEvent('load_error', { what: ref.file, detail: [e.message, ...(e.lines || [])].join(' | ').slice(0, 300) });
+    return unavailableDay(n, e.message);
+  }
+}
+async function loadCourseDataSafe(file, dir, c) {
+  const ds = await Promise.all(c.days.map((ref, i) => loadDaySafe(dir, ref, i + 1)));
+  // 일차끼리 얽힌 검사(문제 id 중복·복습일 범위 등)는 정상 일차만으로. 남은 오류가 있으면 전체 오류(드묾)
+  const { errors } = validateCourse(c, ds.map((d) => (d.unavailable ? null : d)));
+  const bad = new Set(ds.filter((d) => d.unavailable).map((d) => d.n));
+  const rest = errors.filter((x) => !/^course\.days\[(\d+)\]$/.test(x.path) || !bad.has(Number(/\d+/.exec(x.path)[0]) + 1));
+  if (rest.length) {
+    const e = new Error('콘텐츠에 오류가 있어요');
+    e.lines = rest.map((x) => `${x.path}\n  ${x.msg}`);
+    throw e;
+  }
+  const data = { course: c, days: ds, file, dir };
+  courseCache.set(file, data);
+  return data;
+}
+async function refillDays(data) {
+  for (const [i, d] of data.days.entries()) {
+    if (!d.unavailable) continue;
+    const nd = await loadDaySafe(data.dir, data.course.days[i], i + 1);
+    data.days[i] = nd;
+    if (data.days === days && nd.type === 'lesson') for (const s of nd.steps) stepIndex.set(s.id, { step: s, n: nd.n });
+  }
+}
+// "준비 중" 일차 하나만 다시 받기 (저장본 건너뜀). 성공하면 진도판을 다시 그린다
+let retrying = false;
+async function retryDay(n) {
+  const data = [...courseCache.values()].find((x) => x.days === days);
+  if (!data || retrying) return;
+  retrying = true;
+  toast('다시 불러오는 중…');
+  cacheBust = Date.now();
+  const d = await loadDaySafe(data.dir, data.course.days[n - 1], n);
+  retrying = false;
+  if (d.unavailable) return toast('아직 불러오지 못했어요. 잠시 후 다시 시도해 주세요');
+  days[n - 1] = d;
+  if (d.type === 'lesson') for (const s of d.steps) stepIndex.set(s.id, { step: s, n });
+  toast(`${n}일차를 불러왔어요`);
+  renderHome();
 }
 
 function useCourse(data) {
@@ -2264,11 +2353,13 @@ function renderStages(fromPop) {
       h('b', { class: 'screen-title' }, '단계')),
     h('p', { class: 'small muted' }, '단계 끝의 통과 테스트에 합격하면 다음 단계가 열려요. 실력이 있다면 코스를 끝내지 않고 바로 테스트를 봐도 돼요.'),
     ...cards);
+  // P0 샘플: 단계 화면에 들어오면 통과 테스트 재료를 미리 받아 둔다 (시작할 때 기다리지 않게)
+  if (P0) stagesCfg.stages.forEach((x) => { if (x.gate && stageState(x.id) !== 'locked') loadGate(x).catch(() => {}); });
 }
 
 async function openStage(id) {
   const s = stageById(id);
-  try { await ensureStageCourse(s); } catch (e) { return renderError(e.message || '콘텐츠를 불러오지 못했어요', e.lines || [String(e)], !e.lines); }
+  try { await ensureStageCourse(s); } catch (e) { return renderError(e.message || '콘텐츠를 불러오지 못했어요', e.lines || [String(e)], !e.lines, () => openStage(id)); }
   stageProg.current = id;
   saveStageProgress();
   history.back(); // 단계 목록 → 홈(현재 단계의 진도판)
@@ -2298,8 +2389,10 @@ async function renderGateIntro(stageId, fromPop) {
   stopAudio();
   if (!fromPop) pushScreen({ screen: 'gate', stage: stageId });
   const s = stageById(stageId);
+  // P0 샘플: 아직 안 받았으면 바로 "준비 중" 표시 (화면이 멈춘 것처럼 보이지 않게)
+  if (P0 && !gateCache.has(s.gate)) renderLoading('통과 테스트 준비 중…');
   let g;
-  try { g = await loadGate(s); } catch (e) { return renderError(e.message || '통과 테스트를 불러오지 못했어요', e.lines || [String(e)], false); }
+  try { g = await loadGate(s); } catch (e) { return renderError(e.message || '통과 테스트를 불러오지 못했어요', e.lines || [String(e)], false, () => renderGateIntro(stageId, true)); }
 
   const rec = stageRec(stageId);
   const st = stageState(stageId);
@@ -2376,13 +2469,22 @@ function gateCriteria(s, g) {
 }
 
 // 영역마다 문제 목록에서 count개를 새로 뽑아 섞는다 (볼 때마다 문제가 달라짐)
+let gateStarting = false;
 async function startGate(stageId, replace) {
   const s = stageById(stageId);
+  // P0 샘플: 누른 버튼을 바로 "준비 중…"으로 바꾸고 두 번 눌리지 않게
+  if (P0) {
+    if (gateStarting) return;
+    gateStarting = true;
+    setTimeout(() => { gateStarting = false; }, 800);
+    const b = document.activeElement;
+    if (b && b.tagName === 'BUTTON') { b.disabled = true; b.replaceChildren(h('span', { class: 'spinner', 'aria-hidden': 'true' }), ' 준비 중…'); }
+  }
   let g;
   try {
     g = await loadGate(s);
     await ensureStageCourse(s);
-  } catch (e) { return renderError(e.message || '통과 테스트를 불러오지 못했어요', e.lines || [String(e)], false); }
+  } catch (e) { return renderError(e.message || '통과 테스트를 불러오지 못했어요', e.lines || [String(e)], false, () => startGate(stageId, true)); }
   stageProg.current = stageId;
   saveStageProgress();
   const items = shuffled(g.areas.flatMap((a) => shuffled(a.from).slice(0, a.count)
@@ -2460,7 +2562,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -2523,7 +2625,8 @@ function renderLog() {
 window.addEventListener('hashchange', () => { if (location.hash === '#log' && course) renderLog(); });
 
 // ───────── 오류 화면 ─────────
-function renderError(title, lines, retry) {
+function renderError(title, lines, retry, retryFn) {
+  if (P0) return renderLoadProblem(title, lines, retryFn || boot);
   render(h('div', { class: 'error' },
     h('h1', {}, title),
     h('p', { class: 'muted' }, '인터넷 연결을 확인한 뒤 다시 시도해 주세요. 계속 안 되면 앱을 닫았다가 다시 열어 주세요.'),
@@ -2532,9 +2635,40 @@ function renderError(title, lines, retry) {
     retry ? h('button', { class: 'btn', onclick: boot }, '다시 시도') : null));
 }
 
+// P0 샘플: 사용자에게는 쉬운 문구만, 개발용 상세(파일 이름·HTTP 코드·검사 오류)는 콘솔과 기록(#log, load_error)에만.
+// '다시 시도'는 몇 번을 실패해도 사라지지 않고, 누르면 "다시 불러오는 중…"을 보여 주며 저장본을 건너뛰고 새로 받는다.
+function renderLoadProblem(title, lines, retryFn) {
+  console.error('[불러오기 문제]', title, ...(lines || []));
+  logEvent('load_error', { what: title, detail: (lines || []).join(' | ').slice(0, 300) });
+  const btn = h('button', { class: 'btn big', onclick: async () => {
+    btn.disabled = true;
+    btn.replaceChildren(h('span', { class: 'spinner', 'aria-hidden': 'true' }), ' 다시 불러오는 중…');
+    cacheBust = Date.now();
+    await retryFn();
+  } }, '다시 시도');
+  render(h('div', { class: 'error center' },
+    h('div', { class: 'emoji', 'aria-hidden': 'true' }, '📶'),
+    h('h1', {}, '잠시 문제가 생겼어요'),
+    h('p', { class: 'muted' }, '다시 시도해 주세요. 계속 안 되면 인터넷 연결을 확인하거나 앱을 닫았다가 다시 열어 주세요.'),
+    btn));
+}
+
+// P0 샘플: "준비 중" 로딩 화면 (뒤로 가기는 가능)
+function renderLoading(text) {
+  render(
+    h('div', { class: 'topbar' }, h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹')),
+    h('div', { class: 'loading center', role: 'status' }, h('span', { class: 'spinner big', 'aria-hidden': 'true' }), h('p', { class: 'muted' }, text)));
+}
+
 // ───────── 시작 ─────────
 async function fetchJson(path) {
-  const res = await fetch(path, { cache: 'no-cache' });
+  if (P0 && p0Slow && path.includes(p0Slow.key)) await new Promise((r) => setTimeout(r, p0Slow.num));
+  if (P0 && p0Fail && path.includes(p0Fail.key) && p0Fail.num > 0) {
+    p0Fail.num -= 1;
+    throw new Error(`${path}: HTTP 503 (실패 흉내)`);
+  }
+  const url = P0 && cacheBust ? `${path}?r=${cacheBust}` : path;
+  const res = await fetch(url, { cache: P0 && cacheBust ? 'reload' : 'no-cache' });
   if (!res.ok) throw new Error(`${path}: HTTP ${res.status}`);
   return res.json();
 }

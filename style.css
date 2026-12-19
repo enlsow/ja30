@@ -434,3 +434,11 @@ ul.plain > li { padding: 4px 0; }
 .modal { width: 100%; max-width: 380px; }
 .modal-msg { white-space: pre-line; margin: 0 0 14px; }
 .hero .daily-rule { margin: 10px 0 0; }
+
+/* P0 샘플 (테스트 사이트 ?p0): 진행 숫자, 불러오는 중 표시 — 기존 색만 사용 */
+.topbar .count { font-size: .85rem; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; min-width: 3.2em; text-align: right; }
+.loading { padding: 48px 0; }
+.spinner { display: inline-block; width: 1em; height: 1em; border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: spin .8s linear infinite; vertical-align: -2px; }
+.spinner.big { width: 36px; height: 36px; border-width: 3px; margin-bottom: 12px; }
+@keyframes spin { to { transform: rotate(360deg); } }
+.error .emoji { font-size: 2.5rem; margin-bottom: 8px; }

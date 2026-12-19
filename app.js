@@ -1082,6 +1082,7 @@ function cleanupSpeak() {
   try { if (s.rec && s.rec.state !== 'inactive') { s.rec.onstop = null; s.rec.stop(); } } catch (_) { /* 이미 멈춤 */ }
   if (s.stream) s.stream.getTracks().forEach((t) => t.stop());
   if (s.url) URL.revokeObjectURL(s.url);
+  s.wave = null;
   if (currentAudio && currentAudio.dataset && currentAudio.dataset.mine) stopAudio();
 }
 window.addEventListener('pagehide', cleanupSpeak);
@@ -1097,6 +1098,87 @@ function speakRecord(step) {
   const r = progress.speaks[step.id] || { tries: 0, similar: 0, retry: 0, skip: 0 };
   progress.speaks[step.id] = r;
   return r;
+}
+
+// ── 소리 모양 비교 (채점 아님) ──
+// 원음과 내 녹음을 기기 안에서 풀어(decode) 목소리 부분만 잘라 20ms마다 크기(RMS)를 잰 뒤,
+// 같은 시간 눈금으로 위(원음)·아래(내 목소리)에 막대로 그린다. 길이·박자(끊는 곳, 길게 끄는 곳)를 눈으로 비교하는 용도.
+// 크기는 각자 가장 큰 소리를 기준으로 맞춘다 (마이크 음량 차이 무시). 결과는 어디에도 저장하지 않는다.
+const WAVE_BIN_SEC = 0.02;
+const origWaves = new Map(); // 원음 파일 → Promise<wave|null>
+
+async function decodeWave(buf, threshold) {
+  const AC = window.OfflineAudioContext || window.webkitOfflineAudioContext;
+  if (!AC) return null;
+  decodeCtx = decodeCtx || new AC(1, 1, 44100);
+  const ab = await new Promise((ok, no) => { const p = decodeCtx.decodeAudioData(buf, ok, no); if (p && p.catch) p.catch(no); });
+  const d = ab.getChannelData(0);
+  const step = Math.max(1, Math.round(ab.sampleRate * WAVE_BIN_SEC));
+  const bins = [];
+  for (let i = 0; i < d.length; i += step) {
+    let sum = 0;
+    const end = Math.min(d.length, i + step);
+    for (let j = i; j < end; j++) sum += d[j] * d[j];
+    bins.push(Math.sqrt(sum / (end - i)));
+  }
+  const peak = Math.max(...bins);
+  if (!peak) return null;
+  // 앞뒤 조용한 부분(숨소리·잡음 포함)을 잘라 목소리 부분만 남긴다
+  let s = 0; while (s < bins.length && bins[s] < peak * threshold) s++;
+  let e = bins.length - 1; while (e > s && bins[e] < peak * threshold) e--;
+  const env = bins.slice(Math.max(0, s - 1), e + 2).map((v) => v / peak);
+  return { env, dur: env.length * WAVE_BIN_SEC };
+}
+
+function origWave(file) {
+  if (!origWaves.has(file)) {
+    origWaves.set(file, fetch(audioBlobs.get(file) || file).then((r) => r.arrayBuffer()).then((b) => decodeWave(b, 0.05)).catch(() => null));
+  }
+  return origWaves.get(file);
+}
+
+// 위: 원음, 아래: 내 목소리. 비교할 수 없으면(풀기 실패) 아무것도 보여 주지 않는다.
+function waveCompare(audio, blob) {
+  const box = h('div', { class: 'wave-box' }, h('p', { class: 'small muted' }, '소리 모양을 그리는 중…'));
+  (async () => {
+    try {
+      const file = audioFileFor(audio);
+      const [o, m] = await Promise.all([file ? origWave(file) : null, blob.arrayBuffer().then((b) => decodeWave(b, 0.12))]);
+      if (!o || !m || !box.isConnected) { box.remove(); return; }
+      const css = getComputedStyle(document.documentElement);
+      const colO = css.getPropertyValue('--accent').trim() || '#e0533d';
+      const colM = css.getPropertyValue('--ok').trim() || '#23874d';
+      const W = Math.max(200, box.clientWidth || 300);
+      const rowH = 40;
+      const dpr = window.devicePixelRatio || 1;
+      const cv = h('canvas', { class: 'wave', width: Math.round(W * dpr), height: Math.round(rowH * 2 * dpr), style: `width:${W}px;height:${rowH * 2}px`, 'aria-hidden': 'true' });
+      const g = cv.getContext('2d');
+      g.scale(dpr, dpr);
+      const total = Math.max(o.dur, m.dur);
+      const px = (W - 4) / total; // 1초당 픽셀 (두 줄 같은 눈금)
+      const draw = (w, y, col) => {
+        g.fillStyle = col;
+        const bw = Math.max(1, WAVE_BIN_SEC * px - 1);
+        w.env.forEach((v, i) => {
+          const bh = Math.max(1, v * (rowH - 8));
+          g.fillRect(2 + i * WAVE_BIN_SEC * px, y + (rowH - bh) / 2, bw, bh);
+        });
+      };
+      draw(o, 0, colO);
+      draw(m, rowH, colM);
+      const ratio = m.dur / o.dur;
+      const lenMsg = ratio > 1.35 ? '내 목소리가 원음보다 꽤 길어요. 조금 더 빠르게 말해 볼까요?'
+        : ratio < 0.7 ? '내 목소리가 원음보다 꽤 짧아요. 길게 끄는 소리나 멈추는 곳이 있는지 들어 보세요.'
+          : '길이는 원음과 비슷해요.';
+      box.replaceChildren(
+        h('div', { class: 'wave-legend small' },
+          h('span', { style: `color:${colO}` }, `■ 원음 ${o.dur.toFixed(1)}초`),
+          h('span', { style: `color:${colM}` }, `■ 내 목소리 ${m.dur.toFixed(1)}초`)),
+        cv,
+        h('p', { class: 'small muted' }, `${lenMsg} (막대 모양은 소리의 크기와 끊기는 곳이에요. 점수는 아니에요.)`));
+    } catch (_) { box.remove(); }
+  })();
+  return box;
 }
 
 // 녹음 → 번갈아 듣기 → 스스로 확인 화면 조각. 수업의 따라 말하기(renderSpeak)와 말하기 노트가 같이 쓴다.
@@ -1151,12 +1233,13 @@ function speakPanel(opts) {
     status.textContent = '두 소리를 번갈아 들어 보고 골라 보세요.';
     controls.replaceChildren(
       compareRow(),
+      my.wave,
       h('div', { class: 'speak-row' },
         h('button', { class: 'btn', onclick: () => {
           stopAudio();
           opts.onCheck('similar', tries, mic, micErr);
           status.textContent = '잘했어요! 👏';
-          controls.replaceChildren(compareRow(),
+          controls.replaceChildren(compareRow(), my.wave,
             opts.again ? h('button', { class: 'btn secondary', onclick: () => showStart('한 번 더 녹음해 볼까요?') }, '🎙️ 한 번 더 녹음') : null);
         } }, '비슷해요'),
         h('button', { class: 'btn secondary', onclick: () => {
@@ -1197,7 +1280,9 @@ function speakPanel(opts) {
       my.stream = null;
       if (speakState !== my) return;
       if (my.url) URL.revokeObjectURL(my.url);
-      my.url = chunks.length ? URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })) : null;
+      const blob = chunks.length ? new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' }) : null;
+      my.url = blob ? URL.createObjectURL(blob) : null;
+      my.wave = blob ? waveCompare(opts.audio, blob) : null; // 소리 모양 비교 (이 녹음 동안만)
       if (!my.url) return showStart('녹음된 소리가 없어요. 다시 해 볼까요?');
       tries += 1;
       opts.onAttempt(tries, Date.now() - startedAt);

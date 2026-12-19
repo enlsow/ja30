@@ -55,6 +55,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 - ① 흐린 본보기 위에 따라 쓰기 → ② 안 보고 쓰기 → ③ 본보기와 겹쳐 보고 "맞게 썼어요 / 다시 쓸래요"를 스스로 선택. 자동 채점은 없다.
 - 위쪽 본보기는 획마다 색과 번호, "▶ 획순 보기"로 한 획씩 그려진다. 휴대폰은 손가락, 컴퓨터는 마우스로 쓴다.
 - 일차 완료는 문제를 다 푼 순간 기록된다 (따라 쓰기를 건너뛰거나 도중에 나가도 완료).
+- **쓰기 노트:** 진도판에서 끝낸 일차를 누르면 "✍️ 쓰기 노트" → 그날 단어장(`words`)의 글자·단어(4글자 이하, 획순 데이터가 있는 것) 카드. 카드를 누르면 같은 세 화면으로 쓰고, "맞게 썼어요"마다 `progress.writes[글자] = { count, at }`가 하나씩 는다. "한 번 더 / 다음 글자 ›"로 반복. 시범으로 1~2일차만 (`NOTE_TRIAL_MAX`).
 - 새 글자가 필요하면 `powershell -ExecutionPolicy Bypass -File tools\fetch-strokes.ps1` (KanjiVG에서 다시 받음). 출처 표기는 홈 화면 아래와 `strokes/LICENSE.txt`.
 
 ## 일차 파일 형식

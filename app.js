@@ -525,7 +525,10 @@ function donePanel() {
       h('button', { class: 'btn secondary', onclick: () => { cellPanelFor = null; startDay(n); } }, '다시 시작'),
       hasWords
         ? h('button', { class: 'btn', onclick: () => renderWords(n) }, '복습하기')
-        : h('button', { class: 'btn', disabled: true }, '단어장 준비 중')));
+        : h('button', { class: 'btn', disabled: true }, '단어장 준비 중')),
+    hasNote(n)
+      ? h('button', { class: 'btn secondary note-btn', onclick: () => renderNote(n) }, '✍️ 쓰기 노트')
+      : null);
 }
 
 function renderWords(n, fromPop) {
@@ -575,6 +578,69 @@ function renderWords(n, fromPop) {
     vocabList,
     h('div', { class: 'footer' },
       h('button', { class: 'btn', onclick: () => { cellPanelFor = null; startDay(n, true); } }, `${n}일차 다시 시작`)));
+}
+
+// ───────── 쓰기 노트: 그날 배운 글자·단어를 원하는 만큼 반복해서 써 본다 ─────────
+// 기록: progress.writes[글자·단어] = { count, at } (맞게 썼다고 스스로 확인한 횟수). 예전 기록에는 없다.
+const NOTE_TRIAL_MAX = 2;  // 시범: 1~2일차에만 먼저 연다
+const NOTE_MAX_LEN = 4;    // 휴대폰 화면에 쓰기 알맞은 길이까지만 (긴 문장은 빼기)
+
+function noteItems(day) {
+  return dayWords(day).map((w) => w[0])
+    .filter((w, i, all) => all.indexOf(w) === i)
+    .filter((w) => /^[ぁ-んァ-ヶー]+$/.test(w) && [...w].length <= NOTE_MAX_LEN && [...w].every((ch) => strokeData[ch]));
+}
+const hasNote = (n) => n <= NOTE_TRIAL_MAX && noteItems(days[n - 1]).length > 0;
+const writeCount = (w) => (progress.writes && progress.writes[w] ? progress.writes[w].count : 0);
+
+function renderNote(n, fromPop) {
+  session = null;
+  stopAudio();
+  if (padResize) { window.removeEventListener('resize', padResize); padResize = null; }
+  if (!fromPop) history.pushState({ screen: 'note', n }, '');
+  const day = days[n - 1];
+  const items = noteItems(day);
+  const card = (w, i) => h('button', {
+    class: `word-letter note-card${[...w].length > 1 ? ' wide' : ''}`,
+    'aria-label': `${w} 쓰기${writeCount(w) ? ` · ${writeCount(w)}번 씀` : ''}`,
+    onclick: () => openNoteWrite(n, i),
+  },
+  h('span', { class: 'jp' }, w),
+  h('span', { class: 'small muted' }, writeCount(w) ? `✍️ ${writeCount(w)}번` : '아직 안 씀'));
+  const letters = items.filter((w) => [...w].length === 1);
+  const words = items.filter((w) => [...w].length > 1);
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, `${n}일차 쓰기 노트`)),
+    h('p', { class: 'small muted' }, `${day.title} · 쓰고 싶은 글자를 누르세요. 획순 보기 → 따라 쓰기 → 혼자 쓰기 순서로 써요.`),
+    letters.length ? h('section', {}, h('h2', {}, '글자'), h('div', { class: 'word-letters' }, letters.map((w) => card(w, items.indexOf(w))))) : null,
+    words.length ? h('section', {}, h('h2', {}, '단어'), h('div', { class: 'word-letters' }, words.map((w) => card(w, items.indexOf(w))))) : null,
+    h('div', { class: 'footer' },
+      h('button', { class: 'btn', onclick: () => openNoteWrite(n, 0) }, '처음부터 차례로 쓰기')));
+}
+
+// 노트의 i번째 카드 쓰기. 노트 → 쓰기는 기록을 하나 쌓고(뒤로 = 노트), 다음 글자로 넘어갈 때는 바꿔 끼운다
+function openNoteWrite(n, i, fromPop, replace) {
+  const items = noteItems(days[n - 1]);
+  const word = items[i];
+  if (!word) return renderNote(n, true);
+  if (!fromPop) {
+    if (replace) history.replaceState({ screen: 'noteWrite', n, i }, '');
+    else history.pushState({ screen: 'noteWrite', n, i }, '');
+  }
+  session = null;
+  renderWriting({
+    word,
+    title: `✍️ ${n}일차 쓰기 노트 · ${i + 1}/${items.length}`,
+    onWritten: () => {
+      progress.writes = progress.writes || {};
+      progress.writes[word] = { count: writeCount(word) + 1, at: new Date().toISOString() };
+      saveProgress();
+      return progress.writes[word].count;
+    },
+    next: i + 1 < items.length ? () => openNoteWrite(n, i + 1, false, true) : null,
+  });
 }
 
 // ───────── 수업 만들기 ─────────
@@ -659,6 +725,9 @@ window.addEventListener('popstate', (e) => {
   if (st.screen === 'stages') return renderStages(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
   if (st.screen === 'words') return renderWords(st.n, true);
+  if (st.screen === 'note') return renderNote(st.n, true);
+  if (st.screen === 'noteWrite') return openNoteWrite(st.n, st.i, true);
+  if (padResize) { window.removeEventListener('resize', padResize); padResize = null; }
   renderHome();
 });
 
@@ -1214,10 +1283,11 @@ function drawStrokes(svg, word, { width, faint, grid }) {
 
 let padResize = null;
 
-function renderWriting() {
+// note가 있으면 쓰기 노트에서 연 것: { word, title, onWritten() → 쓴 횟수, next: 다음 카드 열기 함수 | null }
+function renderWriting(note) {
   stopAudio();
-  const wr = session.writing;
-  const word = wr.words[wr.i];
+  const wr = note ? null : session.writing;
+  const word = note ? note.word : wr.words[wr.i];
   const { perRow, rows, maxWidth } = writeLayout(word);
 
   // ① 획순 화면: 따라 쓸 단어 (획마다 색·번호)
@@ -1352,14 +1422,29 @@ function renderWriting() {
     writable = false; setGuide('compare');
     phaseEl.textContent = '본보기와 겹쳐 봤어요. 맞게 썼나요?';
     noteEl.textContent = '흐린 색이 본보기, 진한 색이 내가 쓴 글씨예요.';
-    btns.replaceChildren(btn('다시 쓸래요', 'secondary', page3), btn(wr.i + 1 < wr.words.length ? '맞게 썼어요 · 다음 단어' : '맞게 썼어요', '', nextWord));
+    btns.replaceChildren(btn('다시 쓸래요', 'secondary', page3), note
+      ? btn('맞게 썼어요', '', written)
+      : btn(wr.i + 1 < wr.words.length ? '맞게 썼어요 · 다음 단어' : '맞게 썼어요', '', nextWord));
+  };
+  // 쓰기 노트: 맞게 썼으면 횟수를 남기고 '한 번 더 / 다음 글자'
+  const written = () => {
+    const count = note.onWritten();
+    phaseEl.textContent = `잘했어요! 「${word}」를 ${count}번 썼어요 ✍️`;
+    noteEl.textContent = '손에 익을 때까지 몇 번 더 써 봐요.';
+    btns.replaceChildren(
+      btn('한 번 더', note.next ? 'secondary' : '', page3),
+      note.next ? btn('다음 글자 ›', '', note.next) : btn('노트로', 'secondary', () => history.back()));
   };
 
   const skip = () => { if (padResize) window.removeEventListener('resize', padResize); padResize = null; renderResult(); };
   render(
-    h('div', { class: 'topbar' },
-      h('div', { class: 'write-title' }, `✍️ 틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
-      h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
+    note
+      ? h('div', { class: 'topbar' },
+        h('button', { class: 'close', 'aria-label': '쓰기 노트로', onclick: () => history.back() }, '‹'),
+        h('div', { class: 'write-title' }, note.title))
+      : h('div', { class: 'topbar' },
+        h('div', { class: 'write-title' }, `✍️ 틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
+        h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
     h('div', { class: 'step' }, pageEl, phaseEl, noteEl, modelBox, pad),
     h('div', { class: 'footer' }, btns));
   page1();

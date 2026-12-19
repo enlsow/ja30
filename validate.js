@@ -399,7 +399,7 @@ const STAGE_FIELDS = {
   stage: ['id', 'order', 'title', 'subtitle', 'status', 'courses', 'unlock', 'gate', 'passRate'],
   courseRef: ['id', 'file'],
   unlock: ['type', 'stage'],
-  gate: ['id', 'stage', 'title', 'hint', 'passRate', 'areas'],
+  gate: ['id', 'stage', 'title', 'hint', 'passRate', 'range', 'areas'],
   area: ['id', 'title', 'desc', 'days', 'count', 'from'],
 };
 const stageUnknown = (r, obj, kind, path) => {
@@ -483,6 +483,20 @@ function validateGate(gate, opts) {
   if (gate.passRate !== undefined && !isRate(gate.passRate)) r.err(`${P}.passRate`, '0보다 크고 1 이하인 숫자여야 합니다');
   if (!Array.isArray(gate.areas) || !gate.areas.length) { r.err(`${P}.areas`, '영역이 하나 이상 있어야 합니다'); return r; }
 
+  // 출제 범위: range = [첫 일차, 끝 일차] (이 단계 코스에서 배우는 일차). 모든 문제와 영역 days가 이 안에 있어야 한다.
+  // 문제의 일차는 id 앞부분(d12-s03 → 12일차)으로 확인한다.
+  const dayOf = (id) => { const m = /^d(\d+)-/.exec(id); return m ? Number(m[1]) : null; };
+  let range = null;
+  if (gate.range === undefined) r.warn(`${P}.range`, '출제 범위(range: [첫 일차, 끝 일차])를 적어 두면 범위 밖 문제를 잡아낼 수 있습니다');
+  else if (!Array.isArray(gate.range) || gate.range.length !== 2 || !gate.range.every((n) => isInt(n) && n >= 1) || gate.range[0] > gate.range[1]) r.err(`${P}.range`, 'range는 [첫 일차, 끝 일차] 형태의 정수 2개여야 합니다 (예: [1, 30])');
+  else range = gate.range;
+  if (range && opts.stepIndex) {
+    const last = Math.max(0, ...[...opts.stepIndex.keys()].map(dayOf).filter((n) => n !== null));
+    if (range[1] > last) r.err(`${P}.range`, `끝 일차 ${range[1]}가 이 단계 코스의 마지막 일차(${last})보다 큽니다`);
+  }
+  const inRange = (n) => !range || (n >= range[0] && n <= range[1]);
+  const rangeText = range ? `${range[0]}~${range[1]}일차` : '';
+
   const areaIds = new Set();
   const used = new Map();
   gate.areas.forEach((a, i) => {
@@ -493,13 +507,21 @@ function validateGate(gate, opts) {
     else if (areaIds.has(a.id)) r.err(`${p}.id`, `id "${a.id}"가 중복됩니다`);
     else areaIds.add(a.id);
     if (!isStr(a.title)) r.err(`${p}.title`, 'title이 비어 있습니다 (예: 문자, 단어, 문장)');
-    if (a.days !== undefined && (!Array.isArray(a.days) || !a.days.every((n) => isInt(n) && n >= 1))) r.err(`${p}.days`, '복습 안내용 일차 번호 배열이어야 합니다');
+    const daysOk = Array.isArray(a.days) && a.days.every((n) => isInt(n) && n >= 1);
+    if (a.days !== undefined && !daysOk) r.err(`${p}.days`, '이 영역이 출제하는 일차 번호 배열이어야 합니다');
+    if (daysOk) a.days.forEach((n) => { if (!inRange(n)) r.err(`${p}.days`, `${n}일차는 이 테스트의 출제 범위(${rangeText}) 밖입니다`); });
     if (!Array.isArray(a.from) || !a.from.length) return r.err(`${p}.from`, '출제할 문제 id 목록이 비어 있습니다');
     if (!isInt(a.count) || a.count < 1) r.err(`${p}.count`, '1 이상의 정수여야 합니다');
     else if (a.count > a.from.length) r.err(`${p}.count`, `문제 목록(${a.from.length}개)보다 많이 낼 수 없습니다`);
     a.from.forEach((id, j) => {
       const fp = `${p}.from[${j}]`;
       if (!isStr(id)) return r.err(fp, '문제 id 문자열이어야 합니다');
+      const dn = dayOf(id);
+      if (dn === null) r.err(fp, `"${id}"에서 일차를 알 수 없습니다 (id는 d12-s03처럼 일차로 시작해야 합니다)`);
+      else {
+        if (!inRange(dn)) r.err(fp, `"${id}"는 ${dn}일차 문제라 이 테스트의 출제 범위(${rangeText}) 밖입니다`);
+        if (daysOk && !a.days.includes(dn)) r.err(fp, `"${id}"는 ${dn}일차 문제인데 이 영역의 출제 일차(days)에 없습니다`);
+      }
       if (opts.stepIndex) {
         const st = opts.stepIndex.get(id);
         if (!st) r.err(fp, `"${id}" 문제가 이 단계의 코스에 없습니다`);

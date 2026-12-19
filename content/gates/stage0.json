@@ -3,6 +3,7 @@
   "stage": "s0",
   "title": "Stage 0 통과 테스트",
   "hint": "hide",
+  "range": [1, 30],
   "areas": [
     {
       "id": "kana",

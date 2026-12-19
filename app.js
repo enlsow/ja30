@@ -683,7 +683,7 @@ function donePanel() {
 function renderWords(n, fromPop) {
   session = null;
   stopAudio();
-  if (!fromPop) history.pushState({ screen: 'words', n }, '');
+  if (!fromPop) pushScreen({ screen: 'words', n });
   const day = days[n - 1];
   const words = dayWords(day);
   // 지금 복습 목록에 있는(틀렸던) 문제의 단어 → '틀렸던 단어' 표시
@@ -746,7 +746,7 @@ function renderNote(n, fromPop) {
   session = null;
   stopAudio();
   if (padResize) { window.removeEventListener('resize', padResize); padResize = null; }
-  if (!fromPop) history.pushState({ screen: 'note', n }, '');
+  if (!fromPop) pushScreen({ screen: 'note', n });
   const day = days[n - 1];
   const items = noteItems(day);
   const card = (w, i) => h('button', {
@@ -775,8 +775,8 @@ function openNoteWrite(n, i, fromPop, replace) {
   const word = items[i];
   if (!word) return renderNote(n, true);
   if (!fromPop) {
-    if (replace) history.replaceState({ screen: 'noteWrite', n, i }, '');
-    else history.pushState({ screen: 'noteWrite', n, i }, '');
+    if (replace) replaceScreen({ screen: 'noteWrite', n, i });
+    else pushScreen({ screen: 'noteWrite', n, i });
   }
   session = null;
   renderWriting({
@@ -875,8 +875,8 @@ function beginSession(s, replace) {
   else logEvent('review_start', Object.assign(info, { steps: s.items.length }));
   preloadAudio(s.items.map((x) => x.step));
   // 휴대폰 '뒤로' 버튼이 앱을 닫지 않고 홈으로 오도록 기록을 하나 쌓는다
-  if (replace) history.replaceState({ lesson: true }, '');
-  else history.pushState({ lesson: true }, '');
+  if (replace) replaceScreen({ lesson: true });
+  else pushScreen({ lesson: true });
   renderStep();
 }
 
@@ -895,11 +895,47 @@ window.addEventListener('popstate', (e) => {
   renderHome();
 });
 
-function quitLesson() {
-  const msg = session.kind === 'gate'
+// 🏠 홈: 앱이 그린 확인 창(브라우저 confirm 창은 일부 앱 안 브라우저·미리보기에서 뜨지 않고 '취소'로 처리돼 버튼이 안 먹었다)
+// → 확인하면 몇 화면 깊이에 있든 홈 화면까지 한 번에 돌아간다 (통과 테스트에서 눌러도 테스트 안내가 아니라 홈).
+async function quitLesson() {
+  const gate = session.kind === 'gate';
+  const ok = await askConfirm(gate
     ? '테스트를 그만둘까요?\n점수는 기록되지 않아요. 틀린 문제는 복습 목록에 남아요.'
-    : '홈으로 갈까요?\n이번 수업은 처음부터 다시 하게 돼요. 지금까지 틀린 문제는 복습 목록에 남아요.';
-  if (confirm(msg)) history.back();
+    : '홈으로 갈까요?\n이번 수업은 처음부터 다시 하게 돼요. 지금까지 틀린 문제는 복습 목록에 남아요.',
+  gate ? '그만두고 홈으로' : '홈으로', '계속 풀기');
+  if (!ok || !session) return;
+  logExit('home');
+  goHome();
+}
+
+// 앱 안 확인 창. 돌려주는 값: Promise<true(확인) | false(취소)>
+function askConfirm(msg, okText, cancelText) {
+  return new Promise((resolve) => {
+    const prev = document.activeElement;
+    const close = (v) => { box.remove(); document.removeEventListener('keydown', onKey); if (prev && prev.focus) prev.focus({ preventScroll: true }); resolve(v); };
+    const onKey = (e) => { if (e.key === 'Escape') close(false); };
+    const okBtn = h('button', { class: 'btn', onclick: () => close(true) }, okText || '확인');
+    const box = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true', onclick: (e) => { if (e.target === box) close(false); } },
+      h('div', { class: 'card modal' },
+        h('p', { class: 'modal-msg' }, msg),
+        h('div', { class: 'stage-btns' },
+          h('button', { class: 'btn secondary', onclick: () => close(false) }, cancelText || '취소'),
+          okBtn)));
+    document.body.appendChild(box);
+    document.addEventListener('keydown', onKey);
+    okBtn.focus({ preventScroll: true });
+  });
+}
+
+// 화면 기록 깊이: 화면을 쌓을 때(pushState)마다 state.d를 1씩 늘린다. 홈은 0.
+// 홈으로 갈 때는 그만큼 한 번에 뒤로 가서, 휴대폰 '뒤로' 버튼 기록도 홈에서 끝나게 한다.
+const navDepth = () => (history.state && history.state.d) || 0;
+function pushScreen(state) { history.pushState(Object.assign({}, state, { d: navDepth() + 1 }), ''); }
+function replaceScreen(state) { history.replaceState(Object.assign({}, state, { d: navDepth() }), ''); }
+function goHome() {
+  const d = navDepth();
+  if (d > 0) history.go(-d); // popstate → 홈 상태 → renderHome
+  else { history.replaceState({ home: true, d: 0 }, ''); session = null; renderHome(); }
 }
 
 // ───────── 문제 화면 ─────────
@@ -1300,7 +1336,7 @@ function sayRecord(w) {
 function renderSayNote(n, fromPop) {
   session = null;
   stopAudio();
-  if (!fromPop) history.pushState({ screen: 'sayNote', n }, '');
+  if (!fromPop) pushScreen({ screen: 'sayNote', n });
   const day = days[n - 1];
   const items = sayItems(day);
   const card = ([w, r], i) => h('button', {
@@ -1330,8 +1366,8 @@ function openSayNote(n, i, fromPop, replace) {
   const item = items[i];
   if (!item) return renderSayNote(n, true);
   if (!fromPop) {
-    if (replace) history.replaceState({ screen: 'sayNoteItem', n, i }, '');
-    else history.pushState({ screen: 'sayNoteItem', n, i }, '');
+    if (replace) replaceScreen({ screen: 'sayNoteItem', n, i });
+    else pushScreen({ screen: 'sayNoteItem', n, i });
   }
   session = null;
   stopAudio();
@@ -2103,7 +2139,7 @@ function courseDoneText(ref) {
 function renderStages(fromPop) {
   session = null;
   stopAudio();
-  if (!fromPop) history.pushState({ screen: 'stages' }, '');
+  if (!fromPop) pushScreen({ screen: 'stages' });
 
   const cards = stagesCfg.stages.map((s) => {
     const st = stageState(s.id);
@@ -2181,7 +2217,7 @@ async function loadGate(stage) {
 async function renderGateIntro(stageId, fromPop) {
   session = null;
   stopAudio();
-  if (!fromPop) history.pushState({ screen: 'gate', stage: stageId }, '');
+  if (!fromPop) pushScreen({ screen: 'gate', stage: stageId });
   const s = stageById(stageId);
   let g;
   try { g = await loadGate(s); } catch (e) { return renderError(e.message || '통과 테스트를 불러오지 못했어요', e.lines || [String(e)], false); }
@@ -2209,7 +2245,20 @@ async function renderGateIntro(stageId, fromPop) {
     h('section', { class: 'card' },
       h('p', {}, record),
       next ? h('p', { class: 'small muted' }, `합격하면 ${stageName(next)}${next.courses.length ? '' : ' (준비 중)'} 단계가 열려요.`) : null,
-      h('p', { class: 'small muted' }, '코스를 다 끝내지 않아도 볼 수 있어요. 재시험 횟수 제한은 없어요.')));
+      skipNote(s, g),
+      h('p', { class: 'small muted' }, '재시험 횟수 제한은 없어요.')));
+}
+
+// 통과 테스트의 의도 (2026-12-19 정리): 코스를 끝낸 뒤의 확인용이면서, 이미 아는 사람이 코스를 건너뛰는 용도도 겸한다.
+// 그래서 진도와 상관없이 언제든 볼 수 있고, 문제는 항상 그 단계 코스 전체(range)에서 나온다.
+// 코스를 다 끝내지 않았으면 "아직 안 배운 내용도 나와요"를 시험 전에 분명히 알린다.
+function skipNote(s, g) {
+  if (stageProg.current !== s.id || !days.length) return null;
+  const done = days.filter((d) => isDone(d.n)).length;
+  if (done >= days.length) return h('p', { class: 'small muted' }, `코스 ${days.length}일을 모두 끝냈어요. 배운 범위 전체에서 나와요.`);
+  return h('p', { class: 'small' },
+    `지금 ${done}/${days.length}일 끝냈어요. 테스트는 ${g.range ? `${g.range[0]}~${g.range[1]}일차` : '코스'} 전체에서 나오기 때문에 아직 안 배운 내용도 나와요. `,
+    '이미 아는 분이 코스를 건너뛰는 용도로도 볼 수 있어요.');
 }
 
 // 통과 기준 + 영역별 지금 달성도. 숫자는 모두 stages.json / gates/*.json에서 읽는다.
@@ -2239,6 +2288,7 @@ function gateCriteria(s, g) {
     h('h2', {}, '통과 기준'),
     h('ul', { class: 'plain' },
       h('li', {}, `${g.areas.map((a) => `${a.title} ${a.count}문제`).join(' · ')} (총 ${g.areas.reduce((n, a) => n + a.count, 0)}문제)`),
+      g.range ? h('li', {}, `출제 범위: ${g.range[0]}~${g.range[1]}일차 (${stageName(s)} 코스 전체)`) : null,
       h('li', {}, `전체 ${pctText(rate)} 이상 맞히면 통과`),
       h('li', {}, HINT_TEXT[g.hint || 'hide'])),
     h('h2', {}, '영역별 지금 달성도'),
@@ -2377,8 +2427,8 @@ function renderLog() {
     h('div', { class: 'stage-btns' },
       h('button', { class: 'btn', disabled: !evs.length, onclick: () => downloadText(`ja30-log-${stamp}.json`, JSON.stringify(eventStore, null, 1), 'application/json') }, 'JSON으로 내보내기'),
       h('button', { class: 'btn secondary', disabled: !evs.length, onclick: () => downloadText(`ja30-log-${stamp}.csv`, eventsCsv(), 'text/csv') }, 'CSV(엑셀)로 내보내기'),
-      h('button', { class: 'btn secondary', disabled: !evs.length, onclick: () => {
-        if (!confirm(`기록 ${evs.length}개를 지울까요?\n학습 진도는 그대로 남아요. 지운 기록은 되돌릴 수 없어요.`)) return;
+      h('button', { class: 'btn secondary', disabled: !evs.length, onclick: async () => {
+        if (!(await askConfirm(`기록 ${evs.length}개를 지울까요?\n학습 진도는 그대로 남아요. 지운 기록은 되돌릴 수 없어요.`, '지우기', '취소'))) return;
         eventStore.events = [];
         saveEvents();
         renderLog();

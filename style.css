@@ -428,3 +428,8 @@ ul.plain > li { padding: 4px 0; }
 .note-card.full { grid-column: 1 / -1; }
 .note-card.full .jp { white-space: normal; }
 .speak .big-kana.longer { font-size: clamp(1.3rem, 7vw, 2rem); white-space: normal; }
+
+/* 앱 안 확인 창 (브라우저 confirm 대신) */
+.modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 20px; z-index: 50; }
+.modal { width: 100%; max-width: 380px; }
+.modal-msg { white-space: pre-line; margin: 0 0 14px; }

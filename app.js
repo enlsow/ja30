@@ -58,6 +58,13 @@ const p0Rule = (name) => {
 const p0Fail = p0Rule('fail');
 const p0Slow = p0Rule('slow');
 let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
+// P1-2 샘플 (승인 전 시범): 테스트 사이트·로컬에서 ?p1=a / b / c 일 때만 홈 제목 아래에 "30일 약속 문구" 후보를 보여 준다. 진짜 사이트에서는 켜지지 않는다.
+const PROMISE_SAMPLES = {
+  a: '30일이면 히라가나를 읽고, 기본 문장을 말할 수 있어요',
+  b: '30일 목표 · 히라가나 46자 읽기 + 인사·자기소개·주문 같은 기본 문장 말하기',
+  c: '30일이면 히라가나를 읽고 기본 문장을 말할 수 있어요. 가타카나는 메뉴 맛보기까지, 한자는 다음 단계에서 배워요.',
+};
+const promiseSample = (IS_LOCAL || STORE_PREFIX === 'test:') ? PROMISE_SAMPLES[P0_PARAMS.get('p1')] || null : null;
 
 let course = null;             // course.json
 let days = [];                 // 일차 객체 (index = n-1)
@@ -684,6 +691,7 @@ function renderHome() {
     stageBar,
     h('header', { class: 'home-head' },
       h('h1', {}, course.title),
+      promiseSample ? h('p', { class: 'promise' }, promiseSample) : null,
       h('p', { class: 'muted' }, `${doneCount} / ${days.length}일 완료`),
       h('div', { class: 'meter', role: 'progressbar', 'aria-label': '전체 진도', 'aria-valuemin': 0, 'aria-valuemax': days.length, 'aria-valuenow': doneCount },
         h('i', { style: `width:${(doneCount / days.length) * 100}%` }))),

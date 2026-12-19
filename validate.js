@@ -39,7 +39,7 @@ const FIELDS = {
   day: ['n', 'title', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'taster', 'steps', 'review'],
   taster: ['words', 'greeting'],
   review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
-  step: ['id', 'type', 'mode', 'write', 'prompt', 'reading', 'items', 'answer', 'romaji', 'pad', 'say', 'audio', 'audioMode', 'hint', 'explanation', 'tags'],
+  step: ['id', 'type', 'mode', 'write', 'prompt', 'reading', 'items', 'answer', 'romaji', 'pad', 'say', 'audio', 'audioMode', 'hint', 'explanation', 'tags', 'extra'],
 };
 
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -108,6 +108,13 @@ function checkStep(r, step, p, opts) {
     else if (step.answer < 0 || step.answer >= n) r.err(`${p}.answer`, `정답 번호 ${step.answer}이(가) 범위를 벗어납니다 (보기 0~${n - 1})`);
   };
 
+  // extra: 보기 3개짜리 choice·listen 문제에 더하는 4번째 보기 (모양·소리가 비슷한 오답, P1-5)
+  if (step.extra !== undefined) {
+    if (step.type !== 'choice' && step.type !== 'listen') r.err(`${p}.extra`, 'extra는 choice·listen 유형에서만 씁니다');
+    else if (!isStr(step.extra)) r.err(`${p}.extra`, 'extra는 비어 있지 않은 글자여야 합니다');
+    else if (!Array.isArray(step.items) || step.items.length !== 3) r.err(`${p}.extra`, 'extra는 보기가 3개인 문제에만 씁니다');
+    else if (step.items.some((it) => typeof it === 'string' && norm(it) === norm(step.extra))) r.err(`${p}.extra`, `"${step.extra}"이(가) 이미 보기에 있습니다`);
+  }
   if (step.type !== 'fill' && (step.mode !== undefined || step.romaji !== undefined || step.pad !== undefined)) r.err(p, 'mode·romaji·pad는 fill 유형에서만 씁니다');
   switch (step.type) {
     case 'choice':
@@ -409,6 +416,14 @@ function validateCourse(course, days, opts) {
     const day = days && days[i];
     if (!isObj(day)) return;
     (Array.isArray(day.words) ? day.words : []).forEach((w) => { if (Array.isArray(w) && isStr(w[0])) [...w[0].replace(/\s/g, '')].forEach((ch) => learned.add(ch)); });
+    // 그날 문제에서 쓰게 하는 글자(write)도 배운 글자로 친다 (예: 1일차 う)
+    (Array.isArray(day.steps) ? day.steps : []).forEach((s) => { if (isObj(s) && isStr(s.write)) [...s.write].forEach((ch) => learned.add(ch)); });
+    // 4번째 보기(extra)의 히라가나·가타카나도 그날까지 나온 글자여야 한다 (한글·숫자는 검사하지 않음)
+    (Array.isArray(day.steps) ? day.steps : []).forEach((s, j) => {
+      if (!isObj(s) || !isStr(s.extra)) return;
+      const miss = [...s.extra].filter((ch) => /[ぁ-んァ-ヶ]/.test(ch) && !learned.has(ch));
+      if (miss.length) r.err(`${ref.file}.steps[${j}].extra`, `"${s.extra}"에 아직 안 배운 글자가 있습니다: ${[...new Set(miss)].join(' ')}`);
+    });
     const tw = isObj(day.taster) && Array.isArray(day.taster.words) ? day.taster.words : [];
     tw.forEach((w, j) => {
       if (!Array.isArray(w) || !isStr(w[0])) return;

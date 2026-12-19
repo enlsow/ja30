@@ -458,7 +458,7 @@ ul.plain > li { padding: 4px 0; }
 .write-gate { text-align: center; min-height: 1.2em; margin: 6px 0 0; }
 .write-note .speaker { vertical-align: middle; }
 
-/* P1-5 샘플 (?p15): 힌트 단계·지운 보기 — 기존 색만 사용 */
+/* 힌트 단계·지운 보기 (P1-5) — 기존 색만 사용 */
 .hint-wrap { display: flex; flex-direction: column; gap: 6px; }
 .hint-steps { display: flex; flex-direction: column; gap: 6px; }
 .hint-steps:empty { display: none; }

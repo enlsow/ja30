@@ -59,6 +59,10 @@ const p0Fail = p0Rule('fail');
 const p0Slow = p0Rule('slow');
 let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
 
+// 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
+// 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
+const APP_VERSION = 'v56';
+
 
 // P1-5 (2026-12-19): 보기 3개짜리 문제에 콘텐츠의 extra(모양·소리가 비슷한 4번째 보기)가 있으면 4지선다로 보여 준다.
 // 원래 문제(items·answer)는 그대로 두고 화면용 사본만 만든다. 통과 테스트는 원래 보기 그대로
@@ -716,7 +720,8 @@ function renderHome() {
       h('a', { href: 'https://kanjivg.tagaini.net', target: '_blank', rel: 'noopener' }, 'KanjiVG'),
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
-      ')'));
+      ')'),
+    h('p', { class: 'credits small muted app-version' }, `앱 버전 ${APP_VERSION}`));
   atHome = true;
 }
 

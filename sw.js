@@ -11,7 +11,7 @@
  */
 // 같은 github.io 안의 다른 사이트(테스트 사이트 등)와 저장본이 섞이지 않게 사이트 경로를 이름에 넣는다
 const CACHE_BASE = 'ja-app@' + new URL(self.registration.scope).pathname + ':';
-const CACHE = CACHE_BASE + 'v55';
+const CACHE = CACHE_BASE + 'v56';
 // 예전 이름(ja-app-v11 등)의 저장본은 진짜 사이트 것이므로 테스트 사이트에서는 지우지 않는다
 const OWNS_OLD = !/-test\/$/.test(new URL(self.registration.scope).pathname);
 const SHELL = [
@@ -26,6 +26,12 @@ const SHELL = [
   'content/stages.json',
   'strokes/strokes.json',
 ];
+
+// 지금 쓰고 있는(지난 버전) 저장본 — 없으면 null
+async function previousCache() {
+  const keys = (await caches.keys()).filter((k) => k !== CACHE && k.startsWith(CACHE_BASE));
+  return keys.length ? caches.open(keys[keys.length - 1]) : null;
+}
 
 self.addEventListener('install', (e) => {
   e.waitUntil((async () => {
@@ -49,8 +55,20 @@ self.addEventListener('install', (e) => {
     try {
       const res = await fetch('audio/index.json', { cache: 'reload' });
       if (res.ok) {
-        await cache.put('audio/index.json', res.clone());
-        await cache.addAll(Object.values((await res.json()).files || {}));
+        const index = await res.clone().json();
+        await cache.put('audio/index.json', res);
+        // 소리 목록(generatedAt)이 지난 버전과 같으면 소리 파일은 그대로이므로 지난 저장본에서 옮겨 담는다
+        // (새 버전마다 5.9MB를 다시 받느라 설치가 늦어져 옛 화면이 오래 보이던 문제, 2026-12-20). 목록이 바뀌었으면 전부 새로 받는다
+        const old = await previousCache();
+        const oldIndex = old && await old.match('audio/index.json');
+        const same = oldIndex && (await oldIndex.json()).generatedAt === index.generatedAt;
+        const urls = Object.values(index.files || {});
+        const need = [];
+        for (const u of urls) {
+          const hit = same && await old.match(u);
+          if (hit) await cache.put(u, hit); else need.push(u);
+        }
+        await cache.addAll(need);
       }
     } catch (err) {
       console.warn('[sw] 소리 파일 미리 받기 실패 — 온라인일 때 다시 받습니다', err);

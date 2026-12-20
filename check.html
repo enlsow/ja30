@@ -95,9 +95,19 @@
       }
     } catch (e) { sr.err('content/stages.json', e.message); }
 
+    // 앱 버전: app.js의 APP_VERSION과 sw.js의 CACHE 번호가 같아야 한다 (홈에 보이는 버전 = 실제 설치되는 묶음)
+    const vr = { errors: [], warnings: [] };
+    try {
+      const [appText, swText] = await Promise.all(['app.js', 'sw.js'].map((f) => fetch(f, { cache: 'no-store' }).then((x) => x.text())));
+      const av = (/const APP_VERSION = '(v\d+)'/.exec(appText) || [])[1];
+      const sv = (/CACHE_BASE \+ '(v\d+)'/.exec(swText) || [])[1];
+      if (!av || !sv) vr.errors.push({ path: 'app.js / sw.js', msg: '버전 번호를 찾지 못했습니다' });
+      else if (av !== sv) vr.errors.push({ path: 'app.js APP_VERSION', msg: `app.js는 ${av}, sw.js는 ${sv} — 둘을 같게 올리세요` });
+    } catch (e) { vr.errors.push({ path: 'app.js / sw.js', msg: e.message }); }
     show(out, [
       { ok: r.errors.length === 0, text: formatResult('전체 콘텐츠', r) },
       { ok: sr.errors.length === 0, text: formatResult('단계·통과 테스트', sr) },
+      { ok: vr.errors.length === 0, text: formatResult('앱 버전 (app.js ↔ sw.js)', vr) },
     ]);
 
     // 일차별 요약 표

@@ -312,6 +312,8 @@ function validateDay(day, opts, report) {
         if (!isStr(t.situation)) r.err(`${tp}.situation`, '인사를 쓰는 상황을 한 줄 글로 적어야 합니다');
         else if (t.greeting === undefined) r.err(`${tp}.situation`, 'situation은 greeting이 있을 때만 씁니다');
       }
+      // 히라가나 구간(1-10일차) 인사 맛보기에는 "언제 써요?" 한 줄이 꼭 있어야 한다 (P1-1, 2026-12-20)
+      if (t.greeting !== undefined && t.situation === undefined && day.n <= 10) r.err(`${tp}.situation`, '1-10일차 인사 맛보기에는 쓰는 상황 한 줄(situation)이 필요합니다');
       if (!entries.length) r.err(tp, 'words나 greeting 중 하나는 있어야 합니다');
       entries.forEach(([p, w]) => {
         if (!Array.isArray(w) || w.length !== 3 || !w.every(isStr)) return r.err(p, '["일본어", "읽기", "뜻"]이어야 합니다');

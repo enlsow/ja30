@@ -484,4 +484,3 @@ ul.plain > li { padding: 4px 0; }
 .send-log h2 { margin-top: 0; }
 .send-comment { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin: 4px 0 10px; }
 .send-agree { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
-.send-fallback { width: 100%; height: 120px; box-sizing: border-box; font-size: .75rem; margin-top: 6px; }

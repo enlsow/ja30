@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v66';
+const APP_VERSION = 'v67';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -491,76 +491,79 @@ async function sendTesterEvents() {
 
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sendTesterEvents(); });
 
-// ───────── 테스트 기록 보내기 버튼 (P2-1 수집 버튼 샘플, 2026-12-20) ─────────
+// ───────── 테스트 기록 보내기 버튼 (P2-1 수집 버튼 샘플, 2026-12-20, 받는 곳 ③ 구글 시트로 확정) ─────────
 // 로컬·테스트 사이트에서 주소에 ?p21 을 붙였을 때만 홈과 수업 완료 화면에 버튼이 보인다.
-// 누르면 보낼 내용을 먼저 보여 주고, 동의 체크를 해야 "복사하기"가 눌린다. 실제 전송은 하지 않는다 (복사까지만).
-//  - 테스터 구분: 참가자 코드(있으면) 또는 익명 번호 앞 8자리. 이름·연락처는 받지 않는다.
-//  - 의견 한 줄(선택)은 복사하는 글에만 들어가고 기기 기록에는 남기지 않는다.
+// 누르면 아직 안 보낸 기록을 종류별로 먼저 보여 주고, 동의 체크를 해야 "보내기"가 눌린다.
+// 보내기 = 의견 한 줄(선택)을 feedback 이벤트로 남기고, 쌓인 기록과 함께 참가자 시트로 바로 보낸다 (sendTesterEvents).
+// 참가자 코드(?tester=T01)에 동의한 사람만 보낼 수 있다. 이름·연락처는 받지 않는다.
 const P21 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p21');
+const FEEDBACK_MAX = 100;
 const SEND_LABELS = [
   ['app_open', '앱을 연 횟수'], ['day_return', '다른 날 다시 온 기록'], ['lesson_start', '수업 시작'], ['lesson_complete', '수업 완료'],
   ['lesson_exit', '수업 중간에 나감'], ['step_answer', '문제 풀이 (정답 여부·걸린 시간)'], ['review_start', '복습 시작'], ['review_complete', '복습 완료'],
   ['gate_start', '통과 테스트 시작'], ['gate_complete', '통과 테스트 결과'], ['speak_attempt', '따라 말하기 녹음 횟수 (목소리는 없음)'], ['speak_selfcheck', '따라 말하기 스스로 확인'],
   ['write_check', '쓰기 판정 (글씨 그림은 없음)'], ['write_result', '쓰기 결과'], ['taster', '맛보기'], ['more_today', '하루 하나씩 선택'],
+  ['feedback', '의견'], ['send_log', '보내기 버튼'],
 ];
-
-function sendLogText(comment) {
-  if (!eventStore) loadEvents();
-  const evs = eventStore.events;
-  const who = tester && TESTER_RE.test(tester.code || '') ? tester.code : `익명 ${String(eventStore.uid).slice(0, 8)}`;
-  const keys = ['t', 'e', ...new Set(evs.flatMap((x) => Object.keys(x)).filter((k) => k !== 't' && k !== 'e'))];
-  const rows = evs.map((x) => keys.map((k) => (x[k] == null ? '' : typeof x[k] === 'object' ? JSON.stringify(x[k]) : String(x[k]))).join('\t'));
-  return [
-    `[ja30 테스트 기록] ${who} · 앱 ${APP_VERSION} · ${new Date().toLocaleString('ko-KR')}`,
-    `기록 ${evs.length}개${evs.length ? ` (${studyDate(evs[0].t)} ~ ${studyDate(evs[evs.length - 1].t)})` : ''}`,
-    comment ? `의견: ${comment}` : '의견: (없음)',
-    '---',
-    keys.join('\t'),
-    ...rows,
-  ].join('\n');
-}
 
 function openSendLog(from) {
   if (!eventStore) loadEvents();
-  const evs = eventStore.events;
-  const counts = new Map();
-  for (const x of evs) counts.set(x.e, (counts.get(x.e) || 0) + 1);
-  const who = tester && TESTER_RE.test(tester.code || '') ? tester.code : `익명 ${String(eventStore.uid).slice(0, 8)}`;
+  if (TESTER_ALLOWED && !ADMIN) loadTester();
   const close = () => box.remove();
-  const comment = h('input', { type: 'text', class: 'send-comment', maxlength: '100', placeholder: '예: 7일차 듣기 문제가 어려웠어요 (안 써도 돼요)' });
+  const box = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true', onclick: (e) => { if (e.target === box) close(); } });
+  const card = h('div', { class: 'card modal send-log' }, h('h2', {}, '📤 테스트 기록 보내기'));
+  box.append(card);
+  if (!testerOn()) {
+    card.append(
+      h('p', {}, '테스트 참가 코드가 없어서 보낼 수 없어요.'),
+      h('p', { class: 'small muted' }, '운영자에게 받은 주소(끝에 ?tester=T01 같은 코드가 붙은 주소)로 열고 "참여하고 보내기"를 눌러 주세요.'),
+      h('div', { class: 'stage-btns' }, h('button', { class: 'btn', onclick: close }, '닫기')));
+    document.body.append(box);
+    return;
+  }
+  const unsent = eventStore.events.filter((ev) => typeof ev.n === 'number' && ev.n > (tester.sentN || 0));
+  const counts = new Map();
+  for (const x of unsent) counts.set(x.e, (counts.get(x.e) || 0) + 1);
+  const shown = SEND_LABELS.filter(([k]) => counts.get(k));
+  const comment = h('input', { type: 'text', class: 'send-comment', maxlength: String(FEEDBACK_MAX), placeholder: '예: 7일차 듣기 문제가 어려웠어요 (안 써도 돼요)' });
   const agree = h('input', { type: 'checkbox' });
   const msg = h('p', { class: 'small', role: 'status' });
-  const copyBtn = h('button', { class: 'btn', disabled: true }, '복사하기');
-  agree.onchange = () => { copyBtn.disabled = !agree.checked; };
-  copyBtn.onclick = async () => {
-    const text = sendLogText(comment.value.trim().slice(0, 100));
-    let ok = false;
-    try { await navigator.clipboard.writeText(text); ok = true; } catch (_) {
-      // 클립보드를 못 쓰는 브라우저: 글을 보여 주고 직접 길게 눌러 복사
-      const ta = h('textarea', { class: 'send-fallback', readonly: true }, text);
-      msg.replaceChildren('자동 복사가 안 돼요. 아래 글을 길게 눌러 모두 선택해 복사해 주세요.', ta);
-      ta.select();
+  const sendBtn = h('button', { class: 'btn', disabled: true }, '보내기');
+  agree.onchange = () => { sendBtn.disabled = !agree.checked; };
+  sendBtn.onclick = async () => {
+    sendBtn.disabled = true; agree.disabled = true; comment.disabled = true;
+    msg.textContent = '보내는 중…';
+    const text = comment.value.trim().slice(0, FEEDBACK_MAX);
+    if (text) logEvent('feedback', { from, text });
+    logEvent('send_log', { from, unsent: unsent.length, comment: !!text });
+    // 다른 전송이 진행 중이면 끝날 때까지 잠깐 기다렸다가 남은 것까지 보낸다
+    for (let i = 0; i < 20; i++) {
+      if (!testerSending) await sendTesterEvents();
+      if (tester.err || !eventStore.events.some((ev) => typeof ev.n === 'number' && ev.n > (tester.sentN || 0))) break;
+      await new Promise((r) => setTimeout(r, 400));
     }
-    if (ok) msg.textContent = '✅ 복사했어요. 카카오톡 등 메신저에 붙여 넣어 운영자에게 보내 주세요.';
-    logEvent('send_log', { from, copied: ok, records: evs.length, comment: !!comment.value.trim() }); // 의견 내용은 남기지 않는다
+    const left = eventStore.events.filter((ev) => typeof ev.n === 'number' && ev.n > (tester.sentN || 0)).length;
+    if (!left) {
+      msg.textContent = `✅ 보냈어요. 고마워요! (${tester.code} · ${tester.sentN}번까지)`;
+      sendBtn.textContent = '보냄';
+    } else {
+      msg.textContent = `⚠️ ${tester.err || (TESTER_ENDPOINT ? '아직 못 보냈어요' : '받을 시트 주소가 없어요')}. 기록은 기기에 남아 있어서 다음에 앱을 열 때 다시 보내요.`;
+      sendBtn.textContent = '다시 보내기'; sendBtn.disabled = false;
+    }
   };
-  const shown = SEND_LABELS.filter(([k]) => counts.get(k));
-  const box = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true', onclick: (e) => { if (e.target === box) close(); } },
-    h('div', { class: 'card modal send-log' },
-      h('h2', {}, '📤 테스트 기록 보내기'),
-      h('p', { class: 'small' }, h('b', {}, `${who}`), ` · 기록 ${evs.length}개${evs.length ? ` · ${studyDate(evs[0].t)} ~ ${studyDate(evs[evs.length - 1].t)}` : ''}`),
-      h('p', { class: 'small muted' }, '들어가는 기록'),
-      shown.length
-        ? h('div', { class: 'log-counts' }, shown.flatMap(([k, label]) => [h('span', {}, label), h('b', {}, String(counts.get(k)))]))
-        : h('p', { class: 'small' }, '아직 기록이 없어요.'),
-      h('p', { class: 'small muted' }, '들어가지 않는 것: 이름·연락처, 녹음한 목소리, 쓴 글씨 그림, 직접 입력한 답'),
-      h('label', { class: 'small' }, '의견 한 줄 (선택)'),
-      comment,
-      h('label', { class: 'send-agree small' }, agree, ' 위 기록과 의견을 운영자에게 보내는 데 동의해요'),
-      msg,
-      h('div', { class: 'stage-btns' },
-        h('button', { class: 'btn secondary', onclick: close }, '닫기'),
-        copyBtn)));
+  card.append(
+    h('p', { class: 'small' }, h('b', {}, tester.code), ` · 아직 안 보낸 기록 ${unsent.length}개`),
+    shown.length
+      ? h('div', { class: 'log-counts' }, shown.flatMap(([k, label]) => [h('span', {}, label), h('b', {}, String(counts.get(k)))]))
+      : h('p', { class: 'small muted' }, '새 기록은 모두 보냈어요. 의견만 보낼 수 있어요.'),
+    h('p', { class: 'small muted' }, '들어가지 않는 것: 이름·연락처, 녹음한 목소리, 쓴 글씨 그림, 직접 입력한 답'),
+    h('label', { class: 'small' }, '의견 한 줄 (선택 · 이름이나 연락처는 쓰지 마세요)'),
+    comment,
+    h('label', { class: 'send-agree small' }, agree, ' 위 기록과 의견을 운영자 구글 시트로 보내는 데 동의해요'),
+    msg,
+    h('div', { class: 'stage-btns' },
+      h('button', { class: 'btn secondary', onclick: close }, '닫기'),
+      sendBtn));
   document.body.append(box);
 }
 
@@ -3023,7 +3026,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

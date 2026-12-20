@@ -484,3 +484,22 @@ ul.plain > li { padding: 4px 0; }
 .send-log h2 { margin-top: 0; }
 .send-comment { width: 100%; box-sizing: border-box; font: inherit; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; margin: 4px 0 10px; }
 .send-agree { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 8px; }
+
+/* 연속 학습 샘플 (?p22=a|b|c) — 기존 색·카드 재사용 */
+.streak-line { margin: 0 0 8px; text-align: center; }
+.streak-b { margin: 0 0 12px; text-align: center; }
+.streak-b > p { margin: 0 0 6px; }
+.streak-week { display: flex; justify-content: center; gap: 6px; }
+.streak-day { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: .75rem; color: var(--muted); }
+.streak-day i { width: 26px; height: 26px; border-radius: 50%; border: 1.5px solid var(--line); display: grid; place-items: center; font-style: normal; font-size: .8rem; }
+.streak-day.done i { background: var(--accent); border-color: var(--accent); color: #fff; }
+.streak-day.saved i { border-style: dashed; }
+.streak-day.today small { font-weight: 700; color: var(--fg); }
+.streak-day.future i { opacity: .5; }
+.streak-c { display: flex; gap: 14px; align-items: center; }
+.streak-c p { margin: 0 0 6px; }
+.streak-c .streak-week { justify-content: flex-start; }
+.streak-num { text-align: center; min-width: 64px; }
+.streak-num b { display: block; font-size: 2rem; line-height: 1; }
+.streak-num span { font-size: .8rem; color: var(--muted); }
+.remind h2 { margin-top: 0; }

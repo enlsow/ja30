@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v67';
+const APP_VERSION = 'v68';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -567,6 +567,122 @@ function openSendLog(from) {
   document.body.append(box);
 }
 
+// ───────── 연속 학습(스트릭)·알림 제안 (P2-2 샘플, 2026-12-20) ─────────
+// 로컬·테스트 사이트에서 ?p22=a|b|c 일 때만 홈에 연속 일수가 보인다 (a: 한 줄, b: 이번 주 점, c: 카드).
+// 규칙 (결정기록 P2 3번):
+//  - 학습한 날 = 일차 수업 완료·복습 완료·통과 테스트 완료가 하나라도 있는 날. 날짜는 개방 규칙과 같은 studyDate(새벽 4시 기준).
+//  - 하루에 여러 개 해도 1일.
+//  - 오늘 아직 안 했으면 어제까지로 센다 (오늘 하면 +1).
+//  - 하루를 빠지면 한 주(월~일)에 한 번은 "지켜 준 날"로 이어 준다. 이틀 연속 빠지면 새로 시작.
+// 새 저장 칸은 만들지 않는다: 기기 기록(ja:events)과 progress.completed 의 날짜로 계산한다.
+const P22 = (IS_LOCAL || STORE_PREFIX === 'test:') ? (P0_PARAMS.get('p22') || '').toLowerCase() : '';
+const STREAK_ON = ['a', 'b', 'c'].includes(P22);
+const REMIND_KEY = STORE_PREFIX + 'ja:remind';
+const STUDY_EVENTS = new Set(['lesson_complete', 'review_complete', 'gate_complete']);
+const WEEK_NAMES = ['월', '화', '수', '목', '금', '토', '일'];
+
+function dateShift(ds, k) {
+  const [y, m, d] = ds.split('-').map(Number);
+  const t = new Date(y, m - 1, d + k);
+  return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`;
+}
+function weekStart(ds) { // 그 주 월요일
+  const [y, m, d] = ds.split('-').map(Number);
+  return dateShift(ds, -((new Date(y, m - 1, d).getDay() + 6) % 7));
+}
+function studiedDates() {
+  if (!eventStore) loadEvents();
+  const set = new Set();
+  for (const ev of eventStore.events) if (STUDY_EVENTS.has(ev.e)) set.add(studyDate(ev.t));
+  for (const c of Object.values(progress.completed || {})) { if (c.firstAt) set.add(studyDate(c.firstAt)); if (c.at) set.add(studyDate(c.at)); }
+  return set;
+}
+function streakInfo() {
+  const done = studiedDates();
+  const today = studyDate();
+  const todayDone = done.has(today);
+  const saved = new Set(); // 지켜 준 날
+  const used = new Set(); // 지켜 준 날을 쓴 주
+  let count = 0;
+  let d = todayDone ? today : dateShift(today, -1);
+  for (let g = 0; g < 1000; g++) {
+    if (done.has(d)) count++;
+    else if (!used.has(weekStart(d)) && done.has(dateShift(d, -1))) { used.add(weekStart(d)); saved.add(d); } // 하루만 빠졌고 그 앞날은 했음 → 이번 주 한 번 지켜 준다
+    else break;
+    d = dateShift(d, -1);
+  }
+  const mon = weekStart(today);
+  const week = WEEK_NAMES.map((name, i) => {
+    const ds = dateShift(mon, i);
+    return { name, ds, done: done.has(ds), saved: saved.has(ds), today: ds === today, future: ds > today };
+  });
+  return { count, todayDone, week, weekDays: week.filter((w) => w.done).length, savedThisWeek: used.has(mon) };
+}
+
+// 끊겼다고 벌주는 말은 쓰지 않는다: 0일이면 "오늘 시작", 오늘 아직이면 "오늘 하면 N일째"
+function streakLine(s) {
+  if (!s.count) return s.todayDone ? '오늘 첫날이에요!' : '오늘 수업 하나면 1일째가 돼요';
+  return s.todayDone ? `${s.count}일 연속 공부했어요` : `${s.count}일 연속 · 오늘 하면 ${s.count + 1}일째`;
+}
+function weekDots(s) {
+  return h('div', { class: 'streak-week', 'aria-label': `이번 주 ${s.weekDays}일 공부` }, s.week.map((w) =>
+    h('span', { class: `streak-day${w.done ? ' done' : ''}${w.saved ? ' saved' : ''}${w.today ? ' today' : ''}${w.future ? ' future' : ''}` },
+      h('i', {}, w.done ? '✓' : w.saved ? '🛡' : ''), h('small', {}, w.name))));
+}
+function streakBox() {
+  if (!STREAK_ON) return null;
+  const s = streakInfo();
+  if (P22 === 'a') return h('p', { class: 'streak-line small' }, `🔥 ${streakLine(s)} · 이번 주 ${s.weekDays}일`);
+  if (P22 === 'b') return h('section', { class: 'streak-b' }, h('p', { class: 'small' }, `🔥 ${streakLine(s)}`), weekDots(s));
+  return h('section', { class: 'card streak-c' },
+    h('div', { class: 'streak-num' }, h('b', {}, String(s.count)), h('span', {}, '일 연속')),
+    h('div', {}, h('p', { class: 'small' }, s.todayDone ? '오늘 수업 완료 ✓' : s.count ? `오늘 하면 ${s.count + 1}일째` : '오늘 수업 하나면 1일째가 돼요'), weekDots(s),
+      s.savedThisWeek ? h('p', { class: 'small muted' }, '🛡 이번 주는 하루 빠진 날을 지켜 줬어요') : h('p', { class: 'small muted' }, '하루 빠져도 한 주에 한 번은 이어져요')));
+}
+
+// ── 알림 제안 (수업 완료 화면에서만, 첫 화면에서 권한을 묻지 않는다) ──
+// remind = { state: 'yes' | 'later' | 'never', at, time:'HH:MM' }
+// 'later'(괜찮아요)는 3일 뒤 다시 한 번, 'never'(다시 묻지 않기)는 다시 묻지 않는다. 샘플은 실제 알림을 걸지 않는다.
+function loadRemind() { try { return JSON.parse(localStorage.getItem(REMIND_KEY)) || null; } catch (_) { return null; } }
+function saveRemind(r) { localStorage.setItem(REMIND_KEY, JSON.stringify(r)); }
+function remindEnv() {
+  const ua = navigator.userAgent || '';
+  const ios = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const inApp = /KAKAOTALK|NAVER|Instagram|FBAN|FBAV|Line\//i.test(ua);
+  const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+  return { ios, inApp, standalone, android: /Android/.test(ua), push: 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window };
+}
+function remindCard() {
+  if (!STREAK_ON || ADMIN) return null;
+  const r = loadRemind();
+  if (r && (r.state === 'never' || r.state === 'yes')) return null;
+  if (r && r.state === 'later' && Date.now() - new Date(r.at).getTime() < 3 * 864e5) return null;
+  const now = new Date();
+  const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  const label = now.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+  const card = h('section', { class: 'card remind' });
+  const answer = (state) => {
+    saveRemind({ state, at: new Date().toISOString(), time });
+    logEvent('remind_offer', { choice: state });
+    if (state !== 'yes') { card.replaceChildren(h('p', { class: 'small muted' }, state === 'never' ? '알겠어요. 다시 묻지 않을게요.' : '알겠어요. 나중에 다시 여쭤볼게요.')); return; }
+    const env = remindEnv();
+    card.replaceChildren(...[
+      h('h2', {}, '🔔 매일 이 시간에 알려 드릴게요'),
+      h('p', { class: 'small' }, `휴대폰 캘린더에 매일 ${label} 알림을 넣어요. 앱 권한은 필요 없어요.`),
+      h('button', { class: 'btn', onclick: () => toast('샘플이라 아직 캘린더에 넣지 않아요') }, '📅 캘린더에 매일 알림 넣기'),
+      env.inApp ? h('p', { class: 'small muted' }, '카카오톡 등 앱 안에서 열었다면, 크롬·사파리로 열어야 캘린더가 열려요.') : null,
+      env.ios && !env.standalone ? h('p', { class: 'small muted' }, '아이폰은 공유 버튼 → "홈 화면에 추가"를 하면 앱처럼 열 수 있어요.') : null].filter(Boolean));
+  };
+  card.append(
+    h('h2', {}, '🔔 내일 이 시간에 알려 줄까요?'),
+    h('p', { class: 'small muted' }, `매일 ${label}쯤 "오늘 수업 하나 해요" 알림이 와요. 언제든 끌 수 있어요.`),
+    h('div', { class: 'stage-btns' },
+      h('button', { class: 'btn secondary', onclick: () => answer('later') }, '괜찮아요'),
+      h('button', { class: 'btn', onclick: () => answer('yes') }, '좋아요')),
+    h('button', { class: 'link-btn small', onclick: () => answer('never') }, '다시 묻지 않기'));
+  return card;
+}
+
 // ───────── 단계 기록 ─────────
 const stageById = (id) => stagesCfg.stages.find((s) => s.id === id);
 const stageRec = (id) => stageProg.stages[id];
@@ -869,6 +985,7 @@ function renderHome() {
       h('p', { class: 'muted' }, `${doneCount} / ${days.length}일 완료`),
       h('div', { class: 'meter', role: 'progressbar', 'aria-label': '전체 진도', 'aria-valuemin': 0, 'aria-valuemax': days.length, 'aria-valuenow': doneCount },
         h('i', { style: `width:${(doneCount / days.length) * 100}%` }))),
+    streakBox(),
     hero,
     reviewBox,
     h('section', { class: 'board-wrap' },
@@ -885,7 +1002,7 @@ function renderHome() {
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
       ')'),
-    P21 ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('home') }, '📤 테스트 기록 보내기') : null,
+    P21 || testerOn() ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('home') }, '📤 테스트 기록 보내기') : null,
     h('p', { class: 'credits small muted app-version' }, `앱 버전 ${APP_VERSION}${testerOn() ? ` · 🧪 테스트 참가 ${tester.code}` : ''}`));
   atHome = true;
 }
@@ -2650,7 +2767,8 @@ function renderResult() {
     ...scoreLines(results),
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
     kind === 'day' ? canDoBox(day, results) : null,
-    P21 && kind === 'day' ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('result') }, '📤 테스트 기록 보내기') : null,
+    (P21 || testerOn()) && kind === 'day' ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('result') }, '📤 테스트 기록 보내기') : null,
+    kind === 'day' && session.recorded ? remindCard() : null,
     nextMsg,
     low && reviewLeft
       ? h('section', { class: 'banner' },
@@ -3026,7 +3144,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

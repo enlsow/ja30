@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v57';
+const APP_VERSION = 'v58';
 // P1-1 보완 샘플 (승인 전 시범) — 로컬·테스트 사이트에서 주소에 ?p11 을 붙였을 때만 켜진다
 //  - 인사 맛보기에 "언제 써요" 한 줄(taster.situation)과 녹음해서 따라 말해 보기. 채점·복습 목록·말하기 기록(progress.speaks)과 무관
 const P11 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p11');
@@ -2273,8 +2273,9 @@ function tasterBox(day) {
   const early = day.n <= 10; // 히라가나를 배우는 기간 (1-10일차)
   return h('section', { class: 'card taster' },
     t.words ? h('h2', {}, early ? '🎁 오늘 글자로 읽어 봐요' : '🎁 보너스 단어') : null,
-    t.words ? h('p', { class: 'small muted' }, early ? '지금까지 배운 글자만으로 읽을 수 있는 단어예요.' : '오늘 수업에 없던 단어예요. 먼저 읽어 보고 눌러서 확인하세요.') : null,
+    !P11 && t.words ? h('p', { class: 'small muted' }, early ? '지금까지 배운 글자만으로 읽을 수 있는 단어예요.' : '오늘 수업에 없던 단어예요. 먼저 읽어 보고 눌러서 확인하세요.') : null,
     t.words ? h('div', { class: 'taster-words' }, t.words.map(wordBtn)) : null,
+    P11 && t.words ? h('p', { class: 'small muted' }, early ? '지금까지 배운 글자만으로 읽을 수 있는 단어예요.' : '오늘 수업에 없던 단어예요. 먼저 읽어 보고 눌러서 확인하세요.') : null, // 샘플: 설명 줄을 단어 아래로 (첫 단어가 더 위에 보이게)
     g ? h('h2', {}, early ? '👋 인사 맛보기' : '💬 오늘의 한마디') : null,
     g ? h('div', { class: 'taster-greet' },
       h('div', {}, h('div', { class: 'jp' }, g[0]), h('div', {}, h('b', {}, g[1]), ` · ${g[2]}`)),
@@ -2457,15 +2458,26 @@ function renderResult() {
     return;
   }
   const perfect = headline(wrong.length) === '모두 맞혔어요. 완벽해요!';
+  // P1-1 보완 샘플(?p11): 버튼은 맛보기 바로 아래에 두고 화면 아래 고정을 푼다 (고정하면 맛보기를 가림)
+  const tasterFirst = P11 && kind === 'day';
+  const actions = h('div', { class: tasterFirst ? 'footer result-actions' : 'footer' },
+    nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작`) : null,
+    // 통과 테스트에서 넘어온 영역 복습이면 바로 재시험
+    session.gateStage ? h('button', { class: 'btn', onclick: () => startGate(session.gateStage, true) }, '다시 시험 보기') : null,
+    h('button', { class: `btn${nextOpen || session.gateStage ? ' secondary' : ''}`, onclick: () => history.back() }, session.gateStage ? '테스트 안내로' : '진도판으로'),
+    kind === 'day' ? h('button', { class: 'btn secondary', onclick: () => startDay(day.n, true) }, '다시 하기') : null);
   render(h('div', { class: 'result' },
-    h('div', { class: 'emoji', 'aria-hidden': 'true' }, perfect ? '🎉' : '👏'),
+    h('div', { class: tasterFirst ? 'emoji compact' : 'emoji', 'aria-hidden': 'true' }, perfect ? '🎉' : '👏'),
     h('h1', {}, kind === 'practice' ? '복습 끝!' : `${day.n}일차 완료!`),
     h('p', { class: 'headline' }, headline(wrong.length)),
     ...activityLines(),
     ...scoreLines(results),
+    // P1-1 보완 샘플(?p11): 맛보기를 점수 바로 아래·버튼 위로 — 휴대폰에서 스크롤 없이 제목과 첫 단어가 보이게
+    P11 && kind === 'day' ? tasterBox(day) : null,
+    tasterFirst ? actions : null,
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
     kind === 'day' ? canDoBox(day, results) : null,
-    kind === 'day' ? tasterBox(day) : null,
+    !P11 && kind === 'day' ? tasterBox(day) : null,
     nextMsg,
     low && reviewLeft
       ? h('section', { class: 'banner' },
@@ -2483,12 +2495,7 @@ function renderResult() {
             r.step.tags && r.step.tags.length ? h('div', { class: 'tags' }, r.step.tags.map((t) => h('span', { class: 'tag' }, t))) : null))))
       : null,
     kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 1일·3일 뒤 수업 앞에 다시 나오고, 그때 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
-    h('div', { class: 'footer' },
-      nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작`) : null,
-      // 통과 테스트에서 넘어온 영역 복습이면 바로 재시험
-      session.gateStage ? h('button', { class: 'btn', onclick: () => startGate(session.gateStage, true) }, '다시 시험 보기') : null,
-      h('button', { class: `btn${nextOpen || session.gateStage ? ' secondary' : ''}`, onclick: () => history.back() }, session.gateStage ? '테스트 안내로' : '진도판으로'),
-      kind === 'day' ? h('button', { class: 'btn secondary', onclick: () => startDay(day.n, true) }, '다시 하기') : null)));
+    tasterFirst ? null : actions));
 }
 
 // ───────── 코스 불러오기 (단계마다 코스가 다를 수 있다) ─────────

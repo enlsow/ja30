@@ -473,3 +473,5 @@ ul.plain > li { padding: 4px 0; }
 .taster-when { margin: 6px 0 0; }
 .taster-say { margin-top: 8px; }
 .taster-say > .btn { width: 100%; }
+.footer.result-actions { position: static; margin-top: 16px; padding-top: 0; }
+.result .emoji.compact { font-size: 2rem; margin-top: 4px; }

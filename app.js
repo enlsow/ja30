@@ -61,7 +61,11 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v59';
+const APP_VERSION = 'v60';
+// P1-1 맛보기 전용 페이지 샘플 (승인 전 시범) — 로컬·테스트 사이트에서 주소에 ?p12 를 붙였을 때만, 1·3·6일차에만 켜진다
+//  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
+const P12 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p12');
+const tasterPaged = (day) => P12 && !!day && !!day.taster && [1, 3, 6].includes(day.n);
 
 
 // P1-5 (2026-12-19): 보기 3개짜리 문제에 콘텐츠의 extra(모양·소리가 비슷한 4번째 보기)가 있으면 4지선다로 보여 준다.
@@ -2281,6 +2285,21 @@ function tasterBox(day) {
     g && !early ? h('p', { class: 'small muted' }, '듣고 소리 내어 따라 말해 보세요.') : null);
 }
 
+// 맛보기 전용 페이지 (P1-1 샘플 ?p12): 제목·단어·인사가 한 화면에, 아래 버튼 하나로 완료 화면. 단어 누르기는 권하지만 강제하지 않는다
+function renderTasterPage() {
+  const { day } = session;
+  logEvent('taster', { day: day.n, what: 'page_open' });
+  const go = () => {
+    session.tasterSeen = true;
+    logEvent('taster', { day: day.n, what: 'page_next', opened: document.querySelectorAll('.taster-word[data-open]').length });
+    renderResult();
+  };
+  render(h('div', { class: 'taster-page' },
+    h('p', { class: 'small muted center' }, `${day.n}일차 수업 완료! 끝내기 전에 잠깐 맛보기`),
+    tasterBox(day),
+    h('div', { class: 'footer' }, h('button', { class: 'btn', onclick: go }, '결과 보기 ›'))));
+}
+
 function canDoBox(day, results) {
   if (!day.canDo) return null;
   const msg = h('p', { class: 'small muted', role: 'status' });
@@ -2400,6 +2419,8 @@ function activityLines() {
 
 function renderResult() {
   stopAudio();
+  // 맛보기 전용 페이지 (샘플): 완료 기록은 finishSession에서 이미 저장됐다. 한 번 보면 다시 거치지 않는다
+  if (session.kind === 'day' && tasterPaged(session.day) && !session.tasterSeen && !nothingDone()) return renderTasterPage();
   const { kind, day, results, startedAt } = session;
   const total = results.length;
   const correct = results.filter((r) => r.correct).length;
@@ -2455,7 +2476,7 @@ function renderResult() {
   }
   const perfect = headline(wrong.length) === '모두 맞혔어요. 완벽해요!';
   // 수업 결과 화면 (P1-1, 2026-12-20): 버튼은 맛보기 바로 아래에 두고 화면 아래 고정을 푼다 (고정하면 맛보기를 가림)
-  const tasterFirst = kind === 'day';
+  const tasterFirst = kind === 'day' && !tasterPaged(day); // 맛보기가 전용 페이지로 빠지면 원래 배치(버튼 화면 아래 고정)
   const actions = h('div', { class: tasterFirst ? 'footer result-actions' : 'footer' },
     nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작`) : null,
     // 통과 테스트에서 넘어온 영역 복습이면 바로 재시험
@@ -2469,7 +2490,7 @@ function renderResult() {
     ...activityLines(),
     ...scoreLines(results),
     // 맛보기를 점수 바로 아래·버튼 위로 — 휴대폰에서 스크롤 없이 제목과 첫 단어가 보이게
-    kind === 'day' ? tasterBox(day) : null,
+    tasterFirst ? tasterBox(day) : null,
     tasterFirst ? actions : null,
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
     kind === 'day' ? canDoBox(day, results) : null,

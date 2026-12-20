@@ -100,9 +100,17 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 
 ## 이벤트 기록 (기기 안에만)
 
-- `localStorage`의 `ja:events` (테스트 사이트는 `test:ja:events`). 서버로 보내지 않는다. 무작위 익명 번호(`uid`)만 쓰고 이름·이메일은 받지 않는다. 최대 5000개, 넘으면 오래된 것부터 지운다. 관리자 모드에서는 기록하지 않는다.
+- `localStorage`의 `ja:events` (테스트 사이트는 `test:ja:events`). 일반 사용자는 서버로 보내지 않는다 (아래 테스트 참가자만 예외). 무작위 익명 번호(`uid`)만 쓰고 이름·이메일은 받지 않는다. 최대 5000개, 넘으면 오래된 것부터 지운다. 관리자 모드에서는 기록하지 않는다.
 - 이벤트: `app_open`, `day_return`(처음 연 날부터 며칠째 `dayNo`, 며칠 만 `gapDays`), `course_start`, `lesson_start`, `step_answer`(정답 여부·걸린 시간 `ms`·태그), `lesson_complete`, `lesson_exit`(몇 번째 문제 `at`에서, 뒤로 `back`/앱 닫기 `close`), `review_start`, `review_complete`, `course_complete`, `gate_start`, `gate_complete`(영역별 점수), `speak_attempt`, `speak_selfcheck`(따라 말하기).
 - **보기·내보내기:** 주소 끝에 `#log` (예: `https://enlsow.github.io/ja30/#log`). 종류별 개수, 최근 50개, JSON·CSV(엑셀) 내보내기, 기록 지우기.
+- **테스트 참가자 전송 (P2-1 샘플, 2026-12-20):**
+  - 주소에 `?tester=T01`(T + 숫자 2~3자리)을 붙여 열고, 동의 창에서 "참여하고 보내기"를 고른 사람만 보낸다. 동의 뒤의 기록을 운영자 구글 시트(Apps Script 웹 앱, `TESTER_SHEET_URL`)로 보낸다.
+  - 보내는 때: 앱을 열 때, 수업·복습·테스트가 끝나거나 나갈 때, 화면이 숨겨질 때. 150개씩, 순번 `n`으로 이어 보내고, 시트 쪽에서 중복을 버린다.
+  - 참가자 정보는 `ja:tester`(테스트 사이트는 `test:ja:tester`)에 저장한다. 한 번 받으면 홈 화면 아이콘으로 열어도 이어서 보낸다. `?tester=off`로 끈다.
+  - 홈 맨 아래 "🧪 테스트 참가 T01", `#log`에 보낸 순번·오류·"지금 보내기"가 나온다.
+  - 지금은 로컬·테스트 사이트에서만 켤 수 있다. 로컬 시험은 `?endpoint=`로 받는 주소를 바꿀 수 있다.
+  - 모든 이벤트에 순번 `n`과 앱 버전 `v`가 붙는다.
+  - 받는 쪽 스크립트·설치 방법·분석 페이지는 `tools/tester-sheet/`, `tools/analyze.html`에 있다 (공개 안 함).
 
 ## 따라 쓰기
 

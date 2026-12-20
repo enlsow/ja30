@@ -431,7 +431,7 @@ ul.plain > li { padding: 4px 0; }
 
 /* 앱 안 확인 창 (브라우저 confirm 대신) */
 .modal-back { position: fixed; inset: 0; background: rgba(0, 0, 0, .45); display: grid; place-items: center; padding: 20px; z-index: 50; }
-.modal { width: 100%; max-width: 380px; }
+.modal { width: 100%; max-width: 380px; max-height: calc(100vh - 40px); overflow-y: auto; } /* 화면이 낮아도 버튼까지 스크롤해서 누를 수 있게 */
 .modal-msg { white-space: pre-line; margin: 0 0 14px; }
 .hero .daily-rule { margin: 10px 0 0; }
 

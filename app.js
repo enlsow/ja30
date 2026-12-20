@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v62';
+const APP_VERSION = 'v63';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -371,8 +371,11 @@ function logEvent(name, data) {
   if (!eventStore) loadEvents();
   // 값이 비어 있는(null·undefined·NaN) 칸은 남기지 않는다 — 기록 화면·CSV에 개발용 값이 보이지 않게
   const clean = Object.fromEntries(Object.entries(data || {}).filter(([, v]) => v != null && !(typeof v === 'number' && Number.isNaN(v))));
-  eventStore.events.push(Object.assign({ t: new Date().toISOString(), e: name }, clean));
+  // n: 기기 안 순번 (참가자 전송 때 어디까지 보냈는지 기억하는 데 쓴다), v: 앱 버전 (2026-12-20)
+  eventStore.seq = (eventStore.seq || 0) + 1;
+  eventStore.events.push(Object.assign({ t: new Date().toISOString(), e: name, n: eventStore.seq, v: APP_VERSION }, clean));
   saveEvents();
+  if (TESTER_SEND_ON.has(name)) setTimeout(() => sendTesterEvents(), 500);
 }
 
 // 앱을 열 때: app_open, 그리고 다른 날 다시 왔으면 day_return(처음 연 날부터 며칠째인지, 며칠 만인지)
@@ -405,6 +408,88 @@ function sessionInfo() {
 }
 
 window.addEventListener('pagehide', () => logExit('close'));
+
+// ───────── 테스트 참가자 전송 (P2-1 학습 지표 샘플, 2026-12-20) ─────────
+// 테스트 참가자 코드(?tester=T01)를 받고 본인이 동의했을 때만, 기기 안 기록(ja:events) 중 아직 안 보낸 것을
+// 운영자의 구글 시트(Apps Script 웹 앱)로 보낸다. 일반 사용자에게서는 아무것도 보내지 않는다.
+//  - 보내는 것: 기록의 이벤트 이름·시각·순번·앱 버전과 숫자·번호 칸 (정답 여부, 걸린 시간, 일차, 문제 번호 등)
+//  - 보내지 않는 것: 이름·연락처(애초에 없음), 녹음, 쓴 글씨, 직접 입력한 글
+//  - 지금은 로컬·테스트 사이트에서만 켤 수 있다. ?tester=off 로 끈다.
+//  - 언제: 앱을 열 때, 수업·복습·테스트가 끝나거나 중간에 나갈 때, 앱을 내릴 때(화면이 숨겨질 때)
+const TESTER_SHEET_URL = ''; // 구글 Apps Script 웹 앱 주소 (운영자가 시트를 만든 뒤 넣는다)
+const TESTER_ENDPOINT = (IS_LOCAL && P0_PARAMS.get('endpoint')) || TESTER_SHEET_URL; // 로컬 시험에서만 ?endpoint= 로 바꿔 볼 수 있다
+const TESTER_KEY = STORE_PREFIX + 'ja:tester';
+const TESTER_ALLOWED = IS_LOCAL || STORE_PREFIX === 'test:';
+const TESTER_RE = /^T\d{2,3}$/;
+const TESTER_SEND_ON = new Set(['lesson_complete', 'lesson_exit', 'review_complete', 'gate_complete', 'course_complete']);
+const TESTER_BATCH = 150; // 한 번에 보내는 개수 (앱을 내릴 때도 끝까지 가게 작게)
+let tester = null; // { code, consent: true|false|null, at, sentN, sentAt, err }
+let testerSending = false;
+
+function loadTester() {
+  try { tester = JSON.parse(localStorage.getItem(TESTER_KEY)); } catch (_) { tester = null; }
+}
+function saveTester() {
+  try { if (tester) localStorage.setItem(TESTER_KEY, JSON.stringify(tester)); else localStorage.removeItem(TESTER_KEY); } catch (_) { /* 저장 불가 */ }
+}
+const testerOn = () => TESTER_ALLOWED && !ADMIN && !!tester && tester.consent === true;
+
+// 앱을 열 때: 주소의 참가자 코드를 기억한다 (한 번 받으면 홈 화면 아이콘으로 열어도 이어서 보낸다)
+function initTester() {
+  if (!TESTER_ALLOWED || ADMIN) return;
+  loadTester();
+  const q = (P0_PARAMS.get('tester') || '').trim().toUpperCase();
+  if (q === 'OFF') { tester = null; saveTester(); return; }
+  if (TESTER_RE.test(q) && (!tester || tester.code !== q)) { tester = { code: q, consent: null, sentN: 0 }; saveTester(); }
+}
+
+// 처음 한 번: 무엇을 보내는지 보여 주고 동의를 받는다. 동의 전 기록은 보내지 않는다
+async function askTesterConsent() {
+  if (!tester || tester.consent !== null) return;
+  const ok = await askConfirm(`🧪 사용자 테스트 참가 (${tester.code})\n\n`
+    + '앱을 쓰는 동안 학습 기록을 운영자의 구글 시트로 보내요.\n'
+    + '• 보내는 것: 앱을 연 날, 수업 시작·완료·중간에 나간 문제, 정답 여부와 걸린 시간, 복습·통과 테스트 결과\n'
+    + '• 보내지 않는 것: 이름·연락처, 녹음한 목소리, 쓴 글씨\n'
+    + '• 테스트가 끝나면 보내기를 꺼요.', '참여하고 보내기', '보내지 않기');
+  if (!eventStore) loadEvents();
+  tester.consent = ok;
+  tester.at = new Date().toISOString();
+  tester.sentN = eventStore.seq || 0; // 동의한 다음 기록부터 보낸다
+  saveTester();
+  renderHome();
+}
+
+async function sendTesterEvents() {
+  if (TESTER_ALLOWED && !ADMIN) loadTester(); // 다른 탭에서 끄거나 바꿨을 수 있으니 저장된 값으로 다시 확인
+  if (!testerOn() || !TESTER_ENDPOINT || testerSending || !navigator.onLine) return;
+  if (!eventStore) loadEvents();
+  const pending = eventStore.events.filter((ev) => typeof ev.n === 'number' && ev.n > (tester.sentN || 0)).slice(0, TESTER_BATCH);
+  if (!pending.length) return;
+  testerSending = true;
+  let more = false;
+  try {
+    // text/plain으로 보내야 브라우저가 사전 확인(CORS preflight) 없이 바로 보낸다
+    const res = await fetch(TESTER_ENDPOINT, {
+      method: 'POST', keepalive: true, headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify({ tester: tester.code, uid: eventStore.uid, v: APP_VERSION, events: pending }),
+    });
+    const r = await res.json();
+    if (r && r.ok) {
+      tester.sentN = Math.max(tester.sentN || 0, Number(r.last) || 0);
+      tester.sentAt = new Date().toISOString();
+      tester.err = null;
+      more = eventStore.events.some((ev) => typeof ev.n === 'number' && ev.n > tester.sentN);
+    } else tester.err = (r && r.err) || '응답 이상';
+  } catch (e) {
+    tester.err = '보내기 실패 (인터넷 연결 확인)';
+  } finally {
+    testerSending = false;
+    saveTester();
+  }
+  if (more) setTimeout(() => sendTesterEvents(), 300);
+}
+
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') sendTesterEvents(); });
 
 // ───────── 단계 기록 ─────────
 const stageById = (id) => stagesCfg.stages.find((s) => s.id === id);
@@ -724,7 +809,7 @@ function renderHome() {
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
       ')'),
-    h('p', { class: 'credits small muted app-version' }, `앱 버전 ${APP_VERSION}`));
+    h('p', { class: 'credits small muted app-version' }, `앱 버전 ${APP_VERSION}${testerOn() ? ` · 🧪 테스트 참가 ${tester.code}` : ''}`));
   atHome = true;
 }
 
@@ -2899,7 +2984,11 @@ function renderLog() {
       h('button', { class: 'close', 'aria-label': '홈으로', onclick: leave }, '‹'),
       h('b', { class: 'screen-title' }, '기록 보기')),
     h('section', { class: 'card' },
-      h('p', { class: 'small muted' }, '이 기기 안에만 있는 기록이에요. 어디로도 보내지 않아요. 이름·이메일은 기록하지 않고 아래의 무작위 번호만 써요.'),
+      testerOn()
+        ? h('p', { class: 'small muted' }, `🧪 테스트 참가 ${tester.code}: 동의한 뒤의 기록을 운영자의 구글 시트로 보내고 있어요. 이름·이메일·녹음·쓴 글씨는 보내지 않아요.`)
+        : h('p', { class: 'small muted' }, '이 기기 안에만 있는 기록이에요. 어디로도 보내지 않아요. 이름·이메일은 기록하지 않고 아래의 무작위 번호만 써요.'),
+      testerOn() ? h('p', { class: 'small' }, `보낸 기록: ${tester.sentN || 0}번까지${tester.sentAt ? ` · 마지막 ${new Date(tester.sentAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}${tester.err ? ` · ⚠️ ${tester.err}` : ''}${TESTER_ENDPOINT ? '' : ' · ⚠️ 받을 시트 주소가 아직 없어요'}`) : null,
+      testerOn() ? h('button', { class: 'btn secondary', onclick: async () => { await sendTesterEvents(); renderLog(); } }, '지금 보내기') : null,
       h('p', { class: 'small' }, `익명 번호: ${eventStore.uid}`),
       h('p', { class: 'small' }, `기록 ${evs.length}개${evs.length ? ` · ${evs[0].t.slice(0, 10)} ~ ${evs[evs.length - 1].t.slice(0, 10)}` : ''} (최대 ${EVENT_MAX}개, 넘으면 오래된 것부터 지워져요)`),
       ADMIN ? h('p', { class: 'small muted' }, '관리자 모드에서는 기록하지 않아요.') : null),
@@ -2990,10 +3079,12 @@ async function boot() {
 
   await Promise.all([loadAudioIndex(), loadStrokes()]);
   saveStageProgress();
+  initTester();
   logAppOpen();
   if (location.hash === '#log') { history.replaceState({ log: true }, ''); return renderLog(); }
   history.replaceState({ home: true }, '');
   renderHome();
+  askTesterConsent().then(() => sendTesterEvents());
 }
 
 boot();

@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v70';
+const APP_VERSION = 'v71';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -328,9 +328,10 @@ function loadProgress() {
   return p;
 }
 
-function saveProgress() {
+function saveProgress(fromSync) {
   if (ADMIN) return;
   try { localStorage.setItem(progressKey(course.id), JSON.stringify(progress)); } catch (_) { /* 저장 불가(개인정보 보호 모드 등) */ }
+  if (!fromSync) scheduleSync(); // 로그인했으면 잠시 뒤 계정에도 저장 (테스트 사이트만)
 }
 
 // ───────── 이벤트 기록 (기기 안에만) ─────────
@@ -771,22 +772,119 @@ function progressSummary(p) {
   const done = Object.keys(p.completed || {}).map(Number).filter((n) => days.some((d) => d.n === n));
   return { done: done.length, last: done.length ? Math.max(...done) : 0, review: Object.keys(p.review || {}).length };
 }
-// 샘플용 가짜 계정 진도: 이 기기보다 3일 더 간 다른 기기 (1일차는 이 기기와 겹치게)
-function fakeAccountProgress() {
-  const p = freshProgress();
-  const mine = progressSummary(progress);
-  const upTo = Math.min(days.length, Math.max(5, mine.last + 3));
-  const t0 = Date.now() - upTo * 864e5;
-  for (let n = 1; n <= upTo; n++) {
-    const at = new Date(t0 + n * 864e5).toISOString();
-    p.completed[n] = { firstAt: at, at, correct: 6, total: 8, best: 7, plays: 1 };
+// ── 실제 로그인·동기화 (테스트 사이트·로컬만, 2026-12-20) ──
+// Supabase(카카오·구글). 주소·공개 키는 공개용이라 코드에 둔다 (비밀 키·DB 비밀번호는 절대 넣지 않는다).
+// 계정에는 진도(끝낸 일차·복습 목록·점수)만 저장한다. 녹음·쓴 글씨·학습 기록(이벤트)은 올리지 않는다.
+const SB_URL = 'https://dktdwjxrnoqkuhjkmtkg.supabase.co';
+const SB_KEY = 'sb_publishable_JyV4kHmjI8-KslDFX5mgUA_W0i6lU4e';
+const ACCOUNT_ON = IS_LOCAL || STORE_PREFIX === 'test:';
+const AUTH_KEY = STORE_PREFIX + 'ja:auth';
+let auth = null; // { access_token, refresh_token, expires_at(초), provider, name, syncedAt }
+let authJustReturned = null; // 로그인하고 막 돌아왔을 때 { ok } 또는 { error }
+try { auth = JSON.parse(localStorage.getItem(AUTH_KEY)); } catch (_) { auth = null; }
+if (!ACCOUNT_ON || !auth || !auth.refresh_token) auth = null;
+const saveAuth = () => { try { auth ? localStorage.setItem(AUTH_KEY, JSON.stringify(auth)) : localStorage.removeItem(AUTH_KEY); } catch (_) { /* 저장 불가 */ } };
+const providerName = (p) => (p === 'kakao' ? '카카오' : p === 'google' ? '구글' : '계정');
+const remoteKey = () => progressKey(course.id).slice(STORE_PREFIX.length); // 계정 안에서는 'ja30:progress'
+
+// 로그인 뒤 돌아온 주소(#access_token=… 또는 ?error=…)를 읽고 주소에서 지운다. boot 맨 앞에서 부른다.
+function takeAuthFromUrl() {
+  if (!ACCOUNT_ON) return;
+  const hp = new URLSearchParams(location.hash.slice(1));
+  const err = hp.get('error_description') || hp.get('error') || P0_PARAMS.get('error_description') || P0_PARAMS.get('error');
+  if (!hp.get('access_token') && !err) return;
+  if (hp.get('access_token')) {
+    auth = {
+      access_token: hp.get('access_token'),
+      refresh_token: hp.get('refresh_token'),
+      expires_at: Number(hp.get('expires_at')) || Math.floor(Date.now() / 1000) + Number(hp.get('expires_in') || 3600),
+      provider: sessionStorage.getItem('ja:authProvider') || '',
+      name: '',
+      syncedAt: null,
+    };
+    saveAuth();
+    authJustReturned = { ok: true };
+  } else authJustReturned = { error: err };
+  sessionStorage.removeItem('ja:authProvider');
+  history.replaceState(null, '', location.pathname);
+}
+
+function startLogin(provider) {
+  logEvent('account', { what: 'login_start', provider });
+  sessionStorage.setItem('ja:authProvider', provider);
+  const back = location.origin + location.pathname; // Supabase에 등록한 돌아올 주소와 같아야 한다
+  location.href = `${SB_URL}/auth/v1/authorize?provider=${provider}&redirect_to=${encodeURIComponent(back)}`;
+}
+
+// 토큰이 곧 끝나면 새로 받는다. 실패하면(로그아웃됨 등) 로그인을 풀고 null.
+async function authToken() {
+  if (!auth) return null;
+  if (auth.expires_at - 60 > Date.now() / 1000) return auth.access_token;
+  const res = await fetch(`${SB_URL}/auth/v1/token?grant_type=refresh_token`, {
+    method: 'POST', headers: { apikey: SB_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ refresh_token: auth.refresh_token }),
+  });
+  if (!res.ok) {
+    if (res.status >= 400 && res.status < 500) { auth = null; saveAuth(); }
+    throw new Error(`token HTTP ${res.status}`);
   }
-  p.review = { 'd02-s03': { tags: ['히라가나'], streak: 0, wrongAt: new Date(t0 + 2 * 864e5).toISOString(), due: studyDate() } };
-  return p;
+  const j = await res.json();
+  Object.assign(auth, { access_token: j.access_token, refresh_token: j.refresh_token, expires_at: j.expires_at || Math.floor(Date.now() / 1000) + (j.expires_in || 3600) });
+  saveAuth();
+  return auth.access_token;
+}
+
+async function sb(path, opt = {}) {
+  const token = await authToken();
+  if (!token) throw new Error('로그인 안 됨');
+  const res = await fetch(SB_URL + path, Object.assign({}, opt, {
+    headers: Object.assign({ apikey: SB_KEY, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, opt.headers || {}),
+  }));
+  if (!res.ok) throw new Error(`${path.split('?')[0]} HTTP ${res.status}`);
+  return res.status === 204 ? null : res.json().catch(() => null);
+}
+
+async function loadAccountName() {
+  const u = await sb('/auth/v1/user');
+  const md = (u && u.user_metadata) || {};
+  auth.name = md.nickname || md.name || md.full_name || md.preferred_username || '';
+  if (!auth.provider) auth.provider = (u && u.app_metadata && u.app_metadata.provider) || '';
+  saveAuth();
+}
+async function pullRemote() {
+  const rows = await sb('/rest/v1/progress?select=data');
+  const data = (rows && rows[0] && rows[0].data) || {};
+  const p = data[remoteKey()];
+  return p && p.v === 1 && p.courseId === course.id ? p : null;
+}
+async function pushRemote(p) {
+  const rows = await sb('/rest/v1/progress?select=data');
+  const data = Object.assign({}, rows && rows[0] && rows[0].data, { [remoteKey()]: p });
+  await sb('/rest/v1/progress', {
+    method: 'POST', headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+    body: JSON.stringify({ data, updated_at: new Date().toISOString() }),
+  });
+}
+// 동기화: 계정 진도를 받아 이 기기와 합치고, 합친 것을 이 기기와 계정 양쪽에 저장한다 (어느 쪽도 지우지 않음).
+async function syncNow() {
+  const remote = await pullRemote();
+  const merged = remote ? mergeProgress(progress, remote) : progress;
+  progress = merged;
+  saveProgress(true);
+  await pushRemote(merged);
+  auth.syncedAt = new Date().toISOString();
+  saveAuth();
+}
+let syncTimer = null;
+function scheduleSync() {
+  if (!auth || ADMIN) return;
+  clearTimeout(syncTimer);
+  syncTimer = setTimeout(() => syncNow().catch((e) => console.warn('[동기화 실패]', e)), 3000);
 }
 
 function renderAccount() {
   session = null;
+  if (auth) return renderAccountIn();
   render(
     h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: () => renderHome() }, '‹ 홈')),
     h('section', { class: 'card account' },
@@ -794,30 +892,49 @@ function renderAccount() {
       h('p', {}, '로그인하면 진도가 계정에 저장돼요. 휴대폰을 바꾸거나 다른 기기에서도 이어서 할 수 있어요.'),
       h('p', { class: 'small muted' }, '로그인은 선택이에요. 안 해도 지금처럼 이 기기에서 계속 쓸 수 있어요.'),
       h('div', { class: 'account-btns' },
-        h('button', { class: 'btn big', onclick: () => accountLogin('kakao') }, '카카오로 계속하기'),
-        h('button', { class: 'btn big secondary', onclick: () => accountLogin('google') }, '구글로 계속하기')),
+        h('button', { class: 'btn big', onclick: () => startLogin('kakao') }, '카카오로 계속하기'),
+        h('button', { class: 'btn big secondary', onclick: () => startLogin('google') }, '구글로 계속하기')),
       h('button', { class: 'link-btn small', onclick: () => renderHome() }, '나중에 할게요'),
       h('p', { class: 'small muted' }, '받는 정보: 로그인 번호와 닉네임만. 저장하는 것: 진도(끝낸 일차·복습 목록·점수). 녹음·쓴 글씨·학습 기록은 올리지 않아요.'),
       h('p', { class: 'small muted' }, '만 14세 미만은 보호자와 함께 로그인해 주세요. ',
-        h('button', { class: 'link-btn small', onclick: () => toast('샘플이라 아직 처리방침 페이지가 없어요') }, '개인정보처리방침')),
-      h('p', { class: 'small muted' }, '🧪 샘플: 실제로 로그인하지 않아요.')));
+        h('button', { class: 'link-btn small', onclick: () => toast('테스트 중이라 아직 처리방침 페이지가 없어요') }, '개인정보처리방침')),
+      h('p', { class: 'small muted' }, '🧪 테스트: 실제로 로그인하고 진도를 계정에 저장해요.')));
 }
 
-function accountLogin(provider) {
-  logEvent('account_sample', { what: 'login', provider });
-  const remote = P23 === 'empty' ? freshProgress() : fakeAccountProgress();
+// 로그인하고 막 돌아왔을 때: 계정 진도를 받아 와서 옮기기 확인 화면
+async function accountReturned() {
+  if (authJustReturned.error) {
+    logEvent('account', { what: 'login_fail', error: String(authJustReturned.error).slice(0, 80) });
+    renderAccount();
+    return toast(`로그인하지 못했어요: ${authJustReturned.error}`);
+  }
+  render(h('p', { class: 'muted center' }, '계정 진도를 불러오는 중…'));
+  let remote;
+  try {
+    await loadAccountName();
+    remote = await pullRemote();
+  } catch (e) {
+    console.warn('[계정 불러오기 실패]', e);
+    renderHome();
+    return toast('계정 진도를 불러오지 못했어요. 인터넷 연결을 확인하고 ☁️에서 다시 해 주세요');
+  }
+  logEvent('account', { what: 'login', provider: auth.provider, remote: remote ? progressSummary(remote).done : 0 });
+  renderMoveConfirm(remote);
+}
+
+function renderMoveConfirm(remote) {
   const mine = progressSummary(progress);
-  const theirs = progressSummary(remote);
-  const merged = progressSummary(mergeProgress(progress, remote));
-  const who = provider === 'kakao' ? '카카오' : '구글';
+  const theirs = remote ? progressSummary(remote) : { done: 0, review: 0 };
+  const merged = progressSummary(remote ? mergeProgress(progress, remote) : progress);
   const row = (label, s, strong) => h('div', { class: `move-row${strong ? ' strong' : ''}` },
     h('span', {}, label), h('b', {}, `${s.done}일 완료`), h('span', { class: 'small muted' }, `복습 ${s.review}문제`));
   const empty = !theirs.done && !theirs.review;
+  const cancel = () => { logEvent('account', { what: 'cancel' }); auth = null; saveAuth(); toast('로그인을 취소했어요. 이 기기 진도는 그대로예요'); renderHome(); };
   render(
-    h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: () => renderAccount() }, '‹ 뒤로')),
+    h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: cancel }, '‹ 취소')),
     h('section', { class: 'card account' },
       h('h2', {}, empty ? '이 기기 진도를 계정에 올릴게요' : '두 곳의 진도를 합칠게요'),
-      h('p', { class: 'small muted' }, `${who} 계정으로 로그인했어요 (샘플).`),
+      h('p', { class: 'small muted' }, `${providerName(auth.provider)} 계정${auth.name ? ` (${auth.name})` : ''}으로 로그인했어요.`),
       h('div', { class: 'move-table' },
         row('📱 이 기기', mine),
         empty ? h('div', { class: 'move-row' }, h('span', {}, '☁️ 계정'), h('b', {}, '비어 있음'), h('span', {})) : row('☁️ 계정 (다른 기기)', theirs),
@@ -825,12 +942,58 @@ function accountLogin(provider) {
       empty ? h('p', { class: 'small' }, '이 기기의 진도를 그대로 계정에 저장해요.')
         : h('p', { class: 'small' }, '어느 쪽에서든 끝낸 일차는 끝낸 걸로, 점수는 높은 쪽으로 맞춰요. 어느 쪽 진도도 지우지 않아요.'),
       h('div', { class: 'stage-btns' },
-        h('button', { class: 'btn secondary', onclick: () => renderAccount() }, '취소'),
-        h('button', { class: 'btn', onclick: () => {
-          logEvent('account_sample', { what: empty ? 'upload' : 'merge', provider });
-          toast('샘플이라 실제로 저장하지 않았어요');
+        h('button', { class: 'btn secondary', onclick: cancel }, '취소'),
+        h('button', { class: 'btn', onclick: async (ev) => {
+          ev.target.disabled = true;
+          try { await syncNow(); } catch (e) {
+            console.warn('[동기화 실패]', e);
+            ev.target.disabled = false;
+            return toast('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요');
+          }
+          logEvent('account', { what: empty ? 'upload' : 'merge', provider: auth.provider });
+          toast('✅ 계정에 저장했어요. 이제 다른 기기에서도 이어서 할 수 있어요');
           renderHome();
         } }, empty ? '올리고 이어 하기' : '합쳐서 이어 하기'))));
+}
+
+// 로그인된 상태의 계정 화면: 지금 동기화 / 로그아웃 / 계정 진도 지우기
+function renderAccountIn() {
+  const s = progressSummary(progress);
+  const when = auth.syncedAt ? new Date(auth.syncedAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : '아직 안 함';
+  const busy = async (ev, fn) => { ev.target.disabled = true; try { await fn(); } finally { ev.target.disabled = false; } };
+  render(
+    h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: () => renderHome() }, '‹ 홈')),
+    h('section', { class: 'card account' },
+      h('h2', {}, '☁️ 진도 지키는 중'),
+      h('p', {}, `${providerName(auth.provider)} 계정${auth.name ? ` (${auth.name})` : ''}으로 로그인했어요.`),
+      h('p', { class: 'small muted' }, `이 기기 진도: ${s.done}일 완료 · 복습 ${s.review}문제 · 마지막 저장 ${when}`),
+      h('p', { class: 'small muted' }, '수업을 끝낼 때마다 계정에 자동으로 저장돼요.'),
+      h('div', { class: 'account-btns' },
+        h('button', { class: 'btn', onclick: (ev) => busy(ev, async () => {
+          try { await syncNow(); logEvent('account', { what: 'sync' }); toast('✅ 계정과 맞췄어요'); renderAccountIn(); } catch (e) {
+            console.warn('[동기화 실패]', e);
+            if (!auth) { toast('로그인이 끝났어요. 다시 로그인해 주세요'); return renderAccount(); }
+            toast('맞추지 못했어요. 인터넷 연결을 확인해 주세요');
+          }
+        }) }, '🔄 지금 계정과 맞추기'),
+        h('button', { class: 'btn secondary', onclick: () => {
+          logEvent('account', { what: 'logout' });
+          fetch(`${SB_URL}/auth/v1/logout`, { method: 'POST', headers: { apikey: SB_KEY, Authorization: `Bearer ${auth.access_token}` } }).catch(() => {});
+          auth = null; saveAuth();
+          toast('로그아웃했어요. 이 기기 진도는 그대로예요');
+          renderHome();
+        } }, '로그아웃')),
+      h('button', { class: 'link-btn small', onclick: (ev) => busy(ev, async () => {
+        if (!confirm('계정에 저장된 진도를 지울까요?\n이 기기 진도는 그대로 남아요. 지운 계정 진도는 되돌릴 수 없어요.')) return;
+        try {
+          await sb('/rest/v1/progress?user_id=not.is.null', { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+          logEvent('account', { what: 'delete' });
+          auth = null; saveAuth();
+          toast('계정 진도를 지우고 로그아웃했어요');
+          renderHome();
+        } catch (e) { console.warn('[지우기 실패]', e); toast('지우지 못했어요. 인터넷 연결을 확인해 주세요'); }
+      }) }, '계정에 저장된 진도 지우기'),
+      h('p', { class: 'small muted' }, '🧪 테스트 사이트에서만 보이는 기능이에요.')));
 }
 
 // ───────── 단계 기록 ─────────
@@ -1152,7 +1315,7 @@ function renderHome() {
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
       ')'),
-    P23 ? h('button', { class: 'btn secondary send-log-btn', onclick: () => renderAccount() }, '☁️ 진도 지키기 (로그인)') : null,
+    ACCOUNT_ON && (P23 || auth) ? h('button', { class: 'btn secondary send-log-btn', onclick: () => renderAccount() }, auth ? '☁️ 진도 지키는 중' : '☁️ 진도 지키기 (로그인)') : null,
     P21 || testerOn() ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('home') }, '📤 테스트 기록 보내기') : null,
     h('p', { class: 'credits small muted app-version' }, `앱 버전 ${APP_VERSION}${testerOn() ? ` · 🧪 테스트 참가 ${tester.code}` : ''}`));
   atHome = true;
@@ -3295,7 +3458,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer', 'remind_calendar', 'account_sample'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer', 'remind_calendar', 'account_sample', 'account'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));
@@ -3406,6 +3569,7 @@ async function fetchJson(path) {
 }
 
 async function boot() {
+  takeAuthFromUrl(); // 로그인하고 돌아온 주소면 토큰을 읽고 주소에서 지운다
   render(h('p', { class: 'muted center' }, '불러오는 중…'));
   try {
     stagesCfg = await fetchJson('content/stages.json');
@@ -3430,7 +3594,11 @@ async function boot() {
   logAppOpen();
   if (location.hash === '#log') { history.replaceState({ log: true }, ''); return renderLog(); }
   history.replaceState({ home: true }, '');
-  renderHome();
+  if (authJustReturned) accountReturned();
+  else {
+    renderHome();
+    if (auth && !ADMIN) syncNow().catch((e) => console.warn('[동기화 실패]', e));
+  }
   askTesterConsent().then(() => sendTesterEvents());
 }
 

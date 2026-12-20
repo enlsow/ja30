@@ -464,3 +464,6 @@ ul.plain > li { padding: 4px 0; }
 .hint-steps:empty { display: none; }
 .hint.answer { border-left-color: var(--muted); }
 .opt.dropped { opacity: .3; text-decoration: line-through; }
+
+/* 2차 테스트 샘플 (?p2): 수업 진행 숫자를 더 잘 보이게 — 기존 색만 사용 */
+.topbar .count.strong { color: var(--fg); font-weight: 700; font-size: .95rem; }

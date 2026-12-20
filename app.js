@@ -59,6 +59,12 @@ const p0Fail = p0Rule('fail');
 const p0Slow = p0Rule('slow');
 let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
 
+// 2차 테스트 샘플 (승인 전 시범) — 로컬·테스트 사이트에서 주소에 ?p2 를 붙였을 때만 켜진다
+//  - 쓰기·따라 말하기를 실제로 했는지/스스로 확인만 했는지/건너뛰었는지 나눠 세고, 결과 화면에 실제로 한 것만 "했어요"로 보여 준다
+//  - 쓰기 빈 칸 잠금을 화면이 그려지기 전에 바로 건다 (전에는 다음 화면 순간까지 잠깐 눌릴 수 있었다)
+//  - 수업 화면 진행 숫자를 더 눈에 띄게
+const P2 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p2');
+
 // P1-5 (2026-12-19): 보기 3개짜리 문제에 콘텐츠의 extra(모양·소리가 비슷한 4번째 보기)가 있으면 4지선다로 보여 준다.
 // 원래 문제(items·answer)는 그대로 두고 화면용 사본만 만든다. 통과 테스트는 원래 보기 그대로
 function withExtra(step) {
@@ -1207,7 +1213,7 @@ function renderStep() {
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i },
         h('i', { style: `width:${pct}%` })),
       // 진행 숫자. 전체 수 = 시작할 때 정해진 문제 수 (틀려도 늘지 않음 — 틀린 문제는 다음 복습으로)
-      h('span', { class: 'count', 'aria-label': `${session.i + 1}번째 문제, 전체 ${session.items.length}개` }, `${session.i + 1} / ${session.items.length}`)),
+      h('span', { class: P2 ? 'count strong' : 'count', 'aria-label': `${session.i + 1}번째 문제, 전체 ${session.items.length}개` }, `${session.i + 1} / ${session.items.length}`)),
     adminBar,
     h('div', { class: 'step' },
       h('div', { class: 'step-meta small muted' },
@@ -1439,7 +1445,16 @@ function renderSpeak(step, api) {
     logEvent('speak_selfcheck', Object.assign(sessionInfo(), { step: step.id, result }, extra));
   };
   let micState = { tries: 0, mic: 'ok' };
-  api.action.onclick = () => { if (!decided) { decided = true; save('skip', micState); } goNext(); };
+  let said = false; // '비슷해요'를 눌렀는지
+  api.action.onclick = () => {
+    if (!decided) { decided = true; save('skip', micState); }
+    if (P2) {
+      // said: 녹음하고 '비슷해요' · recorded: 녹음만 하고 넘어감 · nomic: 마이크를 못 써서 넘어감 · skipped: 녹음 없이 건너뜀
+      const status = said ? 'said' : micState.tries > 0 ? 'recorded' : micState.mic !== 'ok' ? 'nomic' : 'skipped';
+      (session.speakLog = session.speakLog || []).push({ step: step.id, status });
+    }
+    goNext();
+  };
   return speakPanel({
     audio: step.audio,
     say: step.say,
@@ -1454,6 +1469,7 @@ function renderSpeak(step, api) {
       if (result === 'retry') return save('retry', micState);
       if (decided) return;
       decided = true;
+      said = true;
       save('similar', micState);
       toContinue();
       api.action.focus({ preventScroll: true });
@@ -2074,7 +2090,8 @@ function renderWriting(note) {
     gateBtn.disabled = !ok;
     if (gateMsg) gateMsg.textContent = ok ? '' : `글자를 써야 넘어갈 수 있어요 (${minStrokes}획 이상)`;
   };
-  const gated = (b) => { gateBtn = b; requestAnimationFrame(updateGate); return b; };
+  const gated = (b) => { gateBtn = b; if (P2) updateGate(); requestAnimationFrame(updateGate); return b; };
+  let lastCheck = null; // 마지막 '다 썼어요'의 대략 비교 결과 (2차 샘플: 실제로 쓴 것과 스스로 확인만 한 것 구분)
 
   // P1-3 (2026-12-19): 본보기와 대략 비교 — 쓰는 순서대로 획끼리 맞대어(각 획을 같은 수의 점으로 나눠) 평균 거리를 잰다.
   // 획 수가 다르면 "획 수가 달라요". 획 모양·방향·순서가 크게 다르면 그 획은 안 맞는 것으로 친다. 손글씨 인식이 아니라 대략적인 참고
@@ -2143,7 +2160,13 @@ function renderWriting(note) {
   };
 
   const nextWord = () => {
-    wr.done++;
+    if (P2) {
+      // match: 본보기와 비슷하게 씀 · self: 썼지만 본보기와 달라 스스로 맞다고 함 · empty: 획이 모자람(잠금이 있어 보통은 없음)
+      const status = realLines().length < minStrokes ? 'empty' : lastCheck && lastCheck.ok ? 'match' : 'self';
+      (wr.log = wr.log || []).push({ word, status });
+      logEvent('write_result', { word, status });
+      if (status !== 'empty') wr.done++;
+    } else wr.done++;
     wr.i++;
     if (wr.i < wr.words.length) renderWriting();
     else { window.removeEventListener('resize', padResize); padResize = null; renderResult(); }
@@ -2172,6 +2195,7 @@ function renderWriting(note) {
     noteEl.textContent = '흐린 색이 본보기, 진한 색이 내가 쓴 글씨예요.';
     {
       const r = roughCheck();
+      lastCheck = r;
       if (r) {
         phaseEl.textContent = r.ok ? '본보기와 비슷하게 썼어요 👍' : r.strokes !== needStrokes ? `획 수가 달라요 (${r.strokes}획 / 본보기 ${needStrokes}획)` : '본보기와 조금 달라요. 겹쳐 보고 확인해 보세요';
         noteEl.textContent = r.strokes === needStrokes ? `본보기와 비슷한 획 ${r.good}/${needStrokes} · 흐린 색이 본보기, 진한 색이 내 글씨예요` : '번호 순서대로 한 획씩 써 보세요. 흐린 색이 본보기, 진한 색이 내 글씨예요';
@@ -2192,7 +2216,9 @@ function renderWriting(note) {
       note.next ? btn('다음 글자 ›', '', note.next) : btn('노트로', 'secondary', () => history.back()));
   };
 
-  const skip = () => { if (padResize) window.removeEventListener('resize', padResize); padResize = null; renderResult(); };
+  const skip = () => {
+    if (P2) for (const w of wr.words.slice(wr.i)) { (wr.log = wr.log || []).push({ word: w, status: 'skipped' }); logEvent('write_result', { word: w, status: 'skipped' }); }
+    if (padResize) window.removeEventListener('resize', padResize); padResize = null; renderResult(); };
   render(
     note
       ? h('div', { class: 'topbar' },
@@ -2304,6 +2330,31 @@ function scoreLines(results) {
   ];
 }
 
+// 2차 샘플: 결과 화면의 쓰기·말하기 통계 — 실제로 한 것, 스스로 확인만 한 것, 건너뛴 것을 나눠 보여 준다
+function activityLines() {
+  const parts = (pairs) => pairs.filter(([, n]) => n).map(([t, n]) => `${t} ${n}`).join(' · ');
+  const out = [];
+  const wl = session.writing && session.writing.log;
+  if (wl && wl.length) {
+    const c = (s) => wl.filter((x) => x.status === s).length;
+    const did = c('match') + c('self');
+    out.push(h('p', { class: 'muted small' }, did
+      ? `✍️ 틀린 단어 ${wl.length}개 중 ${did}개를 직접 썼어요 (${parts([['본보기와 비슷', c('match')], ['스스로 확인', c('self')]])})`
+      : `✍️ 틀린 단어 ${wl.length}개 쓰기를 모두 건너뛰었어요`,
+    did && c('skipped') + c('empty') ? ` · 건너뜀 ${c('skipped') + c('empty')}개` : ''));
+  }
+  const sl = session.speakLog;
+  if (sl && sl.length) {
+    const c = (s) => sl.filter((x) => x.status === s).length;
+    const did = c('said') + c('recorded');
+    out.push(h('p', { class: 'muted small' }, did
+      ? `🎤 따라 말하기 ${sl.length}개 중 ${did}개를 녹음했어요 (${parts([['비슷해요 확인', c('said')], ['녹음만', c('recorded')]])})`
+      : `🎤 따라 말하기 ${sl.length}개를 모두 건너뛰었어요`,
+    did && c('skipped') ? ` · 건너뜀 ${c('skipped')}개` : '', c('nomic') ? ` · 마이크를 못 써서 넘어감 ${c('nomic')}개` : ''));
+  }
+  return out;
+}
+
 function renderResult() {
   stopAudio();
   const { kind, day, results, startedAt } = session;
@@ -2355,7 +2406,8 @@ function renderResult() {
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
     kind === 'day' ? canDoBox(day, results) : null,
     kind === 'day' ? tasterBox(day) : null,
-    session.writing && session.writing.done ? h('p', { class: 'muted small' }, `✍️ 틀린 단어 ${session.writing.done}개를 직접 써 봤어요`) : null,
+    P2 ? activityLines() : null,
+    P2 ? null :     session.writing && session.writing.done ? h('p', { class: 'muted small' }, `✍️ 틀린 단어 ${session.writing.done}개를 직접 써 봤어요`) : null,
     nextMsg,
     low && reviewLeft
       ? h('section', { class: 'banner' },
@@ -2736,7 +2788,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

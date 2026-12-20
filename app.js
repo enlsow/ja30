@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v60';
+const APP_VERSION = 'v61';
 // P1-1 맛보기 전용 페이지 샘플 (승인 전 시범) — 로컬·테스트 사이트에서 주소에 ?p12 를 붙였을 때만, 1·3·6일차에만 켜진다
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const P12 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p12');
@@ -2295,7 +2295,7 @@ function renderTasterPage() {
     renderResult();
   };
   render(h('div', { class: 'taster-page' },
-    h('p', { class: 'small muted center' }, `${day.n}일차 수업 완료! 끝내기 전에 잠깐 맛보기`),
+    h('p', { class: 'small muted center' }, nothingDone() ? `${day.n}일차 맛보기` : `${day.n}일차 수업 완료! 끝내기 전에 잠깐 맛보기`),
     tasterBox(day),
     h('div', { class: 'footer' }, h('button', { class: 'btn', onclick: go }, '결과 보기 ›'))));
 }
@@ -2419,8 +2419,8 @@ function activityLines() {
 
 function renderResult() {
   stopAudio();
-  // 맛보기 전용 페이지 (샘플): 완료 기록은 finishSession에서 이미 저장됐다. 한 번 보면 다시 거치지 않는다
-  if (session.kind === 'day' && tasterPaged(session.day) && !session.tasterSeen && !nothingDone()) return renderTasterPage();
+  // 맛보기 전용 페이지 (샘플): 완료 기록과 상관없이 나온다 (문제를 안 풀고 결과로 가도). 완료 기록은 finishSession에서 이미 저장됐다(0/0이면 저장 안 함). 한 번 보면 다시 거치지 않는다
+  if (session.kind === 'day' && tasterPaged(session.day) && !session.tasterSeen) return renderTasterPage();
   const { kind, day, results, startedAt } = session;
   const total = results.length;
   const correct = results.filter((r) => r.correct).length;

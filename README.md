@@ -101,7 +101,7 @@ powershell -ExecutionPolicy Bypass -File tools\serve.ps1
 ## 이벤트 기록 (기기 안에만)
 
 - `localStorage`의 `ja:events` (테스트 사이트는 `test:ja:events`). 일반 사용자는 서버로 보내지 않는다 (아래 테스트 참가자만 예외). 무작위 익명 번호(`uid`)만 쓰고 이름·이메일은 받지 않는다. 최대 5000개, 넘으면 오래된 것부터 지운다. 관리자 모드에서는 기록하지 않는다.
-- 이벤트: `app_open`, `day_return`(처음 연 날부터 며칠째 `dayNo`, 며칠 만 `gapDays`), `course_start`, `lesson_start`, `step_answer`(정답 여부·걸린 시간 `ms`·태그), `lesson_complete`, `lesson_exit`(몇 번째 문제 `at`에서, 뒤로 `back`/앱 닫기 `close`), `review_start`, `review_complete`, `course_complete`, `gate_start`, `gate_complete`(영역별 점수), `speak_attempt`, `speak_selfcheck`(따라 말하기).
+- 이벤트: `app_open`, `day_return`(처음 연 날부터 며칠째 `dayNo`, 며칠 만 `gapDays`), `course_start`, `lesson_start`, `step_answer`(정답 여부·걸린 시간 `ms`·태그), `lesson_complete`, `lesson_exit`(몇 번째 문제 `at`에서, 뒤로 `back`/앱 닫기 `close`), `review_start`, `review_complete`, `course_complete`, `gate_start`, `gate_complete`(영역별 점수), `speak_attempt`(몇 번째 녹음 `attempt` — 2026-12-20 이전 기록은 `n`), `speak_selfcheck`(따라 말하기). 모든 이벤트의 `n`은 기기 안 기록 순번, `v`는 앱 버전 (내용 칸이 덮어쓰지 못함).
 - **보기·내보내기:** 주소 끝에 `#log` (예: `https://enlsow.github.io/ja30/#log`). 종류별 개수, 최근 50개, JSON·CSV(엑셀) 내보내기, 기록 지우기.
 - **테스트 참가자 전송 (P2-1 샘플, 2026-12-20):**
   - 주소에 `?tester=T01`(T + 숫자 2~3자리)을 붙여 열고, 동의 창에서 "참여하고 보내기"를 고른 사람만 보낸다. 동의 뒤의 기록을 운영자 구글 시트(Apps Script 웹 앱, `TESTER_SHEET_URL`)로 보낸다.

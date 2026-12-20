@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v64';
+const APP_VERSION = 'v65';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -373,7 +373,7 @@ function logEvent(name, data) {
   const clean = Object.fromEntries(Object.entries(data || {}).filter(([, v]) => v != null && !(typeof v === 'number' && Number.isNaN(v))));
   // n: 기기 안 순번 (참가자 전송 때 어디까지 보냈는지 기억하는 데 쓴다), v: 앱 버전 (2026-12-20)
   eventStore.seq = (eventStore.seq || 0) + 1;
-  eventStore.events.push(Object.assign({ t: new Date().toISOString(), e: name, n: eventStore.seq, v: APP_VERSION }, clean));
+  eventStore.events.push(Object.assign({ t: new Date().toISOString(), e: name }, clean, { n: eventStore.seq, v: APP_VERSION }));
   saveEvents();
   if (TESTER_SEND_ON.has(name)) setTimeout(() => sendTesterEvents(), 500);
 }
@@ -1549,7 +1549,7 @@ function renderSpeak(step, api) {
       micState.tries = n;
       speakRecord(step).tries += 1;
       saveProgress();
-      logEvent('speak_attempt', Object.assign(sessionInfo(), { step: step.id, n, ms }));
+      logEvent('speak_attempt', Object.assign(sessionInfo(), { step: step.id, attempt: n, ms })); // 몇 번째 녹음 = attempt (n은 기록 순번 칸)
     },
     onCheck: (result, tries, mic, err) => {
       micState = { tries, mic, err: err || undefined };
@@ -1631,7 +1631,7 @@ function openSayNote(n, i, fromPop, replace) {
       const r = sayRecord(w);
       r.tries += 1;
       saveProgress();
-      logEvent('speak_attempt', Object.assign({ n: k, ms }, info));
+      logEvent('speak_attempt', Object.assign({ attempt: k, ms }, info));
     },
     onCheck: (result, tries, mic, err) => {
       if (result === 'similar') {

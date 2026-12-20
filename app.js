@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v63';
+const APP_VERSION = 'v64';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -416,7 +416,7 @@ window.addEventListener('pagehide', () => logExit('close'));
 //  - 보내지 않는 것: 이름·연락처(애초에 없음), 녹음, 쓴 글씨, 직접 입력한 글
 //  - 지금은 로컬·테스트 사이트에서만 켤 수 있다. ?tester=off 로 끈다.
 //  - 언제: 앱을 열 때, 수업·복습·테스트가 끝나거나 중간에 나갈 때, 앱을 내릴 때(화면이 숨겨질 때)
-const TESTER_SHEET_URL = ''; // 구글 Apps Script 웹 앱 주소 (운영자가 시트를 만든 뒤 넣는다)
+const TESTER_SHEET_URL = 'https://script.google.com/macros/s/AKfycbzFI-1PkbnBGc1wQ908OrvozUDu6zhPXQ32Jg-63yIW56jI6WbdX-YzZjaVOaMCokoetQ/exec'; // 구글 Apps Script 웹 앱 주소 (운영자가 시트를 만든 뒤 넣는다)
 const TESTER_ENDPOINT = (IS_LOCAL && P0_PARAMS.get('endpoint')) || TESTER_SHEET_URL; // 로컬 시험에서만 ?endpoint= 로 바꿔 볼 수 있다
 const TESTER_KEY = STORE_PREFIX + 'ja:tester';
 const TESTER_ALLOWED = IS_LOCAL || STORE_PREFIX === 'test:';

@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v68';
+const APP_VERSION = 'v69';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -575,8 +575,9 @@ function openSendLog(from) {
 //  - 오늘 아직 안 했으면 어제까지로 센다 (오늘 하면 +1).
 //  - 하루를 빠지면 한 주(월~일)에 한 번은 "지켜 준 날"로 이어 준다. 이틀 연속 빠지면 새로 시작.
 // 새 저장 칸은 만들지 않는다: 기기 기록(ja:events)과 progress.completed 의 날짜로 계산한다.
-const P22 = (IS_LOCAL || STORE_PREFIX === 'test:') ? (P0_PARAMS.get('p22') || '').toLowerCase() : '';
-const STREAK_ON = ['a', 'b', 'c'].includes(P22);
+// 2026-12-20 B안(이번 주 점)·캘린더 알림 먼저·한 주 한 번 지켜 주기로 확정. 테스트 사이트에서는 늘 켠다.
+const STREAK_ON = IS_LOCAL || STORE_PREFIX === 'test:';
+const P22 = STREAK_ON && ['a', 'c'].includes((P0_PARAMS.get('p22') || '').toLowerCase()) ? P0_PARAMS.get('p22').toLowerCase() : 'b';
 const REMIND_KEY = STORE_PREFIX + 'ja:remind';
 const STUDY_EVENTS = new Set(['lesson_complete', 'review_complete', 'gate_complete']);
 const WEEK_NAMES = ['월', '화', '수', '목', '금', '토', '일'];
@@ -640,9 +641,40 @@ function streakBox() {
       s.savedThisWeek ? h('p', { class: 'small muted' }, '🛡 이번 주는 하루 빠진 날을 지켜 줬어요') : h('p', { class: 'small muted' }, '하루 빠져도 한 주에 한 번은 이어져요')));
 }
 
+// 캘린더 알림 파일(.ics): 내일부터 매일 정한 시각, 10분짜리 일정 + 시작할 때 알림. 기기 시간대 그대로(떠 있는 시각).
+function remindIcs(time) {
+  const [hh, mm] = time.split(':');
+  const t = new Date(); t.setDate(t.getDate() + 1);
+  const ymd = `${t.getFullYear()}${String(t.getMonth() + 1).padStart(2, '0')}${String(t.getDate()).padStart(2, '0')}`;
+  const stamp = new Date().toISOString().replace(/[-:]/g, '').replace(/\.\d+/, '');
+  const url = location.origin + location.pathname;
+  if (!eventStore) loadEvents();
+  return [
+    'BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//ja30//remind//KO', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:ja30-daily-${String(eventStore.uid).slice(0, 8)}@enlsow.github.io`,
+    `DTSTAMP:${stamp}`,
+    `DTSTART:${ymd}T${hh}${mm}00`,
+    'DURATION:PT10M',
+    'RRULE:FREQ=DAILY',
+    'SUMMARY:일본어 수업 하나 🇯🇵',
+    `DESCRIPTION:30일 일본어 첫걸음 — 오늘 수업 하나 해요\\n${url}`,
+    `URL:${url}`,
+    'BEGIN:VALARM', 'ACTION:DISPLAY', 'TRIGGER:PT0M', 'DESCRIPTION:오늘 일본어 수업 하나 해요', 'END:VALARM',
+    'END:VEVENT', 'END:VCALENDAR', '',
+  ].join('\r\n');
+}
+function addRemindToCalendar(time) {
+  const blob = new Blob([remindIcs(time)], { type: 'text/calendar;charset=utf-8' });
+  const href = URL.createObjectURL(blob);
+  const a = h('a', { href, download: 'ja30-매일-알림.ics' });
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(href), 60000);
+}
+
 // ── 알림 제안 (수업 완료 화면에서만, 첫 화면에서 권한을 묻지 않는다) ──
 // remind = { state: 'yes' | 'later' | 'never', at, time:'HH:MM' }
-// 'later'(괜찮아요)는 3일 뒤 다시 한 번, 'never'(다시 묻지 않기)는 다시 묻지 않는다. 샘플은 실제 알림을 걸지 않는다.
+// 'later'(괜찮아요)는 3일 뒤 다시 한 번, 'never'(다시 묻지 않기)는 다시 묻지 않는다. 'yes'는 캘린더 파일을 연 뒤에만 저장한다 (웹 알림은 계정 단계 뒤).
 function loadRemind() { try { return JSON.parse(localStorage.getItem(REMIND_KEY)) || null; } catch (_) { return null; } }
 function saveRemind(r) { localStorage.setItem(REMIND_KEY, JSON.stringify(r)); }
 function remindEnv() {
@@ -662,14 +694,24 @@ function remindCard() {
   const label = now.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
   const card = h('section', { class: 'card remind' });
   const answer = (state) => {
-    saveRemind({ state, at: new Date().toISOString(), time });
+    if (state !== 'yes') saveRemind({ state, at: new Date().toISOString(), time });
     logEvent('remind_offer', { choice: state });
     if (state !== 'yes') { card.replaceChildren(h('p', { class: 'small muted' }, state === 'never' ? '알겠어요. 다시 묻지 않을게요.' : '알겠어요. 나중에 다시 여쭤볼게요.')); return; }
     const env = remindEnv();
+    const timeInput = h('input', { type: 'time', value: time });
+    const msg = h('p', { class: 'small', role: 'status' });
     card.replaceChildren(...[
       h('h2', {}, '🔔 매일 이 시간에 알려 드릴게요'),
-      h('p', { class: 'small' }, `휴대폰 캘린더에 매일 ${label} 알림을 넣어요. 앱 권한은 필요 없어요.`),
-      h('button', { class: 'btn', onclick: () => toast('샘플이라 아직 캘린더에 넣지 않아요') }, '📅 캘린더에 매일 알림 넣기'),
+      h('p', { class: 'small' }, '휴대폰 캘린더에 매일 반복 일정을 넣어요. 앱 권한은 필요 없고, 끄려면 캘린더에서 그 일정을 지우면 돼요.'),
+      h('label', { class: 'small remind-time' }, '알림 시각 ', timeInput),
+      h('button', { class: 'btn', onclick: () => {
+        const tm = timeInput.value || time;
+        addRemindToCalendar(tm);
+        saveRemind({ state: 'yes', at: new Date().toISOString(), time: tm });
+        logEvent('remind_calendar', { time: tm });
+        msg.textContent = '캘린더 파일을 열었어요. 캘린더 앱에서 "추가"를 눌러 주세요. 안 열리면 다운로드한 파일(ja30-매일-알림.ics)을 눌러 주세요.';
+      } }, '📅 캘린더에 매일 알림 넣기'),
+      msg,
       env.inApp ? h('p', { class: 'small muted' }, '카카오톡 등 앱 안에서 열었다면, 크롬·사파리로 열어야 캘린더가 열려요.') : null,
       env.ios && !env.standalone ? h('p', { class: 'small muted' }, '아이폰은 공유 버튼 → "홈 화면에 추가"를 하면 앱처럼 열 수 있어요.') : null].filter(Boolean));
   };
@@ -3144,7 +3186,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer', 'remind_calendar'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

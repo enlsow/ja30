@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v69';
+const APP_VERSION = 'v70';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -725,6 +725,114 @@ function remindCard() {
   return card;
 }
 
+// ───────── 계정·동기화 (P2-3 샘플, 2026-12-20, ③ 카카오 + 구글 로그인 · Supabase로 확정) ─────────
+// 로컬·테스트 사이트에서 ?p23 일 때만 홈에 "☁️ 진도 지키기" 링크가 보인다.
+// 샘플 범위: 로그인 화면 + 진도 옮기기 확인 화면만. 실제 로그인·서버 저장은 하지 않는다 (기기 진도도 바꾸지 않는다).
+//  ?p23=merge (기본) — 계정에 다른 기기 진도가 있는 경우 (가짜 계정 진도로 합치기 미리 보기)
+//  ?p23=empty — 계정이 비어 있는 경우 (이 기기 진도를 그대로 올림)
+// 합치기 규칙 (결정기록 4번): 항목별로 합친다. 어느 쪽 진도도 지우지 않는다.
+const P23 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p23') ? (P0_PARAMS.get('p23') === 'empty' ? 'empty' : 'merge') : '';
+
+const laterAt = (x, y) => (!x ? y : !y ? x : String(x.at || '') >= String(y.at || '') ? x : y);
+// 두 기기 진도 합치기: 끝낸 일차는 합집합(최고 점수 큰 쪽·처음 끝낸 날 이른 쪽·마지막 날 늦은 쪽),
+// 문제 통계·따라 말하기 기록은 늦게 기록된 쪽, 복습 목록은 양쪽을 합치되 다른 쪽에서 더 늦게 맞혀서 뺀 문제는 뺀다.
+function mergeProgress(a, b) {
+  const m = JSON.parse(JSON.stringify(a));
+  m.completed = Object.assign({}, a.completed);
+  for (const [n, rb] of Object.entries(b.completed || {})) {
+    const ra = m.completed[n];
+    if (!ra) { m.completed[n] = rb; continue; }
+    m.completed[n] = Object.assign({}, laterAt(ra, rb), {
+      firstAt: [ra.firstAt, rb.firstAt].filter(Boolean).sort()[0],
+      best: Math.max(ra.best || 0, rb.best || 0),
+      plays: Math.max(ra.plays || 0, rb.plays || 0),
+    });
+  }
+  for (const key of ['stats', 'speaks', 'says']) {
+    m[key] = Object.assign({}, a[key]);
+    for (const [k, v] of Object.entries(b[key] || {})) m[key][k] = laterAt(m[key][k], v);
+  }
+  const stats = m.stats || {};
+  const solvedAfter = (id, wrongAt) => stats[id] && stats[id].last && String(stats[id].at || '') > String(wrongAt || '');
+  m.review = {};
+  for (const [src, other] of [[a, b], [b, a]]) {
+    for (const [id, r] of Object.entries(src.review || {})) {
+      if (!(other.review || {})[id] && solvedAfter(id, r.wrongAt)) continue; // 다른 기기에서 나중에 맞혀서 뺀 문제
+      const cur = m.review[id];
+      m.review[id] = !cur || String(r.wrongAt || '') > String(cur.wrongAt || '') ? r : cur;
+    }
+  }
+  m.recheck = Object.assign({}, b.recheck, a.recheck);
+  for (const id of Object.keys(m.recheck)) if (m.review[id]) delete m.recheck[id];
+  m.lastVisit = [a.lastVisit, b.lastVisit].filter(Boolean).sort().pop() || null;
+  return m;
+}
+function progressSummary(p) {
+  const done = Object.keys(p.completed || {}).map(Number).filter((n) => days.some((d) => d.n === n));
+  return { done: done.length, last: done.length ? Math.max(...done) : 0, review: Object.keys(p.review || {}).length };
+}
+// 샘플용 가짜 계정 진도: 이 기기보다 3일 더 간 다른 기기 (1일차는 이 기기와 겹치게)
+function fakeAccountProgress() {
+  const p = freshProgress();
+  const mine = progressSummary(progress);
+  const upTo = Math.min(days.length, Math.max(5, mine.last + 3));
+  const t0 = Date.now() - upTo * 864e5;
+  for (let n = 1; n <= upTo; n++) {
+    const at = new Date(t0 + n * 864e5).toISOString();
+    p.completed[n] = { firstAt: at, at, correct: 6, total: 8, best: 7, plays: 1 };
+  }
+  p.review = { 'd02-s03': { tags: ['히라가나'], streak: 0, wrongAt: new Date(t0 + 2 * 864e5).toISOString(), due: studyDate() } };
+  return p;
+}
+
+function renderAccount() {
+  session = null;
+  render(
+    h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: () => renderHome() }, '‹ 홈')),
+    h('section', { class: 'card account' },
+      h('h2', {}, '☁️ 진도 지키기'),
+      h('p', {}, '로그인하면 진도가 계정에 저장돼요. 휴대폰을 바꾸거나 다른 기기에서도 이어서 할 수 있어요.'),
+      h('p', { class: 'small muted' }, '로그인은 선택이에요. 안 해도 지금처럼 이 기기에서 계속 쓸 수 있어요.'),
+      h('div', { class: 'account-btns' },
+        h('button', { class: 'btn big', onclick: () => accountLogin('kakao') }, '카카오로 계속하기'),
+        h('button', { class: 'btn big secondary', onclick: () => accountLogin('google') }, '구글로 계속하기')),
+      h('button', { class: 'link-btn small', onclick: () => renderHome() }, '나중에 할게요'),
+      h('p', { class: 'small muted' }, '받는 정보: 로그인 번호와 닉네임만. 저장하는 것: 진도(끝낸 일차·복습 목록·점수). 녹음·쓴 글씨·학습 기록은 올리지 않아요.'),
+      h('p', { class: 'small muted' }, '만 14세 미만은 보호자와 함께 로그인해 주세요. ',
+        h('button', { class: 'link-btn small', onclick: () => toast('샘플이라 아직 처리방침 페이지가 없어요') }, '개인정보처리방침')),
+      h('p', { class: 'small muted' }, '🧪 샘플: 실제로 로그인하지 않아요.')));
+}
+
+function accountLogin(provider) {
+  logEvent('account_sample', { what: 'login', provider });
+  const remote = P23 === 'empty' ? freshProgress() : fakeAccountProgress();
+  const mine = progressSummary(progress);
+  const theirs = progressSummary(remote);
+  const merged = progressSummary(mergeProgress(progress, remote));
+  const who = provider === 'kakao' ? '카카오' : '구글';
+  const row = (label, s, strong) => h('div', { class: `move-row${strong ? ' strong' : ''}` },
+    h('span', {}, label), h('b', {}, `${s.done}일 완료`), h('span', { class: 'small muted' }, `복습 ${s.review}문제`));
+  const empty = !theirs.done && !theirs.review;
+  render(
+    h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: () => renderAccount() }, '‹ 뒤로')),
+    h('section', { class: 'card account' },
+      h('h2', {}, empty ? '이 기기 진도를 계정에 올릴게요' : '두 곳의 진도를 합칠게요'),
+      h('p', { class: 'small muted' }, `${who} 계정으로 로그인했어요 (샘플).`),
+      h('div', { class: 'move-table' },
+        row('📱 이 기기', mine),
+        empty ? h('div', { class: 'move-row' }, h('span', {}, '☁️ 계정'), h('b', {}, '비어 있음'), h('span', {})) : row('☁️ 계정 (다른 기기)', theirs),
+        row('➡️ 합친 뒤', merged, true)),
+      empty ? h('p', { class: 'small' }, '이 기기의 진도를 그대로 계정에 저장해요.')
+        : h('p', { class: 'small' }, '어느 쪽에서든 끝낸 일차는 끝낸 걸로, 점수는 높은 쪽으로 맞춰요. 어느 쪽 진도도 지우지 않아요.'),
+      h('div', { class: 'stage-btns' },
+        h('button', { class: 'btn secondary', onclick: () => renderAccount() }, '취소'),
+        h('button', { class: 'btn', onclick: () => {
+          logEvent('account_sample', { what: empty ? 'upload' : 'merge', provider });
+          toast('샘플이라 실제로 저장하지 않았어요');
+          renderHome();
+        } }, empty ? '올리고 이어 하기' : '합쳐서 이어 하기'))));
+}
+
 // ───────── 단계 기록 ─────────
 const stageById = (id) => stagesCfg.stages.find((s) => s.id === id);
 const stageRec = (id) => stageProg.stages[id];
@@ -1044,6 +1152,7 @@ function renderHome() {
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
       ')'),
+    P23 ? h('button', { class: 'btn secondary send-log-btn', onclick: () => renderAccount() }, '☁️ 진도 지키기 (로그인)') : null,
     P21 || testerOn() ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('home') }, '📤 테스트 기록 보내기') : null,
     h('p', { class: 'credits small muted app-version' }, `앱 버전 ${APP_VERSION}${testerOn() ? ` · 🧪 테스트 참가 ${tester.code}` : ''}`));
   atHome = true;
@@ -3186,7 +3295,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer', 'remind_calendar'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer', 'remind_calendar', 'account_sample'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

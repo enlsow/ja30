@@ -504,3 +504,10 @@ ul.plain > li { padding: 4px 0; }
 .streak-num span { font-size: .8rem; color: var(--muted); }
 .remind h2 { margin-top: 0; }
 .remind-time input { font: inherit; padding: 4px 8px; border: 1px solid var(--line); border-radius: 8px; margin: 0 0 10px 6px; }
+
+/* 계정 샘플 (?p23) — 기존 카드·버튼 재사용 */
+.account h2 { margin-top: 0; }
+.account-btns { display: grid; gap: 8px; margin: 12px 0 6px; }
+.move-table { display: grid; gap: 6px; margin: 10px 0; }
+.move-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; }
+.move-row.strong { border-color: var(--accent); }

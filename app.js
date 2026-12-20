@@ -61,7 +61,10 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v56';
+const APP_VERSION = 'v57';
+// P1-1 보완 샘플 (승인 전 시범) — 로컬·테스트 사이트에서 주소에 ?p11 을 붙였을 때만 켜진다
+//  - 인사 맛보기에 "언제 써요" 한 줄(taster.situation)과 녹음해서 따라 말해 보기. 채점·복습 목록·말하기 기록(progress.speaks)과 무관
+const P11 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p11');
 
 
 // P1-5 (2026-12-19): 보기 3개짜리 문제에 콘텐츠의 extra(모양·소리가 비슷한 4번째 보기)가 있으면 4지선다로 보여 준다.
@@ -2233,6 +2236,24 @@ function renderWriting(note) {
 // 기록: progress.completed[n].self = 'can'(해낼 수 있어요) | 'more'(조금 더 연습), selfAt. 예전 기록에는 없으므로 없으면 '안 고름'.
 // 맛보기 카드 (P1-1, 2026-12-19): 1-10일차는 "오늘 글자로 읽어 봐요"(그날까지 배운 글자만) + 인사 맛보기,
 // 11일차부터는 "보너스 단어"(수업에 없던 단어) + 오늘의 한마디. 먼저 읽어 보고 → 눌러서 읽기·뜻 확인 + 소리. 점수·복습 목록과는 무관
+// P1-1 보완 샘플: 인사 따라 말하기 — 버튼을 누르면 수업의 따라 말하기와 같은 녹음 화면이 카드 안에 열린다.
+// 녹음은 기기 안에서만 재생하고 저장·전송하지 않는다. 기록은 이벤트 taster(what: greeting_say)만
+function greetSay(day, g) {
+  const slot = h('div');
+  const note = h('p', { class: 'small muted' }, day.n <= 10 ? '아직 안 배운 글자도 섞여 있어요 — 11일차부터 제대로 배워요.' : '');
+  const open = h('button', { class: 'btn secondary', onclick: () => {
+    open.remove();
+    setKids(slot, speakPanel({
+      audio: `tts:${g[0]}`,
+      say: g[0],
+      onAttempt: (n) => logEvent('taster', { day: day.n, what: 'greeting_say', text: g[0], tries: n }),
+      onCheck: (result, tries) => logEvent('taster', { day: day.n, what: 'greeting_say', text: g[0], result, tries }),
+      again: true,
+    }));
+  } }, '🎤 따라 말해 보기');
+  return h('div', { class: 'taster-say' }, open, slot, note);
+}
+
 function tasterBox(day) {
   const t = day.taster;
   if (!t) return null;
@@ -2258,7 +2279,9 @@ function tasterBox(day) {
     g ? h('div', { class: 'taster-greet' },
       h('div', {}, h('div', { class: 'jp' }, g[0]), h('div', {}, h('b', {}, g[1]), ` · ${g[2]}`)),
       audioIndex[g[0]] ? h('button', { class: 'speaker small', 'aria-label': '인사 듣기', onclick: () => { play(`tts:${g[0]}`); logEvent('taster', { day: day.n, what: 'greeting', text: g[0] }); } }, '🔊') : null) : null,
-    g ? h('p', { class: 'small muted' }, early ? '듣고 소리 내어 따라 말해 보세요. 아직 안 배운 글자도 섞여 있어요 — 11일차부터 제대로 배워요.' : '듣고 소리 내어 따라 말해 보세요.') : null);
+    P11 && g && t.situation ? h('p', { class: 'small taster-when' }, h('b', {}, '언제 써요? '), t.situation) : null,
+    P11 && g ? greetSay(day, g) : null,
+    g && !P11 ? h('p', { class: 'small muted' }, early ? '듣고 소리 내어 따라 말해 보세요. 아직 안 배운 글자도 섞여 있어요 — 11일차부터 제대로 배워요.' : '듣고 소리 내어 따라 말해 보세요.') : null);
 }
 
 function canDoBox(day, results) {

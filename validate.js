@@ -37,7 +37,7 @@ const FIELDS = {
   rules: ['dailyNewDays', 'dayStartsAt'],
   dayRef: ['n', 'file'],
   day: ['n', 'title', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'taster', 'steps', 'review'],
-  taster: ['words', 'greeting'],
+  taster: ['words', 'greeting', 'situation'],
   review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
   step: ['id', 'type', 'mode', 'write', 'prompt', 'reading', 'items', 'answer', 'romaji', 'pad', 'say', 'audio', 'audioMode', 'hint', 'explanation', 'tags', 'extra'],
 };
@@ -307,6 +307,11 @@ function validateDay(day, opts, report) {
         else t.words.forEach((w, i) => entries.push([`${tp}.words[${i}]`, w]));
       }
       if (t.greeting !== undefined) entries.push([`${tp}.greeting`, t.greeting]);
+      // situation: 인사를 쓰는 상황 한 줄 (선택, 2026-12-20) — 인사(greeting)가 있을 때만
+      if (t.situation !== undefined) {
+        if (!isStr(t.situation)) r.err(`${tp}.situation`, '인사를 쓰는 상황을 한 줄 글로 적어야 합니다');
+        else if (t.greeting === undefined) r.err(`${tp}.situation`, 'situation은 greeting이 있을 때만 씁니다');
+      }
       if (!entries.length) r.err(tp, 'words나 greeting 중 하나는 있어야 합니다');
       entries.forEach(([p, w]) => {
         if (!Array.isArray(w) || w.length !== 3 || !w.every(isStr)) return r.err(p, '["일본어", "읽기", "뜻"]이어야 합니다');

@@ -468,3 +468,8 @@ ul.plain > li { padding: 4px 0; }
 /* 수업 진행 숫자 강조·결과 화면 제목 줄 (2차 테스트 반영) — 기존 색만 사용 */
 .topbar .count.strong { color: var(--fg); font-weight: 700; font-size: .95rem; }
 .result .headline { font-weight: 700; margin: 4px 0 0; }
+
+/* P1-1 보완 샘플 (?p11): 인사 맛보기 "언제 써요"·따라 말하기 — 기존 색만 사용 */
+.taster-when { margin: 6px 0 0; }
+.taster-say { margin-top: 8px; }
+.taster-say > .btn { width: 100%; }

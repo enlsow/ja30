@@ -473,10 +473,8 @@ ul.plain > li { padding: 4px 0; }
 .taster-when { margin: 6px 0 0; }
 .taster-say { margin-top: 8px; }
 .taster-say > .btn { width: 100%; }
-.footer.result-actions { position: static; margin-top: 16px; padding-top: 0; }
-.result .emoji.compact { font-size: 2rem; margin-top: 4px; }
 
-/* P1-1 맛보기 전용 페이지 샘플 (?p12) — 기존 카드·버튼 재사용 */
+/* P1-1 맛보기 전용 페이지 — 기존 카드·버튼 재사용 */
 .taster-page { display: flex; flex-direction: column; min-height: 100%; }
 .taster-page > p { margin: 4px 0 8px; }
 .taster-page .card.taster h2 { margin-top: 4px; }

@@ -59,11 +59,6 @@ const p0Fail = p0Rule('fail');
 const p0Slow = p0Rule('slow');
 let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버에서 새로 받도록 주소에 붙이는 값
 
-// 2차 테스트 샘플 (승인 전 시범) — 로컬·테스트 사이트에서 주소에 ?p2 를 붙였을 때만 켜진다
-//  - 쓰기·따라 말하기를 실제로 했는지/스스로 확인만 했는지/건너뛰었는지 나눠 세고, 결과 화면에 실제로 한 것만 "했어요"로 보여 준다
-//  - 쓰기 빈 칸 잠금을 화면이 그려지기 전에 바로 건다 (전에는 다음 화면 순간까지 잠깐 눌릴 수 있었다)
-//  - 수업 화면 진행 숫자를 더 눈에 띄게
-const P2 = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('p2');
 
 // P1-5 (2026-12-19): 보기 3개짜리 문제에 콘텐츠의 extra(모양·소리가 비슷한 4번째 보기)가 있으면 4지선다로 보여 준다.
 // 원래 문제(items·answer)는 그대로 두고 화면용 사본만 만든다. 통과 테스트는 원래 보기 그대로
@@ -1206,14 +1201,15 @@ function renderStep() {
   const title = session.kind === 'gate' ? session.gate.title
     : session.kind === 'practice' ? (session.area ? `${session.area.title} 영역 복습` : '틀린 문제 복습')
       : `${session.day.n}일차 · ${session.day.title}`;
-  const pct = (session.i / session.items.length) * 100;
+  // 2차 테스트 반영 (2026-12-20): 막대도 숫자와 같은 기준(지금 몇 번째 단계 / 전체) — 마지막 단계에서 가득 찬다
+  const pct = ((session.i + 1) / session.items.length) * 100;
   render(
     h('div', { class: 'topbar' },
       h('button', { class: 'close home-btn', 'aria-label': session.kind === 'gate' ? '테스트 그만두고 홈으로' : '수업 그만두고 홈으로', onclick: quitLesson }, '🏠 홈'),
-      h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i },
+      h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i + 1 },
         h('i', { style: `width:${pct}%` })),
       // 진행 숫자. 전체 수 = 시작할 때 정해진 문제 수 (틀려도 늘지 않음 — 틀린 문제는 다음 복습으로)
-      h('span', { class: P2 ? 'count strong' : 'count', 'aria-label': `${session.i + 1}번째 문제, 전체 ${session.items.length}개` }, `${session.i + 1} / ${session.items.length}`)),
+      h('span', { class: 'count strong', 'aria-label': `${session.i + 1}번째 문제, 전체 ${session.items.length}개` }, `${session.i + 1} / ${session.items.length}`)),
     adminBar,
     h('div', { class: 'step' },
       h('div', { class: 'step-meta small muted' },
@@ -1448,11 +1444,9 @@ function renderSpeak(step, api) {
   let said = false; // '비슷해요'를 눌렀는지
   api.action.onclick = () => {
     if (!decided) { decided = true; save('skip', micState); }
-    if (P2) {
-      // said: 녹음하고 '비슷해요' · recorded: 녹음만 하고 넘어감 · nomic: 마이크를 못 써서 넘어감 · skipped: 녹음 없이 건너뜀
-      const status = said ? 'said' : micState.tries > 0 ? 'recorded' : micState.mic !== 'ok' ? 'nomic' : 'skipped';
-      (session.speakLog = session.speakLog || []).push({ step: step.id, status });
-    }
+    // said: 녹음하고 '비슷해요' · recorded: 녹음만 하고 넘어감 · nomic: 마이크를 못 써서 넘어감 · skipped: 녹음 없이 건너뜀
+    const status = said ? 'said' : micState.tries > 0 ? 'recorded' : micState.mic !== 'ok' ? 'nomic' : 'skipped';
+    (session.speakLog = session.speakLog || []).push({ step: step.id, status });
     goNext();
   };
   return speakPanel({
@@ -1905,7 +1899,7 @@ function finishSession() {
     logEvent('review_complete', Object.assign(sessionInfo(), { correct: rs.filter((r) => r.correct).length, total: rs.length, secs: Math.round((Date.now() - session.startedAt) / 1000) }));
   }
   if (session.kind === 'gate') return renderGateResult();
-  if (session.kind === 'day') recordDayCompletion();
+  if (session.kind === 'day' && !nothingDone()) recordDayCompletion();
   if (session.kind === 'day' && !session.writing) {
     const words = [];
     // 짝 맞추기는 실제로 잘못 짝지은 단어를, 나머지는 문제의 write 단어를 쓴다
@@ -2090,8 +2084,8 @@ function renderWriting(note) {
     gateBtn.disabled = !ok;
     if (gateMsg) gateMsg.textContent = ok ? '' : `글자를 써야 넘어갈 수 있어요 (${minStrokes}획 이상)`;
   };
-  const gated = (b) => { gateBtn = b; if (P2) updateGate(); requestAnimationFrame(updateGate); return b; };
-  let lastCheck = null; // 마지막 '다 썼어요'의 대략 비교 결과 (2차 샘플: 실제로 쓴 것과 스스로 확인만 한 것 구분)
+  const gated = (b) => { gateBtn = b; updateGate(); requestAnimationFrame(updateGate); return b; };
+  let lastCheck = null; // 마지막 '다 썼어요'의 대략 비교 결과 (2차 테스트 반영: 실제로 쓴 것과 스스로 확인만 한 것 구분)
 
   // P1-3 (2026-12-19): 본보기와 대략 비교 — 쓰는 순서대로 획끼리 맞대어(각 획을 같은 수의 점으로 나눠) 평균 거리를 잰다.
   // 획 수가 다르면 "획 수가 달라요". 획 모양·방향·순서가 크게 다르면 그 획은 안 맞는 것으로 친다. 손글씨 인식이 아니라 대략적인 참고
@@ -2160,13 +2154,11 @@ function renderWriting(note) {
   };
 
   const nextWord = () => {
-    if (P2) {
-      // match: 본보기와 비슷하게 씀 · self: 썼지만 본보기와 달라 스스로 맞다고 함 · empty: 획이 모자람(잠금이 있어 보통은 없음)
-      const status = realLines().length < minStrokes ? 'empty' : lastCheck && lastCheck.ok ? 'match' : 'self';
-      (wr.log = wr.log || []).push({ word, status });
-      logEvent('write_result', { word, status });
-      if (status !== 'empty') wr.done++;
-    } else wr.done++;
+    // match: 본보기와 비슷하게 씀 · self: 썼지만 본보기와 달라 스스로 맞다고 함 · empty: 획이 모자람(잠금이 있어 보통은 없음)
+    const status = realLines().length < minStrokes ? 'empty' : lastCheck && lastCheck.ok ? 'match' : 'self';
+    (wr.log = wr.log || []).push({ word, status });
+    logEvent('write_result', { word, status });
+    if (status !== 'empty') wr.done++;
     wr.i++;
     if (wr.i < wr.words.length) renderWriting();
     else { window.removeEventListener('resize', padResize); padResize = null; renderResult(); }
@@ -2217,7 +2209,7 @@ function renderWriting(note) {
   };
 
   const skip = () => {
-    if (P2) for (const w of wr.words.slice(wr.i)) { (wr.log = wr.log || []).push({ word: w, status: 'skipped' }); logEvent('write_result', { word: w, status: 'skipped' }); }
+    for (const w of wr.words.slice(wr.i)) { (wr.log = wr.log || []).push({ word: w, status: 'skipped' }); logEvent('write_result', { word: w, status: 'skipped' }); }
     if (padResize) window.removeEventListener('resize', padResize); padResize = null; renderResult(); };
   render(
     note
@@ -2330,7 +2322,33 @@ function scoreLines(results) {
   ];
 }
 
-// 2차 샘플: 결과 화면의 쓰기·말하기 통계 — 실제로 한 것, 스스로 확인만 한 것, 건너뛴 것을 나눠 보여 준다
+// 2차 테스트 반영 (2026-12-20): 결과 화면의 쓰기·말하기 통계 — 실제로 한 것, 스스로 확인만 한 것, 건너뛴 것을 나눠 보여 준다
+// 2차 테스트 반영 (2026-12-20): 채점 문제를 하나도 풀지 않았고 쓰기·말하기도 실제로 하지 않았는지 (관리자 '결과 ▶'로 건너뛴 경우 등)
+function nothingDone() {
+  if (session.results.length) return false;
+  const wl = (session.writing && session.writing.log) || [];
+  const sl = session.speakLog || [];
+  return !wl.some((x) => x.status === 'match' || x.status === 'self') && !sl.some((x) => x.status === 'said' || x.status === 'recorded');
+}
+// 2차 테스트 반영 (2026-12-20): 건너뛴 쓰기·말하기 개수
+function skippedCounts() {
+  const wl = (session.writing && session.writing.log) || [];
+  const sl = session.speakLog || [];
+  return {
+    write: wl.filter((x) => x.status === 'skipped' || x.status === 'empty').length,
+    speak: sl.filter((x) => x.status === 'skipped' || x.status === 'nomic').length,
+  };
+}
+// 2차 테스트 반영 (2026-12-20): 결과 화면 제목 아래 한 줄 — '완벽해요'는 다 맞히고 건너뛴 것도 없을 때만
+function headline(wrongCount) {
+  const sk = skippedCounts();
+  const later = [sk.speak && `말하기 ${sk.speak}개`, sk.write && `쓰기 ${sk.write}개`].filter(Boolean).join('와 ');
+  if (!wrongCount && !later) return '모두 맞혔어요. 완벽해요!';
+  if (!wrongCount) return `문제는 모두 맞혔어요. ${later}는 다음에 해 봐요`;
+  const what = session.kind === 'practice' ? '복습을' : '수업을';
+  return later ? `${what} 마쳤어요. ${later}는 다음에 해 봐요` : `${what} 마쳤어요. 틀린 문제는 다음에 한 번 더 나와요`;
+}
+
 function activityLines() {
   const parts = (pairs) => pairs.filter(([, n]) => n).map(([t, n]) => `${t} ${n}`).join(' · ');
   const out = [];
@@ -2340,7 +2358,7 @@ function activityLines() {
     const did = c('match') + c('self');
     out.push(h('p', { class: 'muted small' }, did
       ? `✍️ 틀린 단어 ${wl.length}개 중 ${did}개를 직접 썼어요 (${parts([['본보기와 비슷', c('match')], ['스스로 확인', c('self')]])})`
-      : `✍️ 틀린 단어 ${wl.length}개 쓰기를 모두 건너뛰었어요`,
+      : `✍️ 틀린 단어 ${wl.length}개 쓰기를 건너뛰었어요`,
     did && c('skipped') + c('empty') ? ` · 건너뜀 ${c('skipped') + c('empty')}개` : ''));
   }
   const sl = session.speakLog;
@@ -2349,7 +2367,7 @@ function activityLines() {
     const did = c('said') + c('recorded');
     out.push(h('p', { class: 'muted small' }, did
       ? `🎤 따라 말하기 ${sl.length}개 중 ${did}개를 녹음했어요 (${parts([['비슷해요 확인', c('said')], ['녹음만', c('recorded')]])})`
-      : `🎤 따라 말하기 ${sl.length}개를 모두 건너뛰었어요`,
+      : `🎤 따라 말하기 ${sl.length}개를 건너뛰었어요`,
     did && c('skipped') ? ` · 건너뜀 ${c('skipped')}개` : '', c('nomic') ? ` · 마이크를 못 써서 넘어감 ${c('nomic')}개` : ''));
   }
   return out;
@@ -2369,7 +2387,8 @@ function renderResult() {
     progress.lastResult.reviewedAt = new Date().toISOString();
     saveProgress();
   }
-  if (kind === 'day') {
+  const empty = nothingDone(); // 채점 문제도 쓰기·말하기도 하나도 안 했으면 완료·개방 문구를 쓰지 않는다
+  if (kind === 'day' && !empty) {
     const prev = recordDayCompletion();
 
     if (day.n === days.length) nextMsg = h('p', { class: 'next-msg' }, '🎉 30일 코스를 모두 끝냈어요!');
@@ -2399,15 +2418,26 @@ function renderResult() {
   const wrong = results.filter((r) => !r.correct);
   const nextOpen = kind === 'day' && day.n < days.length && dayStatus(day.n + 1) === 'open';
 
+  if (empty) {
+    render(h('div', { class: 'result' },
+      h('div', { class: 'emoji', 'aria-hidden': 'true' }, '📝'),
+      h('h1', {}, '아직 푼 문제가 없어요'),
+      h('p', { class: 'muted' }, kind === 'practice' ? '복습을 끝까지 풀면 결과가 나와요.' : `${day.n}일차 문제를 풀면 완료로 기록돼요.`),
+      h('div', { class: 'footer' },
+        kind === 'day' ? h('button', { class: 'btn', onclick: () => startDay(day.n, true) }, `${day.n}일차 처음부터`) : null,
+        h('button', { class: `btn${kind === 'day' ? ' secondary' : ''}`, onclick: () => history.back() }, '진도판으로'))));
+    return;
+  }
+  const perfect = headline(wrong.length) === '모두 맞혔어요. 완벽해요!';
   render(h('div', { class: 'result' },
-    h('div', { class: 'emoji', 'aria-hidden': 'true' }, correct === total ? '🎉' : '👏'),
+    h('div', { class: 'emoji', 'aria-hidden': 'true' }, perfect ? '🎉' : '👏'),
     h('h1', {}, kind === 'practice' ? '복습 끝!' : `${day.n}일차 완료!`),
+    h('p', { class: 'headline' }, headline(wrong.length)),
+    ...activityLines(),
     ...scoreLines(results),
     h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
     kind === 'day' ? canDoBox(day, results) : null,
     kind === 'day' ? tasterBox(day) : null,
-    P2 ? activityLines() : null,
-    P2 ? null :     session.writing && session.writing.done ? h('p', { class: 'muted small' }, `✍️ 틀린 단어 ${session.writing.done}개를 직접 써 봤어요`) : null,
     nextMsg,
     low && reviewLeft
       ? h('section', { class: 'banner' },
@@ -2423,7 +2453,7 @@ function renderResult() {
             r.correctText ? h('div', { class: 'muted' }, '정답: ', h('b', { class: 'jp' }, r.correctText)) : null,
             r.note ? h('div', { class: 'muted' }, r.note) : null,
             r.step.tags && r.step.tags.length ? h('div', { class: 'tags' }, r.step.tags.map((t) => h('span', { class: 'tag' }, t))) : null))))
-      : h('p', {}, '모두 맞혔어요. 완벽해요!'),
+      : null,
     kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 1일·3일 뒤 수업 앞에 다시 나오고, 그때 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
     h('div', { class: 'footer' },
       nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작`) : null,

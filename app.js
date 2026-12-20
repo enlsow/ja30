@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v72';
+const APP_VERSION = 'v73';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -885,20 +885,23 @@ function scheduleSync() {
 function renderAccount() {
   session = null;
   if (auth) return renderAccountIn();
+  // 만 14세 미만은 로그인할 수 없다 (보호자 동의 절차를 두지 않음). 체크해야 버튼이 눌린다
+  const age = h('input', { type: 'checkbox' });
+  const kakaoBtn = h('button', { class: 'btn big', disabled: true, onclick: () => startLogin('kakao') }, '카카오로 계속하기');
+  const googleBtn = h('button', { class: 'btn big secondary', disabled: true, onclick: () => startLogin('google') }, '구글로 계속하기');
+  age.onchange = () => { kakaoBtn.disabled = googleBtn.disabled = !age.checked; };
   render(
     h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: () => renderHome() }, '‹ 홈')),
     h('section', { class: 'card account' },
       h('h2', {}, '☁️ 진도 지키기'),
       h('p', {}, '로그인하면 진도가 계정에 저장돼요. 휴대폰을 바꾸거나 다른 기기에서도 이어서 할 수 있어요.'),
       h('p', { class: 'small muted' }, '로그인은 선택이에요. 안 해도 지금처럼 이 기기에서 계속 쓸 수 있어요.'),
-      h('div', { class: 'account-btns' },
-        h('button', { class: 'btn big', onclick: () => startLogin('kakao') }, '카카오로 계속하기'),
-        h('button', { class: 'btn big secondary', onclick: () => startLogin('google') }, '구글로 계속하기')),
+      h('label', { class: 'send-agree' }, age, ' 만 14세 이상이에요'),
+      h('div', { class: 'account-btns' }, kakaoBtn, googleBtn),
       h('button', { class: 'link-btn small', onclick: () => renderHome() }, '나중에 할게요'),
-      h('p', { class: 'small muted' }, '받는 정보: 로그인 번호와 닉네임만. 저장하는 것: 진도(끝낸 일차·복습 목록·점수). 녹음·쓴 글씨·학습 기록은 올리지 않아요.'),
-      h('p', { class: 'small muted' }, '만 14세 미만은 보호자와 함께 로그인해 주세요. ',
-        h('button', { class: 'link-btn small', onclick: () => toast('테스트 중이라 아직 처리방침 페이지가 없어요') }, '개인정보처리방침')),
-      h('p', { class: 'small muted' }, '🧪 테스트: 실제로 로그인하고 진도를 계정에 저장해요.')));
+      h('p', { class: 'small muted' }, '저장하는 것: 진도(끝낸 일차·점수·복습 목록). 녹음·쓴 글씨·학습 기록은 올리지 않아요. 카카오·구글이 보내 주는 닉네임·이메일·프로필 사진 주소는 로그인 기록에 함께 남지만, 앱은 쓰지 않아요.'),
+      h('p', { class: 'small muted' }, '만 14세 미만은 로그인할 수 없어요. ',
+        h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침'))));
 }
 
 // 로그인하고 막 돌아왔을 때: 계정 진도를 받아 와서 옮기기 확인 화면
@@ -984,16 +987,17 @@ function renderAccountIn() {
           renderHome();
         } }, '로그아웃')),
       h('button', { class: 'link-btn small', onclick: (ev) => busy(ev, async () => {
-        if (!confirm('계정에 저장된 진도를 지울까요?\n이 기기 진도는 그대로 남아요. 지운 계정 진도는 되돌릴 수 없어요.')) return;
+        if (!confirm('계정을 지울까요?\n로그인 기록과 계정에 저장한 진도가 모두 지워지고 되돌릴 수 없어요.\n이 기기의 진도는 그대로 남아요.')) return;
         try {
-          await sb('/rest/v1/progress?user_id=not.is.null', { method: 'DELETE', headers: { Prefer: 'return=minimal' } });
+          // 탈퇴: Supabase의 delete_my_account 함수(tools/account-setup/delete-account.sql)가 본인 계정을 지운다. 진도 표도 함께 지워진다
+          await sb('/rest/v1/rpc/delete_my_account', { method: 'POST', body: '{}' });
           logEvent('account', { what: 'delete' });
           auth = null; saveAuth();
-          toast('계정 진도를 지우고 로그아웃했어요');
+          toast('계정을 지웠어요. 이 기기 진도는 그대로예요');
           renderHome();
         } catch (e) { console.warn('[지우기 실패]', e); toast('지우지 못했어요. 인터넷 연결을 확인해 주세요'); }
-      }) }, '계정에 저장된 진도 지우기'),
-      h('p', { class: 'small muted' }, '🧪 테스트 사이트에서만 보이는 기능이에요.')));
+      }) }, '계정 지우기 (탈퇴)'),
+      h('p', { class: 'small muted' }, h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침'))));
 }
 
 // ───────── 단계 기록 ─────────

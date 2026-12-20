@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v71';
+const APP_VERSION = 'v72';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -576,9 +576,9 @@ function openSendLog(from) {
 //  - 오늘 아직 안 했으면 어제까지로 센다 (오늘 하면 +1).
 //  - 하루를 빠지면 한 주(월~일)에 한 번은 "지켜 준 날"로 이어 준다. 이틀 연속 빠지면 새로 시작.
 // 새 저장 칸은 만들지 않는다: 기기 기록(ja:events)과 progress.completed 의 날짜로 계산한다.
-// 2026-12-20 B안(이번 주 점)·캘린더 알림 먼저·한 주 한 번 지켜 주기로 확정. 테스트 사이트에서는 늘 켠다.
-const STREAK_ON = IS_LOCAL || STORE_PREFIX === 'test:';
-const P22 = STREAK_ON && ['a', 'c'].includes((P0_PARAMS.get('p22') || '').toLowerCase()) ? P0_PARAMS.get('p22').toLowerCase() : 'b';
+// 2026-12-20 B안(이번 주 점)·캘린더 알림 먼저·한 주 한 번 지켜 주기로 확정. v72부터 진짜 사이트에도 늘 켠다 (3안 비교 ?p22=a|c 는 로컬·테스트 사이트만).
+const STREAK_ON = true;
+const P22 = (IS_LOCAL || STORE_PREFIX === 'test:') && ['a', 'c'].includes((P0_PARAMS.get('p22') || '').toLowerCase()) ? P0_PARAMS.get('p22').toLowerCase() : 'b';
 const REMIND_KEY = STORE_PREFIX + 'ja:remind';
 const STUDY_EVENTS = new Set(['lesson_complete', 'review_complete', 'gate_complete']);
 const WEEK_NAMES = ['월', '화', '수', '목', '금', '토', '일'];

@@ -16,10 +16,10 @@
     --ink: #1b1713;
     --paper: #efe5d2;
     --seal: #c9241a;
-    --ink-75: rgba(27, 23, 19, .75);
-    --ink-40: rgba(27, 23, 19, .4);
+    --ink-85: rgba(27, 23, 19, .85);
+    --ink-45: rgba(27, 23, 19, .45);
     --seal-55: rgba(201, 36, 26, .55);
-    --seal-30: rgba(201, 36, 26, .3);
+    --seal-25: rgba(201, 36, 26, .25);
     --body: 'IBM Plex Sans KR', sans-serif;
     --brush-ko: 'Nanum Brush Script', cursive;
     --brush-ja: 'Yuji Boku', serif;
@@ -35,124 +35,136 @@
     font-family: var(--body);
     color: var(--ink);
     background-color: var(--paper);
-    /* 종이 결: 가로로 길게 늘어진 섬유 + 드문드문 번진 얼룩 + 고운 잡티 (모두 먹을 아주 옅게) */
+    word-break: keep-all; overflow-wrap: break-word; /* 한국어 줄바꿈을 낱말 단위로 */
+    /* 종이 결: 고운 잡티 + 아주 큰 간격의 옅은 얼룩 (반복이 눈에 띄지 않게, 둘 다 먹을 아주 옅게) */
     background-image:
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='300' height='300'%3E%3Cfilter id='f'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.02 .9' numOctaves='3' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 .11 0 0 0 0 .09 0 0 0 0 .07 0 0 0 -2.2 1.05'/%3E%3C/filter%3E%3Crect width='300' height='300' filter='url(%23f)' opacity='.2'/%3E%3C/svg%3E"),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='520' height='520'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.008' numOctaves='4' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .12 0 0 0 .55 -.27'/%3E%3C/filter%3E%3Crect width='520' height='520' filter='url(%23s)'/%3E%3C/svg%3E"),
-      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.95' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .06 0 0 0 .14 0'/%3E%3C/filter%3E%3Crect width='140' height='140' filter='url(%23n)'/%3E%3C/svg%3E");
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .006' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .12 0 0 0 .32 -.13'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23s)'/%3E%3C/svg%3E"),
+      url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .06 0 0 0 .1 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
     line-height: 1.55;
     -webkit-font-smoothing: antialiased;
   }
-  main { max-width: 430px; margin: 0 auto; padding: 14px var(--pad) 40px; }
+  main { max-width: 430px; margin: 0 auto; padding: 14px var(--pad) 48px; }
   a { color: inherit; }
 
-  /* 맨 위: 단계 + 세로쓰기 오늘 날짜(붓글씨) */
-  .head { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: start; }
-  .stage { display: inline-flex; align-items: center; flex-wrap: wrap; min-height: 44px; font-size: 14px; color: var(--ink-75); }
-  .stage a { margin-left: 8px; padding: 14px 2px; font-weight: 700; color: var(--ink); text-decoration: none; line-height: 1; border-bottom: 2px solid var(--ink); }
+  /* 각진 버튼: 먹으로 칠한 상자(테두리가 붓처럼 살짝 떨림) + 안쪽 원고지 두 줄 */
+  .box { position: relative; isolation: isolate; display: inline-flex; align-items: center; text-decoration: none; }
+  .box::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 2px solid var(--ink); filter: url(#edge); }
+  .box.solid { color: var(--paper); }
+  .box.solid::before { background: var(--ink); }
+  .box.solid::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(239, 229, 210, .45); pointer-events: none; }
+
+  /* 맨 위 */
+  .head { display: grid; grid-template-columns: 1fr auto; gap: 10px; align-items: start; }
+  .stage { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; font-size: 14px; color: var(--ink-85); }
+  .stage .box { min-height: 44px; padding: 0 14px; font-size: 15px; font-weight: 700; color: var(--ink); }
   h1 {
-    margin: 2px 0 0; font-family: var(--brush-ko); font-weight: 400; font-size: 60px; line-height: .95; letter-spacing: -1px;
-    -webkit-text-stroke: 1.6px var(--ink); paint-order: stroke fill; /* 붓 획을 굵게 */
+    margin: 12px 0 0; font-family: var(--brush-ko); font-weight: 400; font-size: 58px; line-height: 1; letter-spacing: 4px;
+    -webkit-text-stroke: 2.6px var(--ink); paint-order: stroke fill; /* 붓 획을 굵게 */
   }
-  .promise { margin: 10px 0 0; font-size: 15px; color: var(--ink-75); }
+  .brush-line { display: block; width: 78%; height: 14px; margin-top: 2px; }
+  .promise { margin: 8px 0 0; font-size: 15px; color: var(--ink-85); }
   .jdate {
     writing-mode: vertical-rl; font-family: var(--brush-ja); font-size: 21px; line-height: 1.1; letter-spacing: 3px;
     padding: 8px 6px; border-left: 1.5px solid var(--seal); border-right: 1.5px solid var(--seal);
   }
   .jdate b { color: var(--seal); font-weight: 400; }
 
+  /* 오늘의 한마디: 원고지 한 줄 칸에 붓글씨 + 한국어 뜻 */
+  .phrase { display: grid; grid-template-columns: auto 1fr; align-items: center; margin-top: 14px; border-top: 1px solid var(--seal-55); border-bottom: 1px solid var(--seal-55); }
+  .phrase .k { padding: 6px 10px 6px 0; border-right: 1px solid var(--seal-55); font-size: 12px; font-weight: 700; color: var(--seal); writing-mode: vertical-rl; letter-spacing: 2px; }
+  .phrase div { padding: 6px 0 6px 12px; }
+  .phrase .ja { display: block; font-family: var(--brush-ja); font-size: 26px; line-height: 1.25; letter-spacing: 2px; }
+  .phrase .ko { display: block; font-size: 14px; color: var(--ink-85); }
+
   /* 원고지 구분선: 위아래 두 줄 (원고지 머리선) */
   .rule { height: 6px; margin: 22px 0 0; border-top: 2px solid var(--seal); border-bottom: 1px solid var(--seal); }
 
-  /* 오늘 배울 글자: 큰 원고지 칸 + 오른쪽 세로 글자 띠 */
+  /* 오늘 배울 글자: 큰 원고지 칸 + 오른쪽 세로 글자 띠 (글자는 KanjiVG 획 데이터로 그린다) */
   .label { margin-top: 14px; font-size: 14px; font-weight: 700; color: var(--seal); letter-spacing: .5px; }
   .letters { display: grid; grid-template-columns: minmax(0, 1fr) 40px; margin-top: 8px; border: 2.5px solid var(--seal); }
   .big-cell { position: relative; aspect-ratio: 1; border-right: 2px solid var(--seal); overflow: hidden; }
-  .big-cell::before, .big-cell::after { /* 십자 중심선 (점선) */
-    content: ''; position: absolute;
-  }
+  .big-cell::before, .big-cell::after { content: ''; position: absolute; }
   .big-cell::before { left: 0; right: 0; top: 50%; height: 1.5px; margin-top: -.75px; background: repeating-linear-gradient(90deg, var(--seal-55) 0 6px, transparent 6px 11px); }
   .big-cell::after { top: 0; bottom: 0; left: 50%; width: 1.5px; margin-left: -.75px; background: repeating-linear-gradient(180deg, var(--seal-55) 0 6px, transparent 6px 11px); }
-  .big-cell canvas { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
-  .big-cell .read { position: absolute; left: 8px; bottom: 6px; z-index: 2; font-size: 14px; font-weight: 600; color: var(--ink-75); }
+  .big-cell svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+  .big-cell .read { position: absolute; left: 8px; bottom: 6px; z-index: 2; font-size: 14px; font-weight: 600; color: var(--ink-85); }
   .row { display: grid; grid-template-rows: repeat(8, 1fr); }
-  .row span { display: grid; place-items: center; font-family: var(--brush-ja); font-size: 22px; border-top: 1px solid var(--seal-55); }
-  .row span:first-child { border-top: 0; color: var(--paper); background: var(--seal); }
+  .row span { display: grid; place-items: center; border-top: 1px solid var(--seal-55); }
+  .row span:first-child { border-top: 0; background: var(--seal); }
+  .row svg { width: 26px; height: 26px; }
 
   .lesson { display: flex; align-items: baseline; gap: 10px; margin: 16px 0 0; }
   .lesson b { font-size: 32px; font-weight: 700; letter-spacing: -1px; line-height: 1.15; }
-  .lesson span { font-size: 15px; color: var(--ink-75); }
+  .lesson span { font-size: 15px; color: var(--ink-85); }
   .goal { margin: 6px 0 0; font-size: 16px; }
-  .start {
-    display: flex; justify-content: space-between; align-items: center; width: 100%; min-height: 58px; margin-top: 16px;
-    padding: 0 18px; border: 0; border-radius: 2px; background: var(--ink); color: var(--paper);
-    font: 700 18px var(--body); cursor: pointer;
-  }
-  .start small { font-weight: 400; font-size: 14px; opacity: .8; }
-  .note { margin: 10px 0 0; font-size: 14px; color: var(--ink-75); }
+  .start { display: flex; justify-content: space-between; width: 100%; min-height: 60px; margin-top: 16px; padding: 0 20px; border: 0; background: none; font: 700 18px var(--body); cursor: pointer; }
+  .start small { font-weight: 400; font-size: 14px; opacity: .85; }
+  .note { margin: 10px 0 0; font-size: 14px; color: var(--ink-85); }
 
-  /* 이어서 하기: 큰 숫자 칸 + 이번 주 7칸 (날짜·요일 세로쓰기) */
+  /* 이번 주: 큰 숫자 칸 + 7칸 (날짜·요일 세로쓰기) */
   .sec-title { display: flex; justify-content: space-between; align-items: baseline; margin-top: 14px; }
   .sec-title h2 { margin: 0; font-size: 18px; font-weight: 700; }
-  .sec-title span { font-size: 14px; color: var(--ink-75); }
+  .sec-title span { font-size: 14px; color: var(--ink-85); }
   .streak { display: grid; grid-template-columns: 84px repeat(7, minmax(0, 1fr)); margin-top: 8px; border: 2px solid var(--seal); }
   .streak > div { position: relative; border-left: 1px solid var(--seal-55); min-height: 104px; }
   .streak > div:first-child { border-left: 0; border-right: 1px solid var(--seal); display: flex; flex-direction: column; justify-content: center; align-items: center; }
   .num { font-family: var(--mincho); font-weight: 800; font-size: 50px; line-height: 1; }
   .num-cap { font-size: 13px; font-weight: 600; margin-top: 4px; }
   .day { display: flex; justify-content: center; padding-top: 7px; }
-  .day p { margin: 0; writing-mode: vertical-rl; font-size: 13px; letter-spacing: 1px; color: var(--ink-75); }
+  .day p { margin: 0; writing-mode: vertical-rl; font-size: 13px; letter-spacing: 1px; color: var(--ink-85); }
   .day p b { font-family: var(--mincho); font-weight: 800; font-size: 15px; color: var(--ink); text-combine-upright: all; }
-  .day.now { background: var(--seal-30); }
+  .day.now { background: var(--seal-25); }
   .day.now p, .day.now p b { color: var(--seal); font-weight: 800; }
   .dot { position: absolute; left: 50%; bottom: 8px; width: 22px; height: 22px; margin-left: -11px; border-radius: 50%; background: var(--seal); }
-  .day .later { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 11px; font-weight: 700; color: var(--seal); }
+  .day .later { position: absolute; left: 0; right: 0; bottom: 8px; text-align: center; font-size: 12px; font-weight: 700; color: var(--seal); }
 
-  /* 복습: 숫자 칸 + 문장 + 누르기 쉬운 버튼 */
+  /* 복습 */
   .review { display: grid; grid-template-columns: 60px 1fr auto; align-items: center; margin-top: 14px; border: 2px solid var(--seal); }
-  .review .cnt { display: grid; place-items: center; height: 100%; min-height: 60px; border-right: 1px solid var(--seal); font-family: var(--mincho); font-weight: 800; font-size: 34px; color: var(--seal); }
+  .review .cnt { display: grid; place-items: center; height: 100%; min-height: 64px; border-right: 1px solid var(--seal); font-family: var(--mincho); font-weight: 800; font-size: 34px; color: var(--seal); }
   .review p { margin: 0; padding: 8px 10px; font-size: 15px; line-height: 1.4; }
-  .btn-line {
-    display: inline-flex; align-items: center; min-height: 44px; margin-right: 8px; padding: 0 14px;
-    border: 1.5px solid var(--ink); border-radius: 2px; font-size: 15px; font-weight: 700; text-decoration: none; white-space: nowrap;
-  }
+  .go { min-height: 44px; margin-right: 8px; padding: 0 14px; font-size: 15px; font-weight: 700; white-space: nowrap; }
 
   /* 30일 진도판: 정사각형 원고지 30칸. 다섯 번째 세로줄은 복습일 */
   .board-head { display: flex; justify-content: space-between; align-items: baseline; margin-top: 26px; }
   .board-head h2 { margin: 0; font-size: 18px; font-weight: 700; }
-  .count { font-size: 16px; color: var(--ink-75); }
+  .count { font-size: 16px; color: var(--ink-85); }
   .count b { font-family: var(--mincho); font-weight: 800; font-size: 40px; color: var(--ink); }
   .board { display: grid; grid-template-columns: repeat(5, var(--cell)); grid-auto-rows: var(--cell); margin-top: 8px; border: 2px solid var(--seal); width: max-content; }
   .c { position: relative; border-right: 1px solid var(--seal-55); border-bottom: 1px solid var(--seal-55); overflow: hidden; }
   .c:nth-child(5n) { border-right: 0; background: rgba(201, 36, 26, .07); }
   .c:nth-last-child(-n+5) { border-bottom: 0; }
-  .c .n { position: absolute; left: 5px; top: 3px; z-index: 2; font-family: var(--mincho); font-size: 13px; font-weight: 800; color: var(--ink-75); }
-  .c .tag { position: absolute; right: 4px; bottom: 2px; z-index: 2; font-size: 11px; font-weight: 600; color: var(--ink-75); }
-  .c.locked .n { color: var(--ink-40); }
+  .c .n { position: absolute; left: 5px; top: 3px; z-index: 2; font-family: var(--mincho); font-size: 13px; font-weight: 800; color: var(--ink-85); }
+  .c .tag { position: absolute; right: 4px; bottom: 2px; z-index: 2; font-size: 11px; font-weight: 700; color: var(--ink-85); }
+  .c.locked .n { color: var(--ink-45); }
   .c.today::after { content: ''; position: absolute; inset: 3px; border: 2.5px solid var(--seal); pointer-events: none; }
   .c.today .n, .c.today .tag { color: var(--seal); }
-  /* 도장: 끝낸 날짜. 칸마다 기울기·번짐·진하기가 달라 손으로 찍은 느낌 */
+  /* 도장: 끝낸 날의 날짜(일)만 크게. 칸마다 기울기·번짐·진하기가 달라 손으로 찍은 느낌 */
   .seal {
-    position: absolute; left: 50%; top: 53%; width: 76%; aspect-ratio: 1;
+    position: absolute; left: 50%; top: 54%; width: 74%; aspect-ratio: 1;
     border: 3px solid var(--seal); border-radius: 50%; color: var(--seal);
-    display: grid; place-items: center; text-align: center; line-height: 1;
+    display: grid; place-items: center; line-height: 1;
+    font-family: var(--mincho); font-weight: 800; font-size: 27px;
   }
   .seal::before { content: ''; position: absolute; inset: 3px; border: 1.2px solid var(--seal); border-radius: 50%; }
-  .seal span { display: block; font-size: 10px; font-weight: 700; letter-spacing: .5px; }
-  .seal strong { display: block; font-family: var(--mincho); font-weight: 800; font-size: 21px; margin-top: 1px; }
-  .legend { margin: 10px 0 0; font-size: 14px; color: var(--ink-75); }
+  .legend { margin: 10px 0 0; font-size: 14px; color: var(--ink-85); }
 
-  .foot { margin-top: 26px; }
-  .login { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; padding: 10px 0; border-top: 2px solid var(--seal); border-bottom: 1px solid var(--seal); }
+  /* 로그인: 원고지 머리선 + 도장 점 + 각진 버튼 */
+  .login { display: grid; grid-template-columns: 26px 1fr auto; align-items: center; gap: 10px; margin-top: 26px; padding: 10px 0; border-top: 2px solid var(--seal); border-bottom: 1px solid var(--seal); }
+  .login .dot { position: static; margin: 0; width: 20px; height: 20px; justify-self: center; }
   .login p { margin: 0; font-size: 15px; line-height: 1.4; }
-  .login p small { display: block; font-size: 13px; color: var(--ink-75); }
-  .credit { margin: 14px 0 0; font-size: 13px; color: var(--ink-75); }
-  .sample-tag { position: fixed; right: 8px; bottom: 8px; font-size: 12px; padding: 4px 8px; background: var(--ink); color: var(--paper); border-radius: 2px; opacity: .85; }
+  .login p small { display: block; font-size: 13px; color: var(--ink-85); }
+  .credit { margin: 14px 0 0; font-size: 13px; color: var(--ink-85); }
+  .sample-tag { display: block; margin: 18px auto 0; width: max-content; max-width: 100%; font-size: 12px; line-height: 1.35; padding: 5px 8px; background: var(--ink); color: var(--paper); opacity: .9; }
 </style>
 </head>
 <body>
-<!-- 도장 번짐 3종: 테두리 떨림 + 인주가 덜 묻은 곳 + 살짝 번짐. 도장마다 돌려 가며 쓴다 -->
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <!-- 버튼·밑줄 테두리: 붓으로 그은 듯 살짝 떨림 -->
+  <filter id="edge" x="-5%" y="-20%" width="110%" height="140%">
+    <feTurbulence type="fractalNoise" baseFrequency=".05 .4" numOctaves="2" seed="3" result="t"/>
+    <feDisplacementMap in="SourceGraphic" in2="t" scale="2.2" xChannelSelector="R" yChannelSelector="G"/>
+  </filter>
+  <!-- 도장 번짐 3종: 테두리 떨림 + 인주가 덜 묻은 곳 + 살짝 번짐. 도장마다 돌려 가며 쓴다 -->
   <filter id="ink1" x="-15%" y="-15%" width="130%" height="130%">
     <feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="2" result="t"/>
     <feDisplacementMap in="SourceGraphic" in2="t" scale="3" xChannelSelector="R" yChannelSelector="G" result="d"/>
@@ -182,38 +194,47 @@
 <main>
   <div class="head">
     <div>
-      <div class="stage">Stage 0 · 30일 왕초보 탈출 <a href="#">단계 보기</a></div>
+      <div class="stage"><span>Stage 0 · 30일 왕초보 탈출</span><a class="box" href="#">단계 보기 ›</a></div>
       <h1>30일 일본어<br>첫걸음</h1>
+      <svg class="brush-line" viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true">
+        <path d="M4 9 C 60 4, 140 6, 210 5 S 285 4, 296 6 L 294 9 C 230 10, 150 9, 80 11 S 20 12, 6 12 Z" fill="var(--seal)" filter="url(#ink3)"/>
+      </svg>
       <p class="promise">30일이면 히라가나를 읽고, 기본 문장을 말할 수 있어요</p>
     </div>
-    <div class="jdate" aria-label="오늘 12월 18일 금요일">十二月十八日<b>（金）</b></div>
+    <div class="jdate" id="jdate"></div>
+  </div>
+
+  <!-- 오늘의 한마디: 실제 앱에서는 날짜마다 바뀐다 (샘플은 첫 문구 고정) -->
+  <div class="phrase">
+    <span class="k">한마디</span>
+    <div><span class="ja" id="phrase-ja"></span><span class="ko" id="phrase-ko"></span></div>
   </div>
 
   <div class="rule"></div>
   <section>
     <div class="label">6일차 · 오늘 배울 글자</div>
     <div class="letters">
-      <div class="big-cell"><canvas id="glyph" aria-label="ま"></canvas><span class="read">ma · 마</span></div>
-      <div class="row" aria-label="오늘 배울 여덟 글자"><span>ま</span><span>み</span><span>む</span><span>め</span><span>も</span><span>や</span><span>ゆ</span><span>よ</span></div>
+      <div class="big-cell" id="big"><span class="read">ma · 마</span></div>
+      <div class="row" id="row" aria-label="오늘 배울 여덟 글자: まみむめも やゆよ"></div>
     </div>
     <p class="lesson"><b>ま행·や행</b><span>여덟 글자</span></p>
     <p class="goal">오늘 끝나면 やま(산), ゆめ(꿈)를 혼자 읽을 수 있어요.</p>
-    <button class="start" type="button">6일차 시작하기 <small>5분쯤 걸려요 ›</small></button>
+    <button class="start box solid" type="button">6일차 시작하기 <small>5분쯤 걸려요 ›</small></button>
     <p class="note">하나 끝내면 하루 더 할지 고를 수 있어요. 새 일차는 하루에 두 개까지예요.</p>
   </section>
 
   <div class="rule"></div>
   <section>
-    <div class="sec-title"><h2>이번 주</h2><span>12월 14일 ~ 20일</span></div>
+    <div class="sec-title"><h2>이번 주</h2><span id="week-range"></span></div>
     <div class="streak" id="streak">
-      <div><span class="num">3</span><span class="num-cap">일째 이어서</span></div>
+      <div><span class="num" id="streak-num"></span><span class="num-cap">일째 이어서</span></div>
     </div>
-    <p class="note">화·수·목 사흘 이어서 했어요. 오늘(금) 하면 4일째예요.</p>
+    <p class="note" id="streak-note"></p>
 
     <div class="review">
       <span class="cnt">2</span>
-      <p>틀렸던 문제 2개가<br>아직 남아 있어요</p>
-      <a class="btn-line" href="#">다시 풀기 ›</a>
+      <p>틀렸던 문제 2개가 아직 남아 있어요</p>
+      <a class="go box" href="#">다시 풀기 ›</a>
     </div>
   </section>
 
@@ -221,34 +242,68 @@
   <div class="board" id="board"></div>
   <p class="legend">도장에는 그 일차를 끝낸 날짜가 찍혀요. 하루에 두 일차를 끝낸 날은 같은 날짜 도장이 두 개예요. 다섯 번째 세로줄은 복습일이에요.</p>
 
-  <div class="foot">
-    <div class="login">
-      <p>진도를 계정에 저장해 두기<small>휴대폰을 바꿔도 이어서 할 수 있어요</small></p>
-      <a class="btn-line" href="#">로그인 ›</a>
-    </div>
-    <p class="credit">획순 데이터: KanjiVG (Ulrich Apel, CC BY-SA 3.0) · 앱 버전 v74</p>
+  <div class="login">
+    <i class="dot" style="filter:url(#ink2);opacity:.9"></i>
+    <p>진도를 계정에 저장해 두기<small>휴대폰을 바꿔도 이어서 할 수 있어요</small></p>
+    <a class="go box" href="#">로그인 ›</a>
   </div>
+  <p class="credit">글자 모양·획순: KanjiVG (Ulrich Apel, CC BY-SA 3.0) · 앱 버전 v76</p>
+  <div class="sample-tag">디자인 샘플 3 · 진도는 예시, 날짜는 오늘 기준</div>
 </main>
-<div class="sample-tag">디자인 샘플 2 · 원고지+도장</div>
 
 <script>
-  // 샘플 데이터 (서로 맞게): 오늘 = 2026-12-18 금요일.
-  // 화(15) 1일차, 수(16) 2·3일차, 목(17) 4·5일차 → 공부한 날 화·수·목 = 3일째, 오늘 하면 4일째.
-  const done = { 1: '12.15', 2: '12.16', 3: '12.16', 4: '12.17', 5: '12.17' };
-  const week = [['14', '월'], ['15', '화'], ['16', '수'], ['17', '목'], ['18', '금'], ['19', '토'], ['20', '일']];
-  const studied = new Set(['15', '16', '17']);
-  const today = '18';
+  // ── 날짜: 실제 오늘 기준으로 계산 (앱 규칙대로 새벽 4시 전은 전날) ──
+  const DAY_STARTS_AT = 4;
+  const base = new Date(Date.now() - DAY_STARTS_AT * 3600e3);
+  const today = new Date(base.getFullYear(), base.getMonth(), base.getDate());
+  const addD = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n);
+  const key = (d) => `${d.getMonth() + 1}.${d.getDate()}`;
+  const KO_W = '일월화수목금토', JA_W = '日月火水木金土';
+  const kanjiNum = (n) => {
+    const d = '〇一二三四五六七八九';
+    if (n < 10) return d[n];
+    const t = Math.floor(n / 10), o = n % 10;
+    return (t > 1 ? d[t] : '') + '十' + (o ? d[o] : '');
+  };
 
-  // 이번 주 7칸: 날짜·요일 세로쓰기, 공부한 날에 인주 점
+  // 예시 진도: 사흘 전 1일차, 그저께 2·3일차, 어제 4·5일차 → 연속 3일째, 오늘 하면 4일째
+  const d3 = addD(today, -3), d2 = addD(today, -2), d1 = addD(today, -1);
+  const done = { 1: d3, 2: d2, 3: d2, 4: d1, 5: d1 };
+  const studied = new Set([d3, d2, d1].map(key));
+  const streak = 3;
+
+  // 세로 일본어 날짜 (예: 十二月二十一日（月）)
+  document.getElementById('jdate').innerHTML = `${kanjiNum(today.getMonth() + 1)}月${kanjiNum(today.getDate())}日<b>（${JA_W[today.getDay()]}）</b>`;
+  document.getElementById('jdate').setAttribute('aria-label', `오늘 ${today.getMonth() + 1}월 ${today.getDate()}일 ${KO_W[today.getDay()]}요일`);
+
+  // 오늘의 한마디: 실제 앱은 날짜로 골라 매일 바꾼다. 샘플은 첫 문구로 고정
+  const PHRASES = [
+    { ja: 'きょうも いっぽずつ', ko: '오늘도 한 걸음씩 (쿄-모 잇포즈츠)' },
+    { ja: 'ゆっくりで だいじょうぶ', ko: '천천히 해도 괜찮아요 (윳쿠리데 다이죠-부)' },
+    { ja: 'よく できました', ko: '참 잘했어요 (요쿠 데키마시타)' },
+  ];
+  const ph = PHRASES[0];
+  document.getElementById('phrase-ja').textContent = ph.ja;
+  document.getElementById('phrase-ko').textContent = ph.ko;
+
+  // 이번 주 (월~일)
+  const mon = addD(today, -((today.getDay() + 6) % 7));
+  const sun = addD(mon, 6);
+  document.getElementById('week-range').textContent = `${mon.getMonth() + 1}월 ${mon.getDate()}일 ~ ${sun.getMonth() + 1}월 ${sun.getDate()}일`;
+  document.getElementById('streak-num').textContent = streak;
+  const names = [d3, d2, d1].map((d) => KO_W[d.getDay()]).join('·');
+  document.getElementById('streak-note').textContent = `${names} 사흘 이어서 했어요. 오늘(${KO_W[today.getDay()]}) 하면 ${streak + 1}일째예요.`;
   const st = document.getElementById('streak');
-  week.forEach(([d, w], i) => {
+  for (let i = 0; i < 7; i++) {
+    const d = addD(mon, i);
+    const isToday = key(d) === key(today);
     const c = document.createElement('div');
-    c.className = 'day' + (d === today ? ' now' : '');
-    c.innerHTML = `<p><b>${d}</b> ${w}</p>`
-      + (studied.has(d) ? `<i class="dot" style="filter:url(#ink${(i % 3) + 1});opacity:${[.95, .82, .9][i % 3]};transform:rotate(${i * 37}deg)"></i>` : '')
-      + (d === today ? '<span class="later">오늘</span>' : '');
+    c.className = 'day' + (isToday ? ' now' : '');
+    c.innerHTML = `<p><b>${d.getDate()}</b> ${KO_W[d.getDay()]}</p>`
+      + (studied.has(key(d)) ? `<i class="dot" style="filter:url(#ink${(i % 3) + 1});opacity:${[.95, .82, .9][i % 3]};transform:rotate(${i * 37}deg)"></i>` : '')
+      + (isToday ? '<span class="later">오늘</span>' : '');
     st.append(c);
-  });
+  }
 
   // 30일 진도판
   const tilt = [-9, 5, -3, 11, -6, 2, -12, 7];
@@ -260,42 +315,65 @@
     c.innerHTML = `<span class="n">${n}</span>`
       + (n === 6 ? '<span class="tag">오늘</span>' : n === 7 ? '<span class="tag">내일</span>' : n % 5 === 0 ? '<span class="tag">복습</span>' : '');
     if (done[n]) {
-      const [m, d] = done[n].split('.');
       const s = document.createElement('div');
       s.className = 'seal';
       s.style.transform = `translate(-50%, -50%) translate(${(n * 7) % 5 - 2}px, ${(n * 3) % 5 - 2}px) rotate(${tilt[n % tilt.length]}deg)`;
       s.style.opacity = ink[n % ink.length];
       s.style.filter = `url(#ink${(n % 3) + 1})`;
-      s.innerHTML = `<div><span>${Number(m)}월</span><strong>${Number(d)}</strong></div>`;
+      s.setAttribute('aria-label', `${done[n].getMonth() + 1}월 ${done[n].getDate()}일에 끝냄`);
+      s.textContent = done[n].getDate();
       c.append(s);
     }
     board.append(c);
   }
 
-  // 큰 글자: 글자 모양의 실제 테두리를 재서, 칸을 가득 채우고 십자 중심에 맞춘다
-  async function drawGlyph() {
-    await document.fonts.load('200px "Yuji Boku"', 'ま');
-    const cv = document.getElementById('glyph');
-    const size = cv.parentElement.clientWidth;
-    const dpr = window.devicePixelRatio || 1;
-    cv.width = cv.height = Math.round(size * dpr);
-    const ctx = cv.getContext('2d');
-    ctx.scale(dpr, dpr);
-    const probe = 200;
-    ctx.font = `${probe}px "Yuji Boku"`;
-    const m = ctx.measureText('ま');
-    const gw = m.actualBoundingBoxLeft + m.actualBoundingBoxRight;
-    const gh = m.actualBoundingBoxAscent + m.actualBoundingBoxDescent;
-    const fs = probe * (size * 0.84) / Math.max(gw, gh); // 칸의 84%를 채운다
-    const k = fs / probe;
-    ctx.font = `${fs}px "Yuji Boku"`;
-    const cx = (m.actualBoundingBoxRight - m.actualBoundingBoxLeft) / 2 * k; // 글자 모양의 가운데
-    const cy = (m.actualBoundingBoxDescent - m.actualBoundingBoxAscent) / 2 * k;
-    ctx.fillStyle = getComputedStyle(document.documentElement).getPropertyValue('--ink');
-    ctx.fillText('ま', size / 2 - cx, size / 2 - cy);
+  // ── 글자: KanjiVG 획 데이터로 정확한 모양을 그린다. 붓 느낌은 획 끝(둥근 끝 + 시작점 눌러 찍기)으로만 ──
+  const NS = 'http://www.w3.org/2000/svg';
+  function glyphSvg(strokes, { width, color, fill }) {
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', '0 0 109 109');
+    svg.setAttribute('aria-hidden', 'true');
+    const g = document.createElementNS(NS, 'g');
+    g.setAttribute('fill', 'none'); g.style.stroke = color;
+    g.setAttribute('stroke-width', width); g.setAttribute('stroke-linecap', 'round'); g.setAttribute('stroke-linejoin', 'round');
+    svg.append(g);
+    for (const d of strokes) {
+      const p = document.createElementNS(NS, 'path');
+      p.setAttribute('d', d);
+      g.append(p);
+    }
+    document.body.append(svg); // 크기를 재려면 화면에 붙어 있어야 한다
+    // 획 시작점을 조금 더 굵게 눌러 찍는다 (起筆)
+    for (const p of [...g.querySelectorAll('path')]) {
+      const s = p.getPointAtLength(0);
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', s.x); dot.setAttribute('cy', s.y); dot.setAttribute('r', width * .7);
+      dot.style.fill = color; dot.style.stroke = 'none';
+      g.append(dot);
+    }
+    // 글자 모양의 실제 테두리를 재서 칸 중심에 맞추고 칸의 fill 비율만큼 채운다
+    const b = g.getBBox();
+    const pad = width / 2;
+    const bw = b.width + pad * 2, bh = b.height + pad * 2;
+    const scale = (109 * fill) / Math.max(bw, bh);
+    const cx = b.x + b.width / 2, cy = b.y + b.height / 2;
+    g.setAttribute('transform', `translate(54.5 54.5) scale(${scale}) translate(${-cx} ${-cy})`);
+    g.setAttribute('stroke-width', width / scale); // 칸 크기와 상관없이 같은 굵기
+    for (const c of g.querySelectorAll('circle')) c.setAttribute('r', width * .7 / scale);
+    svg.remove();
+    return svg;
   }
-  drawGlyph();
-  addEventListener('resize', drawGlyph);
+
+  fetch('../strokes/strokes.json').then((r) => r.json()).then(({ chars }) => {
+    const big = document.getElementById('big');
+    big.prepend(glyphSvg(chars['ま'], { width: 8, color: 'var(--ink)', fill: .82 }));
+    const row = document.getElementById('row');
+    [...'まみむめもやゆよ'].forEach((ch, i) => {
+      const span = document.createElement('span');
+      span.append(glyphSvg(chars[ch], { width: 9, color: i === 0 ? 'var(--paper)' : 'var(--ink)', fill: .8 }));
+      row.append(span);
+    });
+  });
 </script>
 </body>
 </html>

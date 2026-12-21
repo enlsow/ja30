@@ -1,0 +1,155 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>수업 화면 디자인 샘플 · 원고지 + 도장</title>
+<link rel="stylesheet" href="motif.css">
+<style>
+  /* 글자 소개: 오늘 글자를 원고지 한 줄에 */
+  .letters { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin-top: 14px; border: 2.5px solid var(--seal); }
+  .letters button { position: relative; aspect-ratio: 1 / 1.35; border: 0; border-left: 1px solid var(--seal-55); background: none; padding: 0; cursor: pointer; }
+  .letters button:first-child { border-left: 0; }
+  .letters .g { position: absolute; left: 0; right: 0; top: 0; aspect-ratio: 1; border-bottom: 1px dashed var(--seal-55); }
+  .letters .g svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .letters .r { position: absolute; left: 0; right: 0; bottom: 4px; text-align: center; font-size: 16px; font-weight: 700; }
+  .letters button.on { background: var(--seal-07); }
+  .letters button.on .r { color: var(--seal); }
+  .info-tip { margin: 10px 0 0; font-size: 14px; color: var(--ink-90); }
+
+  /* 선택 문제: 문제 글자는 큰 원고지 칸, 보기는 원고지 칸 한 줄 */
+  .qcell { width: min(40vw, 160px); margin: 12px auto 0; }
+  .opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin-top: 16px; border: 2.5px solid var(--seal); }
+  .opts button { position: relative; height: 70px; border: 0; border-left: 1px solid var(--seal-55); background: none; font-size: 26px; font-weight: 800; cursor: pointer; overflow: hidden; }
+  .opts button:first-child { border-left: 0; }
+  .opts button:disabled { cursor: default; }
+  .opts button.dropped { color: var(--ink-45); text-decoration: line-through var(--ink-45) 2px; }
+  .opts button.ok { color: var(--seal); }
+  .opts button.bad { background: var(--ink-12); }
+  /* 오답 표시: 붓으로 그은 사선 + "다시 보기" 작은 각인 */
+  .opts .slash { position: absolute; inset: 10px; pointer-events: none; }
+  .opts .again { position: absolute; left: 50%; bottom: 4px; margin-left: -28px; width: 56px; text-align: center; padding: 0 4px; border: 1.5px solid var(--seal); color: var(--seal); font-size: 11px; font-weight: 800; line-height: 18px; transform: rotate(4deg); }
+  .hint-row { display: flex; justify-content: flex-end; margin-top: 10px; }
+  .hint { margin: 10px 0 0; padding: 8px 10px; border-left: 3px solid var(--seal); font-size: 14px; }
+
+  /* 맞힘·틀림 알림 (아래 고정 줄 안) */
+  .fb { display: grid; grid-template-columns: 52px minmax(0, 1fr) auto; gap: 10px; align-items: start; margin-bottom: 10px; }
+  .fb .mark { position: relative; width: 52px; height: 52px; }
+  .fb h3 { margin: 2px 0 0; font-size: 18px; }
+  .fb p { margin: 2px 0 0; font-size: 14px; line-height: 1.45; }
+  .fb .later { color: var(--ink-90); font-size: 13px; }
+  .fb.bad .mark .x { position: absolute; inset: 0; display: grid; place-items: center; border: 2.5px solid var(--seal); color: var(--seal); font-weight: 800; font-size: 13px; line-height: 1.1; text-align: center; transform: rotate(-4deg); }
+  .fb .box { padding: 0 10px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="sample-bar">디자인 샘플 · 수업 화면
+    <button class="box" data-v="info">글자 소개</button>
+    <button class="box" data-v="choice">선택 문제</button>
+  </div>
+  <div class="top">
+    <a class="box" href="./home.html" aria-label="수업 그만두고 홈으로">‹ 홈</a>
+    <div class="brushbar" id="bar" role="progressbar" aria-label="진행도" aria-valuemin="0" aria-valuemax="12"></div>
+    <span class="count" id="count"></span>
+  </div>
+  <div class="meta"><b>6일차</b><span>ま행·や행</span></div>
+  <div class="rule"></div>
+  <div class="body" id="body"></div>
+  <div class="dock" id="dock"></div>
+</div>
+<script src="motif.js"></script>
+<script>
+  const $ = (s) => document.querySelector(s);
+  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } e.append(...kids.flat().filter((x) => x != null)); return e; };
+  const listenBtn = (label, text) => { const b = el('button', { class: 'box listen', onclick: () => play(text) }); b.innerHTML = SPEAKER; b.append(label); return b; };
+
+  function progress(i, total) {
+    brushBar($('#bar'), i, total);
+    $('#bar').setAttribute('aria-valuenow', i);
+    $('#count').innerHTML = `${i}<small> / ${total}</small>`;
+  }
+
+  // ① 글자 소개 (6일차 첫 단계: "먼저 ま행이에요.")
+  function showInfo() {
+    progress(1, 12);
+    const row = [['ま', '마'], ['み', '미'], ['む', '무'], ['め', '메'], ['も', '모']];
+    const btns = row.map(([ch, r]) => {
+      const b = el('button', { 'aria-label': `${ch} ${r} 소리 듣기`, onclick: () => { btns.forEach((x) => x.classList.remove('on')); b.classList.add('on'); play(ch); } },
+        el('span', { class: 'g' }, glyph(ch, { width: 9, fill: .7 })), el('span', { class: 'r' }, r));
+      return b;
+    });
+    $('#body').replaceChildren(
+      el('p', { class: 'prompt' }, '먼저 ま행이에요.'),
+      el('p', { class: 'note' }, '칸을 누르면 한 글자씩 소리가 나와요.'),
+      el('div', { class: 'letters' }, btns),
+      el('p', { class: 'info-tip' }, 'め와 ぬ는 닮았어요. ぬ는 끝에 작은 고리가 있고 め는 없어요.'),
+      el('div', { class: 'hint-row' }, listenBtn('다섯 글자 이어 듣기', 'ま、み、む、め、も')));
+    $('#dock').replaceChildren(el('button', { class: 'box solid wide', onclick: showChoice }, '계속', el('small', {}, '›')));
+  }
+
+  // ② 선택 문제 (「め」는 어떻게 읽나요? 보기 누·메·네 + 아)
+  function showChoice() {
+    progress(3, 12);
+    const items = ['누', '메', '네', '아'];
+    const answer = 1;
+    let hintLevel = 0;
+    const btns = items.map((t, i) => el('button', { onclick: () => choose(i) }, t));
+    const hintBox = el('div');
+    const hintBtn = el('button', { class: 'box', onclick: () => {
+      const wrong = btns.filter((b, i) => i !== answer && !b.disabled);
+      if (wrong.length > 1 && hintLevel < 2) {
+        const b = wrong[Math.floor(Math.random() * wrong.length)];
+        b.disabled = true; b.classList.add('dropped'); hintLevel++;
+        hintBox.replaceChildren(el('p', { class: 'hint' }, hintLevel === 1 ? '힌트: 틀린 보기 하나를 지웠어요' : '힌트: 틀린 보기를 하나 더 지웠어요'));
+        hintBtn.textContent = hintLevel >= 2 ? '정답 보기' : '힌트 더 보기';
+      } else { hintBox.replaceChildren(el('p', { class: 'hint' }, '정답: 메')); hintBtn.remove(); hintLevel = 3; }
+    } }, '힌트 보기');
+    const cell = el('div', { class: 'cell cross qcell', role: 'img', 'aria-label': 'め' }, glyph('め', { width: 6, fill: .78 }));
+    $('#body').replaceChildren(
+      el('p', { class: 'prompt' }, '「め」는 어떻게 읽나요?'),
+      cell,
+      el('div', { class: 'opts', role: 'group', 'aria-label': '보기' }, btns),
+      el('div', { class: 'hint-row' }, hintBtn),
+      hintBox);
+    $('#dock').replaceChildren(el('p', { class: 'note', style: 'margin:0;text-align:center' }, '보기 칸 하나를 눌러 답하세요'));
+
+    function choose(i) {
+      btns.forEach((b) => { b.disabled = true; });
+      hintBtn.remove();
+      const ok = i === answer;
+      // 정답 칸: 인주 동그라미 도장
+      btns[answer].classList.add('ok');
+      btns[answer].append(seal('', 3, { size: '64px', stamp: true }));
+      if (!ok) {
+        btns[i].classList.add('bad');
+        const s = document.createElementNS(NS, 'svg'); s.setAttribute('class', 'slash'); s.setAttribute('viewBox', '0 0 100 100'); s.setAttribute('preserveAspectRatio', 'none');
+        s.innerHTML = '<path d="M8 90 C 30 66, 60 36, 92 10 L 95 14 C 64 42, 34 72, 12 94 Z" style="fill:var(--seal)" filter="url(#ink2)"/>';
+        btns[i].append(s, el('span', { class: 'again' }, '다시 보기'));
+      }
+      const mark = el('div', { class: 'mark' });
+      if (ok) mark.append(seal('', 5, { size: '48px', stamp: true }));
+      else mark.append(el('span', { class: 'x' }, '다시', el('br'), '보기'));
+      const fb = el('div', { class: `fb ${ok ? 'ok' : 'bad'}`, role: 'status' },
+        mark,
+        el('div', {},
+          el('h3', {}, ok ? '맞았어요' : '아쉬워요 · 정답은 메'),
+          el('p', {}, 'め는 \'메\'예요. ぬ(누)와 닮았지만 ぬ는 끝에 작은 고리가 있어요.'),
+          !ok || hintLevel >= 3 ? el('p', { class: 'later' }, '다음 수업에서 한 번 더 나와요.') : null),
+        listenBtn('', 'め'));
+      $('#dock').replaceChildren(fb, el('button', { class: 'box solid wide', onclick: showChoice }, '계속', el('small', {}, '›')));
+      play('め');
+    }
+  }
+
+  const views = { info: showInfo, choice: showChoice };
+  function go(v) {
+    document.querySelectorAll('.sample-bar .box').forEach((b) => b.classList.toggle('on', b.dataset.v === v));
+    views[v]();
+  }
+  document.querySelectorAll('.sample-bar .box').forEach((b) => b.addEventListener('click', () => go(b.dataset.v)));
+  strokesReady.then(() => go(new URLSearchParams(location.search).get('v') === 'choice' ? 'choice' : 'info'));
+</script>
+</body>
+</html>

@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v77';
+const APP_VERSION = 'v78';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1195,7 +1195,7 @@ function dailyRuleText() {
 
 // 진도판에서 쉬는 중(rest)인 다음 일차를 누름 → "다시 시작해볼까?" / "아냐 오늘은 쉴래"
 async function askOneMore(n) {
-  const ok = await askConfirm(`오늘 하루도 성공했어요 🎉\n${n}일차를 지금 열어서 할 수 있어요. (하루 최대 ${rules().dailyNewDays}개)`,
+  const ok = await askConfirm(`오늘 하루도 성공했어요.\n${n}일차를 지금 열 수 있어요 (하루 최대 ${rules().dailyNewDays}개).\n쉬면 내일 새벽 ${rules().dayStartsAt}시에 열려요.`,
     '다시 시작해볼까?', '아냐 오늘은 쉴래');
   if (!ok) { logEvent('more_today', { choice: 'rest', from: 'board' }); return; }
   openOneMore('board');
@@ -1297,19 +1297,6 @@ function dayFocus(day) {
   return { label: '오늘의 낱말', big: first, read: `${v[0]} · ${v[2] || v[1] || ''}`, strip: chars.slice(0, 10), word: true };
 }
 
-function letterBlock(day, { dim } = {}) {
-  const f = day && dayFocus(day);
-  if (!f) return null;
-  const single = f.strip.length < 2;
-  return h('div', { class: `h2-letters${single ? ' single' : ''}` },
-    h('div', { class: `h2-big${dim ? ' dim' : ''}`, role: 'img', 'aria-label': `${f.big} (${f.read})` },
-      glyphEl(f.big, { width: 6.5, fill: .8 }), h('span', { class: 'read' }, f.read)),
-    single ? null : h('div', { class: 'h2-strip', style: `grid-template-rows:repeat(${f.strip.length},1fr)`, 'aria-label': `오늘 글자: ${f.strip.join(' ')}` },
-      f.strip.map((ch, i) => h('span', {}, [...ch].length > 1
-        ? h('span', { class: 'h2-glyph-font', style: `font-size:${f.strip.length > 8 ? 15 : 18}px${i === 0 ? ';color:var(--paper)' : ''}` }, ch)
-        : glyphEl(ch, { width: 9, fill: .8, color: i === 0 ? 'var(--paper)' : null })))));
-}
-
 // 도장 하나: 날짜(일)만. n으로 기울기·위치·진하기·번짐을 정해 칸마다 다르게 (같은 칸은 늘 같은 모양)
 function sealEl(ds, n, extraClass) {
   const tilt = [-9, 5, -3, 11, -6, 2, -12, 7][n % 8];
@@ -1337,80 +1324,69 @@ function renderHome() {
   const todayDs = studyDate();
   const today = ymdDate(todayDs);
 
-  // ── 맨 위: 단계 · 제목(붓) · 약속 · 세로 일본어 날짜 ──
+  // ── 맨 위 (한 화면에 들어오게 압축, 2026-12-21): 제목 한 줄 · 단계 + 단계 보기 · 한마디 한 줄. 세로 날짜는 카드 왼쪽, 약속 문구는 카드 아래 ──
+  const [pja, pko] = todayPhrase();
   const head = h('header', { class: 'h2-head' },
-    h('div', {},
+    h('div', { class: 'h2-head-main' },
+      h('h1', { class: 'h2-title', 'aria-label': course.title }, titleSpans(course.title)),
+      h('svg', {}),
       h('div', { class: 'h2-stage' },
         h('span', {}, `${stageName(stage)}${stageState(stage.id) === 'passed' ? ' · 통과' : ''}`),
         h('button', { class: 'h2-box', onclick: () => renderStages() }, '단계 보기 ›')),
-      h('h1', { class: 'h2-title', 'aria-label': course.title }, ...titleLines(course.title).map((t) => h('span', { 'aria-hidden': 'true' }, t))),
-      h('svg', {}),
-      h('p', { class: 'h2-promise' }, PROMISE)),
-    h('div', { class: 'h2-jdate', 'aria-label': `오늘 ${today.getMonth() + 1}월 ${today.getDate()}일 ${KO_WEEK[today.getDay()]}요일` },
-      `${kanjiNum(today.getMonth() + 1)}月${kanjiNum(today.getDate())}日`, h('b', {}, `（${JA_WEEK[today.getDay()]}）`)));
+      h('p', { class: 'h2-phrase' }, h('span', { class: 'k' }, '한마디'), h('span', { class: 'ja', lang: 'ja' }, pja), h('span', { class: 'ko' }, pko)),
+    ));
   // 제목 붓 밑줄 (h()는 SVG를 못 만들어서 따로)
   const line = document.createElementNS(NS_SVG, 'svg');
   line.setAttribute('class', 'h2-brush-line'); line.setAttribute('viewBox', '0 0 300 14'); line.setAttribute('preserveAspectRatio', 'none'); line.setAttribute('aria-hidden', 'true');
   line.innerHTML = '<path d="M4 9 C 60 4, 140 6, 210 5 S 285 4, 296 6 L 294 9 C 230 10, 150 9, 80 11 S 20 12, 6 12 Z" style="fill:var(--seal)" filter="url(#h2-ink3)"/>';
   head.querySelector('svg').replaceWith(line);
 
-  const [pja, pko, pread] = todayPhrase();
-  const phrase = h('div', { class: 'h2-phrase' },
-    h('span', { class: 'k' }, '한마디'),
-    h('div', { class: 't' }, h('span', { class: 'ja', lang: 'ja' }, pja), h('span', { class: 'ko' }, `${pko} (${pread})`)));
-
-  // ── 오늘 수업 ──
+  // ── 오늘 수업: 가로형 원고지 카드(큰 글자 칸 + 오른쪽 수업 정보, 아래 가로 글자 띠). 시작 버튼은 맨 아래 고정 줄(dock) ──
   let hero;
+  let mainBtn = null;
   if (!nextN) {
     // 다 끝냄: 큰 칸에 마지막 일차를 끝낸 날짜 도장
     const lastDs = studyDate(progress.completed[days.length].firstAt || progress.completed[days.length].at);
-    const gateBtn = stage.gate && stageState(stage.id) !== 'passed'
-      ? h('button', { class: 'h2-box solid h2-start', onclick: () => renderGateIntro(stage.id) }, `${stage.title} 통과 테스트 보기`, h('small', {}, '›'))
-      : null;
+    const gateOn = stage.gate && stageState(stage.id) !== 'passed';
     hero = h('section', {},
-      h('div', { class: 'h2-label' }, `${days.length}일 완주`),
-      h('div', { class: 'h2-letters single' },
-        h('div', { class: 'h2-big', role: 'img', 'aria-label': `${ymdDate(lastDs).getMonth() + 1}월 ${ymdDate(lastDs).getDate()}일에 다 끝냄` }, sealEl(lastDs, 30))),
-      h('p', { class: 'h2-lesson' }, h('b', {}, `${days.length}일을 다 끝냈어요`)),
-      h('p', { class: 'h2-goal' }, '정말 수고했어요. 끝낸 일차는 진도판에서 언제든 다시 할 수 있어요.'),
-      gateBtn,
-      reviewCount ? h('div', { class: 'h2-more' }, h('button', { class: `h2-box${gateBtn ? '' : ' solid h2-start'}`, onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기 ›`)) : null);
+      h('div', { class: 'h2-card' }, jdateEl(),
+        h('div', { class: 'h2-big', role: 'img', 'aria-label': `${ymdDate(lastDs).getMonth() + 1}월 ${ymdDate(lastDs).getDate()}일에 다 끝냄` }, sealEl(lastDs, 30)),
+        h('div', { class: 'h2-info' },
+          h('div', { class: 'h2-label' }, `${days.length}일 완주`),
+          h('p', { class: 'h2-lesson' }, `${days.length}일을 다 끝냈어요`),
+          h('p', { class: 'h2-goal' }, '끝낸 일차는 진도판에서 언제든 다시 할 수 있어요.'))));
+    if (gateOn) mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: () => renderGateIntro(stage.id) }, `${stage.title} 통과 테스트`, h('small', {}, '›'));
+    else if (reviewCount) mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기`, h('small', {}, '›'));
   } else {
     const day = days[nextN - 1];
-    const label = (txt) => h('div', { class: 'h2-label' }, txt);
     if (status === 'unavailable') {
       hero = h('section', {},
-        label(`${nextN}일차`),
-        h('p', { class: 'h2-lesson' }, h('b', {}, '잠시 문제가 생겼어요')),
-        h('p', { class: 'h2-goal' }, '이 일차를 불러오지 못했어요. 다시 시도해 주세요.'),
-        h('button', { class: 'h2-box solid h2-start', onclick: () => retryDay(nextN) }, '다시 불러오기', h('small', {}, '›')));
+        h('div', { class: 'h2-card' }, jdateEl(),
+          h('div', { class: 'h2-info wide' },
+            h('div', { class: 'h2-label' }, `${nextN}일차`),
+            h('p', { class: 'h2-lesson' }, '잠시 문제가 생겼어요'),
+            h('p', { class: 'h2-goal' }, '이 일차를 불러오지 못했어요. 다시 시도해 주세요.'))));
+      mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: () => retryDay(nextN) }, '다시 불러오기', h('small', {}, '›'));
     } else {
       const f = dayFocus(day);
       const kind = f ? f.label : '오늘의 수업';
-      const titleRow = h('p', { class: 'h2-lesson' }, h('b', {}, day.title), day.type === 'review' ? h('span', {}, '복습일') : null);
+      const info = (labelTxt, goal) => h('div', { class: 'h2-info' },
+        h('div', { class: 'h2-label' }, labelTxt),
+        h('p', { class: 'h2-lesson' }, day.title),
+        day.type === 'review' ? h('p', { class: 'h2-tagline' }, '복습일') : null,
+        h('p', { class: 'h2-goal' }, goal));
       if (status === 'open') {
-        hero = h('section', {},
-          label(`${nextN}일차 · ${kind}`),
-          letterBlock(day),
-          titleRow,
-          h('p', { class: 'h2-goal' }, day.goal),
-          h('button', { class: 'h2-box solid h2-start', onclick: () => startDay(nextN) }, `${nextN}일차 시작하기`, h('small', {}, `${day.estMinutes}분쯤 걸려요 ›`)),
-          dailyRuleNote());
+        hero = h('section', {}, letterCard(day, f, info(`${nextN}일차 · ${kind}`, day.goal)), dailyRuleNote());
+        mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: () => startDay(nextN) }, `${nextN}일차 시작하기`, h('small', {}, `${day.estMinutes}분쯤 ›`));
       } else if (status === 'rest') {
         hero = h('section', {},
-          label(`다음 수업 · ${nextN}일차 · ${kind}`),
-          letterBlock(day, { dim: true }),
-          titleRow,
-          h('p', { class: 'h2-goal' }, `오늘 하루도 성공이에요. 내일 새벽 ${rules().dayStartsAt}시에 ${nextN}일차가 열려요. 더 하고 싶으면 지금 열 수도 있어요.`),
-          h('button', { class: 'h2-box h2-start', onclick: () => askOneMore(nextN) }, `${nextN}일차 지금 열기`, h('small', {}, '›')),
-          dailyRuleNote());
+          letterCard(day, f, info(`다음 수업 · ${nextN}일차`, `오늘 하루도 성공이에요. ${nextN}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`), { dim: true }),
+          h('p', { class: 'h2-note' }, `더 하고 싶으면 오늘 하나 더 열 수 있어요 (하루 최대 ${rules().dailyNewDays}개).`));
+        mainBtn = h('button', { class: 'h2-box h2-start', onclick: () => askOneMore(nextN) }, `${nextN}일차 지금 열기`, h('small', {}, '›'));
       } else {
         hero = h('section', {},
-          label(`다음 수업 · ${nextN}일차 · ${kind}`),
-          letterBlock(day, { dim: true }),
-          titleRow,
-          h('p', { class: 'h2-goal' }, `오늘은 여기까지! 하루에 새 일차는 ${rules().dailyNewDays}개까지 열려요. 새벽 ${rules().dayStartsAt}시에 다시 열려요.`),
-          h('button', { class: 'h2-box solid h2-start', disabled: true }, '내일 열려요'));
+          letterCard(day, f, info(`다음 수업 · ${nextN}일차`, `오늘은 ${rules().dailyNewDays}개를 다 했어요. 내일 새벽 ${rules().dayStartsAt}시에 열려요.`), { dim: true }));
+        mainBtn = h('button', { class: 'h2-box solid h2-start', disabled: true }, '내일 열려요');
       }
     }
   }
@@ -1474,9 +1450,9 @@ function renderHome() {
 
   render(
     head,
-    phrase,
     h('div', { class: 'h2-rule' }),
     hero,
+    h('p', { class: 'h2-promise' }, PROMISE),
     h('div', { class: 'h2-rule' }),
     weekSec,
     reviewRow,
@@ -1497,13 +1473,38 @@ function renderHome() {
       h('a', { href: 'https://kanjivg.tagaini.net', target: '_blank', rel: 'noopener' }, 'KanjiVG'),
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
-      `) · 앱 버전 ${APP_VERSION}${testerOn() ? ` · 테스트 참가 ${tester.code}` : ''}`));
+      `) · 앱 버전 ${APP_VERSION}${testerOn() ? ` · 테스트 참가 ${tester.code}` : ''}`),
+    // 시작 버튼: 화면 맨 아래 고정 (수업 화면의 계속 버튼과 같은 방식). 스크롤해도 늘 눌린다
+    mainBtn ? h('div', { class: 'h2-dock' }, mainBtn) : null);
   document.body.classList.add('home2');
   atHome = true;
 }
 
-// 제목을 두 줄로: 마지막 낱말만 아랫줄 ("30일 일본어" / "첫걸음")
-function titleLines(t) { const i = t.lastIndexOf(' '); return i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t]; }
+// 제목 한 줄: 숫자("30")는 붓글씨 글꼴에서 작고 낮게 나와서 따로 키워 다른 글자와 높이를 맞춘다
+function titleSpans(t) {
+  return t.split(/(\d+)/).filter(Boolean).map((p) => (/^\d+$/.test(p) ? h('span', { class: 'num', 'aria-hidden': 'true' }, p) : h('span', { 'aria-hidden': 'true' }, p)));
+}
+
+// 세로 일본어 날짜 띠 (오늘, 새벽 4시 기준): 카드 왼쪽 칸에 넣는다
+function jdateEl() {
+  const t = ymdDate(studyDate());
+  return h('div', { class: 'h2-jdate', 'aria-label': `오늘 ${t.getMonth() + 1}월 ${t.getDate()}일 ${KO_WEEK[t.getDay()]}요일` },
+    `${kanjiNum(t.getMonth() + 1)}月${kanjiNum(t.getDate())}日`, h('b', {}, `（${JA_WEEK[t.getDay()]}）`));
+}
+
+// 가로형 원고지 카드: 왼쪽 큰 글자 칸(십자 중심선) + 오른쪽 수업 정보, 아래에 오늘 글자 가로 띠
+function letterCard(day, f, info, { dim } = {}) {
+  if (!f) return h('div', { class: 'h2-card' }, jdateEl(), info && (info.classList.add('wide'), info));
+  const strip = f.strip.length >= 2 ? f.strip : null;
+  return h('div', { class: 'h2-card' }, jdateEl(),
+    h('div', { class: `h2-big${dim ? ' dim' : ''}`, role: 'img', 'aria-label': `${f.big} (${f.read})` },
+      glyphEl(f.big, { width: 6, fill: .84 }), h('span', { class: 'read' }, f.read)),
+    info,
+    strip ? h('div', { class: 'h2-strip', style: `grid-template-columns:repeat(${strip.length},1fr)`, 'aria-label': `오늘 글자: ${strip.join(' ')}` },
+      strip.map((ch, i) => h('span', {}, [...ch].length > 1
+        ? h('span', { class: 'h2-glyph-font', style: `font-size:${strip.length > 8 ? 14 : 17}px${i === 0 ? ';color:var(--paper)' : ''}` }, ch)
+        : glyphEl(ch, { width: 9, fill: .8, color: i === 0 ? 'var(--paper)' : null })))) : null);
+}
 
 // 하루 규칙 안내 (dailyRuleText와 같은 내용, 홈 디자인용 글자 모양)
 function dailyRuleNote() {
@@ -3225,14 +3226,14 @@ function renderResult() {
     else if (!prev) {
       const st = dayStatus(day.n + 1);
       if (st === 'open') nextMsg = h('p', { class: 'next-msg' }, `🔓 ${day.n + 1}일차가 열렸어요`);
-      else if (st === 'rest') nextMsg = h('p', { class: 'next-msg' }, `오늘 하루도 성공! ${day.n + 1}일차는 내일 열려요`);
-      else if (st === 'tomorrow') nextMsg = h('p', { class: 'next-msg' }, `오늘 ${rules().dailyNewDays}개 완료! 내일 이어서 해요`);
+      else if (st === 'rest') nextMsg = h('p', { class: 'next-msg' }, `오늘 하루도 성공! ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요. 오늘 하나 더 하고 싶으면 진도판에서 열 수 있어요 (하루 최대 ${rules().dailyNewDays}개)`);
+      else if (st === 'tomorrow') nextMsg = h('p', { class: 'next-msg' }, `오늘 ${rules().dailyNewDays}개를 다 했어요. ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요`);
       // 오늘 처음 하나를 끝냈으면 한 번만 고르게 한다: 오늘 하루도 성공!(잠금 유지) / 하루만 더 해볼까?(다음 일차 열기)
       if (st === 'rest' && !session.moreAsked) {
         session.moreAsked = true;
         const s = session;
         setTimeout(async () => {
-          const ok = await askConfirm(`🎉 ${day.n}일차 완료!\n오늘 할 일은 끝났어요. 하루 더 해 볼 수도 있어요. (하루 최대 ${rules().dailyNewDays}개)`,
+          const ok = await askConfirm(`${day.n}일차 완료!\n오늘 하나 더 열 수 있어요 (하루 최대 ${rules().dailyNewDays}개).\n쉬면 ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`,
             '하루만 더 해볼까?', '오늘 하루도 성공!');
           if (session !== s) return; // 그사이 다른 화면으로 갔으면 아무것도 하지 않는다
           if (!ok) { logEvent('more_today', { choice: 'rest', from: 'result' }); return; }
@@ -3283,7 +3284,7 @@ function renderResult() {
       : null,
     wrong.length
       ? h('section', { class: 'card' },
-        h('h2', {}, '다시 볼 문제'),
+        h('h2', {}, `틀린 문제가 ${wrong.length}개 있어요 · 다시 볼 문제`),
         h('ul', { class: 'review' }, wrong.map((r) =>
           h('li', {},
             h('div', {}, r.step.prompt.split('\n')[0]),

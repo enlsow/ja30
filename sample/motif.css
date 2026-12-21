@@ -1,0 +1,91 @@
+/* 디자인 샘플 공통 (수업·맛보기·완료 화면): 원고지 주 + 도장 보조 모티프. 앱 화면에는 쓰지 않는다.
+   색은 3개만: 먹(글자·선), 종이(바탕), 인주(원고지 칸선·도장·정답 표시). 옅은 선은 같은 색을 투명하게 쓴 것. */
+@font-face { font-family: "JaKana"; font-weight: 400; src: local("YuGothic-Medium"), local("Yu Gothic Medium"), local("Meiryo"), local("HiraginoSans-W4"), local("Hiragino Sans"), local("NotoSansJP-Regular"), local("Noto Sans JP"); unicode-range: U+3000-303F, U+3040-30FF; size-adjust: 112%; }
+@font-face { font-family: "JaKana"; font-weight: 700; src: local("YuGothic-Bold"), local("Yu Gothic Bold"), local("Meiryo Bold"), local("HiraginoSans-W6"), local("NotoSansJP-Bold"), local("Noto Sans JP Bold"); unicode-range: U+3000-303F, U+3040-30FF; size-adjust: 112%; }
+@font-face { font-family: "BrushJa"; src: url("../fonts/yuji-boku.woff2") format("woff2"); font-display: swap; }
+@font-face { font-family: "Mincho"; font-weight: 800; src: url("../fonts/shippori-800.woff2") format("woff2"); font-display: swap; }
+
+:root {
+  --ink: #1b1713; --paper: #efe5d2; --seal: #c9241a;
+  --ink-90: rgba(27, 23, 19, .9); --ink-45: rgba(27, 23, 19, .45); --ink-12: rgba(27, 23, 19, .12);
+  --seal-55: rgba(201, 36, 26, .55); --seal-22: rgba(201, 36, 26, .22); --seal-07: rgba(201, 36, 26, .07);
+  --body: "JaKana", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  --brush-ko: "Nanum Brush Script", cursive;
+  --brush-ja: "BrushJa", serif;
+  --mincho: "Mincho", "Times New Roman", serif;
+  --pad: 18px;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body {
+  font: 16px/1.55 var(--body); color: var(--ink); background-color: var(--paper);
+  word-break: keep-all; overflow-wrap: break-word; -webkit-tap-highlight-color: transparent;
+  background-image:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='900' height='900'%3E%3Cfilter id='s'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.004 .006' numOctaves='3' seed='11'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .25 0 0 0 0 .12 0 0 0 .1 -.045'/%3E%3C/filter%3E%3Crect width='900' height='900' filter='url(%23s)'/%3E%3C/svg%3E"),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .06 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+button { font: inherit; color: inherit; }
+.jp { font-family: var(--body); }
+
+/* 화면 틀: 한 화면(100dvh) 안에 위·가운데·아래 고정 줄 */
+.screen { max-width: 520px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 0 var(--pad); display: flex; flex-direction: column; }
+.screen > .body { flex: 1; }
+.dock { position: sticky; bottom: 0; z-index: 5; margin: 0 calc(var(--pad) * -1); padding: 10px var(--pad) calc(12px + env(safe-area-inset-bottom));
+  background: var(--paper); border-top: 2px solid var(--seal); }
+
+/* 각진 버튼: 먹 테두리(붓처럼 아주 살짝 떨림) / 꽉 찬 먹 버튼 + 안쪽 원고지 두 줄 */
+.box { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 44px; padding: 0 14px; border: 0; background: none; font-weight: 700; font-size: 15px; cursor: pointer; text-decoration: none; }
+.box::before { content: ''; position: absolute; inset: 0; z-index: -1; border: 2px solid var(--ink); filter: url(#edge); }
+.box.solid { color: var(--paper); }
+.box.solid::before { background: var(--ink); }
+.box.solid::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(239, 229, 210, .45); pointer-events: none; }
+.box.wide { display: flex; width: 100%; min-height: 56px; justify-content: space-between; padding: 0 18px; font-size: 18px; }
+.box.wide small { font-weight: 400; font-size: 14px; opacity: .9; }
+.box:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+.box[disabled] { cursor: default; color: var(--ink-45); }
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.row2 + .row2, .dock .box + .box { margin-top: 8px; }
+
+/* 맨 위 줄: 홈으로 · 붓선 진행 막대 · 명조 숫자 */
+.top { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; padding: 8px 0 4px; }
+.top .box { padding: 0 12px; font-size: 14px; }
+.brushbar { position: relative; height: 16px; }
+.brushbar svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.count { font-family: var(--mincho); font-weight: 800; font-size: 22px; line-height: 1; white-space: nowrap; }
+.count small { font-size: 14px; color: var(--ink-90); }
+.meta { display: flex; flex-wrap: wrap; gap: 4px 10px; margin-top: 6px; font-size: 13px; color: var(--ink-90); }
+.meta b { color: var(--seal); }
+.rule { height: 6px; margin: 10px 0 0; border-top: 2px solid var(--seal); border-bottom: 1px solid var(--seal); }
+
+/* 문제 글 */
+.prompt { margin: 14px 0 0; font-size: 20px; font-weight: 700; line-height: 1.45; }
+.prompt .q { font-family: var(--body); }
+.note { margin: 6px 0 0; font-size: 14px; color: var(--ink-90); }
+
+/* 원고지 칸: 십자 점선 중심 + 인주 칸선 */
+.cell { position: relative; aspect-ratio: 1; border: 2px solid var(--seal); background: none; padding: 0; }
+.cell.cross::before, .cell.cross::after { content: ''; position: absolute; pointer-events: none; }
+.cell.cross::before { left: 0; right: 0; top: 50%; height: 1.5px; margin-top: -.75px; background: repeating-linear-gradient(90deg, var(--seal-55) 0 6px, transparent 6px 11px); }
+.cell.cross::after { top: 0; bottom: 0; left: 50%; width: 1.5px; margin-left: -.75px; background: repeating-linear-gradient(180deg, var(--seal-55) 0 6px, transparent 6px 11px); }
+.cell > svg.glyph { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+
+/* 듣기 버튼: 이모지 대신 먹으로 그린 작은 스피커 */
+.listen { gap: 8px; }
+.listen svg { width: 18px; height: 18px; }
+
+/* 도장 (홈 진도판과 같은 규칙: 날짜만, 칸마다 기울기·번짐·진하기 다름) */
+.seal { position: absolute; left: 50%; top: 50%; aspect-ratio: 1; border: 3px solid var(--seal); border-radius: 50%; color: var(--seal);
+  display: grid; place-items: center; line-height: 1; font-family: var(--mincho); font-weight: 800; pointer-events: none; z-index: 2; }
+.seal::before { content: ''; position: absolute; inset: 3px; border: 1.2px solid var(--seal); border-radius: 50%; }
+/* 도장 찍는 순간: 위에서 눌러 찍고(크게 → 제자리), 찍힌 자리에 인주가 살짝 번진다. 한 번만 */
+@keyframes press { 0% { transform: var(--t) scale(1.7); opacity: 0; } 55% { transform: var(--t) scale(.94); opacity: var(--op, 1); } 100% { transform: var(--t) scale(1); opacity: var(--op, 1); } }
+.seal.stamp { animation: press .42s cubic-bezier(.3, .7, .4, 1) both; }
+@media (prefers-reduced-motion: reduce) { .seal.stamp { animation: none; } }
+
+/* 샘플 표시 */
+.sample-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 0 calc(var(--pad) * -1); padding: 6px var(--pad); border-bottom: 1px dashed var(--ink-45); font-size: 12.5px; color: var(--ink-90); }
+.sample-bar .box { min-height: 36px; font-size: 13px; padding: 0 10px; }
+.sample-bar .box.on { color: var(--paper); }
+.sample-bar .box.on::before { background: var(--ink); }

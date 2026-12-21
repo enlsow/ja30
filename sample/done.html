@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>완료 화면 디자인 샘플 · 원고지 + 도장</title>
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<!-- 샘플만: 한국어 붓글씨는 Google Fonts. 채택하면 쓰는 글자만 앱 안에 넣는다 (OFL) -->
+<link href="https://fonts.googleapis.com/css2?family=Nanum+Brush+Script&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="motif.css">
+<style>
+  .head { padding-top: 12px; display: flex; justify-content: space-between; align-items: baseline; }
+  .head .k { font-size: 13px; font-weight: 800; color: var(--seal); }
+  .head .t { font-size: 13px; color: var(--ink-90); }
+  h1 { margin: 4px 0 0; font-family: var(--brush-ko); font-weight: 400; font-size: 44px; line-height: 1.05; letter-spacing: 3px; -webkit-text-stroke: .9px var(--ink); }
+  h1 .num { font-size: 1.45em; line-height: .7; }
+
+  /* 오늘 날짜 도장이 찍히는 칸 + 붓글씨 한마디(세로) */
+  .stamp-row { display: grid; grid-template-columns: min(46vw, 176px) minmax(0, 1fr); margin-top: 12px; border: 2.5px solid var(--seal); }
+  .stamp-cell { position: relative; aspect-ratio: 1; border-right: 2px solid var(--seal); overflow: hidden; }
+  .stamp-cell .seal::before { inset: 6px; border-width: 2px; }
+  .word-col { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+  .word-col .ja { writing-mode: vertical-rl; font-family: var(--brush-ja); font-size: 28px; line-height: 1.15; letter-spacing: 3px; padding: 10px 8px; border-right: 1px solid var(--seal-55); }
+  .word-col .ko { display: flex; flex-direction: column; justify-content: flex-end; padding: 10px; font-size: 13.5px; line-height: 1.45; }
+  .word-col .ko b { font-size: 16px; }
+  .head-line { margin: 10px 0 0; font-size: 16px; font-weight: 700; }
+
+  /* 숫자 칸 (명조) */
+  .stats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); margin-top: 10px; border: 2px solid var(--seal); }
+  .stats div { padding: 8px 8px 6px; border-left: 1px solid var(--seal-55); }
+  .stats div:first-child { border-left: 0; }
+  .stats b { display: block; font-family: var(--mincho); font-weight: 800; font-size: 30px; line-height: 1.1; }
+  .stats b small { font-size: 16px; }
+  .stats span { font-size: 12.5px; color: var(--ink-90); }
+  .lines { margin: 8px 0 0; padding: 0; list-style: none; font-size: 13.5px; color: var(--ink-90); }
+  .lines li { padding: 2px 0; }
+
+  /* 스스로 확인: 원고지 칸 두 개, 누르면 붓으로 체크 */
+  .cando { margin-top: 16px; }
+  .cando .k { font-size: 13px; color: var(--ink-90); }
+  .cando p { margin: 2px 0 8px; font-size: 16px; font-weight: 700; }
+  .checks { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--seal); }
+  .checks button { display: grid; grid-template-columns: 34px minmax(0, 1fr); align-items: center; gap: 8px; min-height: 56px; padding: 6px 10px; border: 0; border-left: 1px solid var(--seal-55); background: none; text-align: left; font-weight: 700; cursor: pointer; }
+  .checks button:first-child { border-left: 0; }
+  .checks .sq { position: relative; width: 30px; height: 30px; border: 1.5px solid var(--seal); }
+  .checks .sq svg { position: absolute; left: -4px; top: -10px; width: 40px; height: 40px; overflow: visible; }
+  .checks button.on { background: var(--seal-07); }
+  .msg { margin: 6px 0 0; font-size: 13.5px; }
+
+  .open-msg { display: grid; grid-template-columns: 26px minmax(0, 1fr); gap: 10px; align-items: center; margin-top: 16px; padding: 10px 0; border-top: 2px solid var(--seal); border-bottom: 1px solid var(--seal); font-size: 15px; }
+  .dot { width: 20px; height: 20px; border-radius: 50%; background: var(--seal); justify-self: center; }
+  .dot.ring { background: none; border: 2.5px solid var(--seal); }
+
+  .wrong { margin-top: 16px; }
+  .wrong h2 { margin: 0; font-size: 16px; }
+  .wrong ul { margin: 6px 0 0; padding: 0; list-style: none; border-top: 1px solid var(--seal-55); }
+  .wrong li { padding: 8px 0; border-bottom: 1px solid var(--seal-55); font-size: 14.5px; }
+  .wrong li span { color: var(--ink-90); }
+  .wrong li b { font-family: var(--body); }
+
+  /* 알림 제안: 원고지 머리선 + 도장 점 + 각진 버튼 */
+  .remind { margin: 16px 0 14px; padding: 12px 0 4px; border-top: 2px solid var(--seal); }
+  .remind h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 16px; }
+  .remind p { margin: 4px 0 10px; font-size: 13.5px; color: var(--ink-90); }
+  .remind .link { display: block; margin: 4px auto 0; min-height: 44px; border: 0; background: none; font-size: 13.5px; text-decoration: underline; color: var(--ink-90); cursor: pointer; }
+
+  /* 하루 더? 팝업: 종이 + 인주 테두리, 각진 버튼 */
+  .veil { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; padding: 20px; background: rgba(27, 23, 19, .45); }
+  .dlg { width: min(100%, 360px); padding: 18px 16px 14px; background: var(--paper); border: 2.5px solid var(--seal); outline: 1px solid var(--seal); outline-offset: -7px; }
+  .dlg .k { font-size: 13px; font-weight: 800; color: var(--seal); }
+  .dlg h3 { margin: 2px 0 6px; font-size: 20px; }
+  .dlg p { margin: 0 0 14px; font-size: 14.5px; line-height: 1.5; }
+  .dlg .row2 { grid-template-columns: 1fr; }
+  .dlg .box { width: 100%; min-height: 48px; }
+</style>
+</head>
+<body>
+<div class="screen">
+  <div class="sample-bar">디자인 샘플 · 완료 화면 (6일차)
+    <button class="box" data-v="perfect">모두 맞힘</button>
+    <button class="box" data-v="wrong">틀린 문제 있음</button>
+    <button class="box" id="popBtn">하루 더? 팝업</button>
+  </div>
+  <div class="head"><span class="k">6일차 · ま행·や행</span><span class="t" id="when"></span></div>
+  <h1><span class="num">6</span>일차 끝</h1>
+  <div class="body" id="body"></div>
+  <div class="dock">
+    <button class="box solid wide">7일차 시작 <small>›</small></button>
+    <div class="row2" style="margin-top:8px"><button class="box">진도판으로</button><button class="box">다시 하기</button></div>
+  </div>
+</div>
+<script src="motif.js"></script>
+<script>
+  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } e.append(...kids.flat().filter((x) => x != null)); return e; };
+  const today = studyToday();
+  document.getElementById('when').textContent = `${today.getMonth() + 1}월 ${today.getDate()}일 · 걸린 시간 4분 12초`;
+
+  // 붓으로 그은 체크 (자기점검 칸)
+  const CHECK = '<svg viewBox="0 0 40 40" aria-hidden="true"><path d="M6 22 C 10 24, 13 28, 15 33 C 20 22, 28 11, 37 4 L 38 6 C 30 14, 22 25, 16 37 L 13 37 C 11 31, 8 27, 5 24 Z" style="fill:var(--seal)" filter="url(#ink3)"/></svg>';
+
+  function draw(kind) {
+    document.querySelectorAll('.sample-bar [data-v]').forEach((b) => b.classList.toggle('on', b.dataset.v === kind));
+    const wrong = kind === 'wrong';
+    const cell = el('div', { class: 'stamp-cell cell cross', role: 'img', 'aria-label': `${today.getMonth() + 1}월 ${today.getDate()}일 도장` });
+    cell.style.border = '0';
+    cell.style.borderRight = '2px solid var(--seal)';
+    // 도장: 오늘 날짜(일)만, 6일차 칸과 같은 기울기·농도 (홈 진도판 규칙: n = 일차 번호)
+    const s = seal(String(today.getDate()), 6, { size: '66%', font: 54, stamp: true });
+    s.style.borderWidth = '5px';
+    setTimeout(() => cell.append(s), 250);
+
+    const checks = el('div', { class: 'checks', role: 'group', 'aria-label': '스스로 확인' });
+    const msg = el('p', { class: 'msg', role: 'status' });
+    [['can', '해낼 수 있어요'], ['more', '조금 더 연습할래요']].forEach(([k, t]) => {
+      const sq = el('span', { class: 'sq' });
+      const b = el('button', { 'aria-pressed': 'false', onclick: () => {
+        checks.querySelectorAll('button').forEach((x) => { x.classList.remove('on'); x.setAttribute('aria-pressed', 'false'); x.querySelector('.sq').innerHTML = ''; });
+        b.classList.add('on'); b.setAttribute('aria-pressed', 'true'); sq.innerHTML = CHECK;
+        msg.textContent = k === 'more' ? '좋아요. 내일 수업 전에 짧게 다시 풀어봐요. (다음 일차는 그대로 열려 있어요)' : '이 기분으로 다음 일차도 가 봐요.';
+      } }, sq, t);
+      checks.append(b);
+    });
+
+    document.getElementById('body').replaceChildren(
+      el('div', { class: 'stamp-row' },
+        cell,
+        el('div', { class: 'word-col' },
+          el('span', { class: 'ja', lang: 'ja' }, wrong ? 'がんばったね' : 'よく できました'),
+          el('span', { class: 'ko' }, el('b', {}, wrong ? '애썼어요' : '참 잘했어요'), wrong ? '감밧타네' : '요쿠 데키마시타'))),
+      el('p', { class: 'head-line' }, wrong ? '수업을 마쳤어요. 틀린 문제는 다음에 한 번 더 나와요' : '모두 맞혔어요. 건너뛴 것도 없어요'),
+      el('div', { class: 'stats' },
+        el('div', {}, el('b', {}, wrong ? '7' : '8', el('small', {}, ' / 8')), el('span', {}, '글자·뜻 문제')),
+        el('div', {}, el('b', {}, '2', el('small', {}, ' / 2')), el('span', {}, '짝 맞추기 (연습)')),
+        el('div', {}, el('b', {}, '4', el('small', {}, '분')), el('span', {}, '걸린 시간'))),
+      el('ul', { class: 'lines' },
+        wrong ? el('li', {}, '힌트: 1단계 1개') : null,
+        el('li', {}, '따라 말하기 2개 중 2개를 녹음했어요 (비슷해요 확인 2)')),
+      el('div', { class: 'cando' },
+        el('div', { class: 'k' }, '오늘 할 수 있게 된 것'),
+        el('p', {}, 'ま행·や행 8글자를 읽고, やま·ゆめ 같은 단어를 읽을 수 있어요'),
+        checks, msg),
+      el('div', { class: 'open-msg' }, el('i', { class: 'dot', style: 'filter:url(#ink2)' }), el('span', {}, '7일차가 열렸어요')),
+      wrong ? el('section', { class: 'wrong' },
+        el('h2', {}, '틀린 문제가 1개 있어요 · 다시 볼 문제'),
+        el('ul', {}, el('li', {}, '「め」는 어떻게 읽나요?', el('br'), el('span', {}, '정답: '), el('b', {}, '메')))) : null,
+      el('section', { class: 'remind' },
+        el('h2', {}, el('i', { class: 'dot ring' }), '내일 이 시간에 알려 줄까요?'),
+        el('p', {}, '매일 이 시각쯤 "오늘 수업 하나 해요" 알림이 와요. 휴대폰 캘린더에 넣는 방식이라 언제든 끌 수 있어요.'),
+        el('div', { class: 'row2' }, el('button', { class: 'box' }, '괜찮아요'), el('button', { class: 'box solid' }, '좋아요')),
+        el('button', { class: 'link' }, '다시 묻지 않기')));
+  }
+
+  // 하루 더? 팝업 (오늘 처음 하나를 끝냈을 때만 한 번). 문구는 하루 개방 규칙과 맞춘다
+  function popup() {
+    const veil = el('div', { class: 'veil' },
+      el('div', { class: 'dlg', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-t' },
+        el('div', { class: 'k' }, '6일차 완료'),
+        el('h3', { id: 'dlg-t' }, '오늘 하나 더 열 수 있어요'),
+        el('p', {}, '하루 최대 2개까지예요. 쉬면 7일차는 내일 새벽 4시에 열려요.'),
+        el('div', { class: 'row2' },
+          el('button', { class: 'box', onclick: () => veil.remove() }, '오늘 하루도 성공!'),
+          el('button', { class: 'box solid', onclick: () => veil.remove() }, '하루만 더 해볼까?'))));
+    document.body.append(veil);
+    veil.querySelector('.box.solid').focus();
+  }
+  document.getElementById('popBtn').onclick = popup;
+  document.querySelectorAll('.sample-bar [data-v]').forEach((b) => b.addEventListener('click', () => draw(b.dataset.v)));
+  strokesReady.then(() => draw(new URLSearchParams(location.search).get('v') === 'wrong' ? 'wrong' : 'perfect'));
+</script>
+</body>
+</html>

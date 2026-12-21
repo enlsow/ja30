@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v73';
+const APP_VERSION = 'v74';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -777,7 +777,7 @@ function progressSummary(p) {
 // 계정에는 진도(끝낸 일차·복습 목록·점수)만 저장한다. 녹음·쓴 글씨·학습 기록(이벤트)은 올리지 않는다.
 const SB_URL = 'https://dktdwjxrnoqkuhjkmtkg.supabase.co';
 const SB_KEY = 'sb_publishable_JyV4kHmjI8-KslDFX5mgUA_W0i6lU4e';
-const ACCOUNT_ON = IS_LOCAL || STORE_PREFIX === 'test:';
+const ACCOUNT_ON = !ADMIN; // v74(2026-12-21)부터 진짜 사이트에도 켬. 로그인은 선택
 const AUTH_KEY = STORE_PREFIX + 'ja:auth';
 let auth = null; // { access_token, refresh_token, expires_at(초), provider, name, syncedAt }
 let authJustReturned = null; // 로그인하고 막 돌아왔을 때 { ok } 또는 { error }
@@ -1319,7 +1319,7 @@ function renderHome() {
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
       ')'),
-    ACCOUNT_ON && (P23 || auth) ? h('button', { class: 'btn secondary send-log-btn', onclick: () => renderAccount() }, auth ? '☁️ 진도 지키는 중' : '☁️ 진도 지키기 (로그인)') : null,
+    ACCOUNT_ON ? h('button', { class: 'btn secondary send-log-btn', onclick: () => renderAccount() }, auth ? '☁️ 진도 지키는 중' : '☁️ 진도 지키기 (로그인)') : null,
     P21 || testerOn() ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('home') }, '📤 테스트 기록 보내기') : null,
     h('p', { class: 'credits small muted app-version' }, `앱 버전 ${APP_VERSION}${testerOn() ? ` · 🧪 테스트 참가 ${tester.code}` : ''}`));
   atHome = true;

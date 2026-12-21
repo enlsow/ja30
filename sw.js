@@ -11,7 +11,7 @@
  */
 // 같은 github.io 안의 다른 사이트(테스트 사이트 등)와 저장본이 섞이지 않게 사이트 경로를 이름에 넣는다
 const CACHE_BASE = 'ja-app@' + new URL(self.registration.scope).pathname + ':';
-const CACHE = CACHE_BASE + 'v73';
+const CACHE = CACHE_BASE + 'v74';
 // 예전 이름(ja-app-v11 등)의 저장본은 진짜 사이트 것이므로 테스트 사이트에서는 지우지 않는다
 const OWNS_OLD = !/-test\/$/.test(new URL(self.registration.scope).pathname);
 const SHELL = [

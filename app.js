@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v78';
+const APP_VERSION = 'v79';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -115,7 +115,8 @@ let atHome = false;        // 지금 홈 화면인지 (새 버전을 바로 적�
 let updateWaiting = false; // 수업 중에 새 버전이 들어왔으면 홈으로 올 때 적용
 function render(...nodes) {
   atHome = false; // renderHome이 다시 true로
-  document.body.classList.remove('home2'); // 홈 디자인은 홈에서만 (renderHome이 다시 붙인다)
+  document.body.classList.remove('home2'); // 홈 전용 배치는 홈에서만 (renderHome이 다시 붙인다)
+  ensureHomeDefs(); // 붓 테두리·도장 번짐 필터 (모든 화면 공통)
   // 따라 말하기 화면을 벗어나면 녹음을 지우고 마이크를 끈다 (방금 만든 따라 말하기 화면을 처음 그릴 때는 제외)
   if (speakState && speakState.fresh) speakState.fresh = false;
   else cleanupSpeak();
@@ -289,8 +290,38 @@ function stepSound(step) {
   return step.audio;
 }
 
+// 스피커 아이콘: 이모지 대신 먹으로 그린 작은 그림 (기능 표시용 최소한, 앱 제작 규칙 2번)
+function speakerIcon() {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 24 24'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('class', 'spk-ico');
+  s.innerHTML = '<path d="M4 9h4l5-4v14l-5-4H4z" style="fill:currentColor"/><path d="M16 8.5c1.4 1 1.4 6 0 7M18.5 6c2.8 2.2 2.8 9.8 0 12" style="fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round"/>';
+  return s;
+}
+// 붓선 진행 막대: 옅은 먹 바탕 위에 인주 붓선이 지금까지 온 만큼 그어진다
+function brushStroke(pct) {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 300 18'); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('aria-hidden', 'true');
+  const d = 'M3 9 C 50 6, 110 7, 160 7 S 260 6, 297 8 L 296 11 C 240 12, 160 11, 100 12 S 30 13, 4 12 Z';
+  const id = `bs${Math.round(pct * 10)}`;
+  s.innerHTML = `<path d="${d}" style="fill:var(--ink-12)"/><clipPath id="${id}"><rect x="0" y="0" width="${(300 * pct) / 100}" height="18"/></clipPath><path d="${d}" clip-path="url(#${id})" style="fill:var(--seal)" filter="url(#h2-ink3)"/>`;
+  return s;
+}
+// 인주 동그라미 도장 (맞힌 칸·완료 표시). n으로 기울기·진하기·번짐을 정한다 (홈 진도판 도장과 같은 규칙)
+function sealMark(n, px) {
+  return h('span', {
+    class: 'seal-mark', 'aria-hidden': 'true',
+    style: `${px ? `width:${px}px;height:${px}px;` : ''}transform:translate(-50%,-50%) rotate(${[-9, 5, -3, 11, -6, 2, -12, 7][n % 8]}deg);opacity:${[.97, .8, .9, .74, .93, .85][n % 6]};filter:url(#h2-ink${(n % 3) + 1})`,
+  });
+}
+// 틀린 칸에 붓으로 그은 사선
+function slashMark() {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('class', 'slash-mark'); s.setAttribute('viewBox', '0 0 100 100'); s.setAttribute('preserveAspectRatio', 'none'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<path d="M8 90 C 30 66, 60 36, 92 10 L 95 14 C 64 42, 34 72, 12 94 Z" style="fill:var(--seal)" filter="url(#h2-ink2)"/>';
+  return s;
+}
 const speakerBtn = (src, small) =>
-  h('button', { class: small ? 'speaker small' : 'speaker', 'aria-label': '소리 듣기', onclick: () => play(src) }, '🔊');
+  h('button', { class: small ? 'speaker small' : 'speaker', 'aria-label': '소리 듣기', onclick: () => play(src) }, speakerIcon());
 
 // ───────── 날짜·규칙 ─────────
 function rules() {
@@ -448,7 +479,7 @@ function initTester() {
 // 처음 한 번: 무엇을 보내는지 보여 주고 동의를 받는다. 동의 전 기록은 보내지 않는다
 async function askTesterConsent() {
   if (!tester || tester.consent !== null) return;
-  const ok = await askConfirm(`🧪 사용자 테스트 참가 (${tester.code})\n\n`
+  const ok = await askConfirm(`사용자 테스트 참가 (${tester.code})\n\n`
     + '앱을 쓰는 동안 학습 기록을 운영자의 구글 시트로 보내요.\n'
     + '• 보내는 것: 앱을 연 날, 수업 시작·완료·중간에 나간 문제, 정답 여부와 걸린 시간, 복습·통과 테스트 결과\n'
     + '• 보내지 않는 것: 이름·연락처, 녹음한 목소리, 쓴 글씨\n'
@@ -513,7 +544,7 @@ function openSendLog(from) {
   if (TESTER_ALLOWED && !ADMIN) loadTester();
   const close = () => box.remove();
   const box = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true', onclick: (e) => { if (e.target === box) close(); } });
-  const card = h('div', { class: 'card modal send-log' }, h('h2', {}, '📤 테스트 기록 보내기'));
+  const card = h('div', { class: 'card modal send-log' }, h('h2', {}, '테스트 기록 보내기'));
   box.append(card);
   if (!testerOn()) {
     card.append(
@@ -546,10 +577,10 @@ function openSendLog(from) {
     }
     const left = eventStore.events.filter((ev) => typeof ev.n === 'number' && ev.n > (tester.sentN || 0)).length;
     if (!left) {
-      msg.textContent = `✅ 보냈어요. 고마워요! (${tester.code} · ${tester.sentN}번까지)`;
+      msg.textContent = `보냈어요. 고마워요! (${tester.code} · ${tester.sentN}번까지)`;
       sendBtn.textContent = '보냄';
     } else {
-      msg.textContent = `⚠️ ${tester.err || (TESTER_ENDPOINT ? '아직 못 보냈어요' : '받을 시트 주소가 없어요')}. 기록은 기기에 남아 있어서 다음에 앱을 열 때 다시 보내요.`;
+      msg.textContent = `${tester.err || (TESTER_ENDPOINT ? '아직 못 보냈어요' : '받을 시트 주소가 없어요')}. 기록은 기기에 남아 있어서 다음에 앱을 열 때 다시 보내요.`;
       sendBtn.textContent = '다시 보내기'; sendBtn.disabled = false;
     }
   };
@@ -694,16 +725,17 @@ function remindCard() {
   const now = new Date();
   const time = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
   const label = now.toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
-  const card = h('section', { class: 'card remind' });
+  const card = h('section', { class: 'remind' });
   const answer = (state) => {
     if (state !== 'yes') saveRemind({ state, at: new Date().toISOString(), time });
     logEvent('remind_offer', { choice: state });
-    if (state !== 'yes') { card.replaceChildren(h('p', { class: 'small muted' }, state === 'never' ? '알겠어요. 다시 묻지 않을게요.' : '알겠어요. 나중에 다시 여쭤볼게요.')); return; }
+    // 거절하면 카드를 닫는다 (나중에: 3일 뒤 다시, 다시 묻지 않기: 다시 안 나옴)
+    if (state !== 'yes') { card.remove(); toast(state === 'never' ? '알겠어요. 다시 묻지 않을게요' : '알겠어요. 며칠 뒤에 다시 여쭤볼게요'); return; }
     const env = remindEnv();
     const timeInput = h('input', { type: 'time', value: time });
     const msg = h('p', { class: 'small', role: 'status' });
     card.replaceChildren(...[
-      h('h2', {}, '🔔 매일 이 시간에 알려 드릴게요'),
+      h('h2', {}, '매일 이 시간에 알려 드릴게요'),
       h('p', { class: 'small' }, '휴대폰 캘린더에 매일 반복 일정을 넣어요. 앱 권한은 필요 없고, 끄려면 캘린더에서 그 일정을 지우면 돼요.'),
       h('label', { class: 'small remind-time' }, '알림 시각 ', timeInput),
       h('button', { class: 'btn', onclick: () => {
@@ -712,13 +744,13 @@ function remindCard() {
         saveRemind({ state: 'yes', at: new Date().toISOString(), time: tm });
         logEvent('remind_calendar', { time: tm });
         msg.textContent = '캘린더 파일을 열었어요. 캘린더 앱에서 "추가"를 눌러 주세요. 안 열리면 다운로드한 파일(ja30-매일-알림.ics)을 눌러 주세요.';
-      } }, '📅 캘린더에 매일 알림 넣기'),
+      } }, '캘린더에 매일 알림 넣기'),
       msg,
       env.inApp ? h('p', { class: 'small muted' }, '카카오톡 등 앱 안에서 열었다면, 크롬·사파리로 열어야 캘린더가 열려요.') : null,
       env.ios && !env.standalone ? h('p', { class: 'small muted' }, '아이폰은 공유 버튼 → "홈 화면에 추가"를 하면 앱처럼 열 수 있어요.') : null].filter(Boolean));
   };
   card.append(
-    h('h2', {}, '🔔 내일 이 시간에 알려 줄까요?'),
+    h('h2', {}, h('i', { class: 'm-dot ring', 'aria-hidden': 'true' }), '내일 이 시간에 알려 줄까요?'),
     h('p', { class: 'small muted' }, `매일 ${label}쯤 "오늘 수업 하나 해요" 알림이 와요. 언제든 끌 수 있어요.`),
     h('div', { class: 'stage-btns' },
       h('button', { class: 'btn secondary', onclick: () => answer('later') }, '괜찮아요'),
@@ -894,7 +926,7 @@ function renderAccount() {
   render(
     h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: () => renderHome() }, '‹ 홈')),
     h('section', { class: 'card account' },
-      h('h2', {}, '☁️ 진도 지키기'),
+      h('h2', {}, '진도 지키기'),
       h('p', {}, '로그인하면 진도가 계정에 저장돼요. 휴대폰을 바꾸거나 다른 기기에서도 이어서 할 수 있어요.'),
       h('p', { class: 'small muted' }, '로그인은 선택이에요. 안 해도 지금처럼 이 기기에서 계속 쓸 수 있어요.'),
       h('label', { class: 'send-agree' }, age, ' 만 14세 이상이에요'),
@@ -920,7 +952,7 @@ async function accountReturned() {
   } catch (e) {
     console.warn('[계정 불러오기 실패]', e);
     renderHome();
-    return toast('계정 진도를 불러오지 못했어요. 인터넷 연결을 확인하고 ☁️에서 다시 해 주세요');
+    return toast('계정 진도를 불러오지 못했어요. 인터넷 연결을 확인하고 홈 맨 아래 로그인 줄에서 다시 해 주세요');
   }
   logEvent('account', { what: 'login', provider: auth.provider, remote: remote ? progressSummary(remote).done : 0 });
   renderMoveConfirm(remote);
@@ -940,9 +972,9 @@ function renderMoveConfirm(remote) {
       h('h2', {}, empty ? '이 기기 진도를 계정에 올릴게요' : '두 곳의 진도를 합칠게요'),
       h('p', { class: 'small muted' }, `${providerName(auth.provider)} 계정${auth.name ? ` (${auth.name})` : ''}으로 로그인했어요.`),
       h('div', { class: 'move-table' },
-        row('📱 이 기기', mine),
-        empty ? h('div', { class: 'move-row' }, h('span', {}, '☁️ 계정'), h('b', {}, '비어 있음'), h('span', {})) : row('☁️ 계정 (다른 기기)', theirs),
-        row('➡️ 합친 뒤', merged, true)),
+        row('이 기기', mine),
+        empty ? h('div', { class: 'move-row' }, h('span', {}, '계정'), h('b', {}, '비어 있음'), h('span', {})) : row('계정 (다른 기기)', theirs),
+        row('합친 뒤', merged, true)),
       empty ? h('p', { class: 'small' }, '이 기기의 진도를 그대로 계정에 저장해요.')
         : h('p', { class: 'small' }, '어느 쪽에서든 끝낸 일차는 끝낸 걸로, 점수는 높은 쪽으로 맞춰요. 어느 쪽 진도도 지우지 않아요.'),
       h('div', { class: 'stage-btns' },
@@ -955,7 +987,7 @@ function renderMoveConfirm(remote) {
             return toast('저장하지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요');
           }
           logEvent('account', { what: empty ? 'upload' : 'merge', provider: auth.provider });
-          toast('✅ 계정에 저장했어요. 이제 다른 기기에서도 이어서 할 수 있어요');
+          toast('계정에 저장했어요. 이제 다른 기기에서도 이어서 할 수 있어요');
           renderHome();
         } }, empty ? '올리고 이어 하기' : '합쳐서 이어 하기'))));
 }
@@ -968,18 +1000,18 @@ function renderAccountIn() {
   render(
     h('header', { class: 'topbar' }, h('button', { class: 'link-btn', onclick: () => renderHome() }, '‹ 홈')),
     h('section', { class: 'card account' },
-      h('h2', {}, '☁️ 진도 지키는 중'),
+      h('h2', {}, '진도 지키는 중'),
       h('p', {}, `${providerName(auth.provider)} 계정${auth.name ? ` (${auth.name})` : ''}으로 로그인했어요.`),
       h('p', { class: 'small muted' }, `이 기기 진도: ${s.done}일 완료 · 복습 ${s.review}문제 · 마지막 저장 ${when}`),
       h('p', { class: 'small muted' }, '수업을 끝낼 때마다 계정에 자동으로 저장돼요.'),
       h('div', { class: 'account-btns' },
         h('button', { class: 'btn', onclick: (ev) => busy(ev, async () => {
-          try { await syncNow(); logEvent('account', { what: 'sync' }); toast('✅ 계정과 맞췄어요'); renderAccountIn(); } catch (e) {
+          try { await syncNow(); logEvent('account', { what: 'sync' }); toast('계정과 맞췄어요'); renderAccountIn(); } catch (e) {
             console.warn('[동기화 실패]', e);
             if (!auth) { toast('로그인이 끝났어요. 다시 로그인해 주세요'); return renderAccount(); }
             toast('맞추지 못했어요. 인터넷 연결을 확인해 주세요');
           }
-        }) }, '🔄 지금 계정과 맞추기'),
+        }) }, '지금 계정과 맞추기'),
         h('button', { class: 'btn secondary', onclick: () => {
           logEvent('account', { what: 'logout' });
           fetch(`${SB_URL}/auth/v1/logout`, { method: 'POST', headers: { apikey: SB_KEY, Authorization: `Bearer ${auth.access_token}` } }).catch(() => {});
@@ -1304,7 +1336,7 @@ function sealEl(ds, n, extraClass) {
   const d = ymdDate(ds);
   return h('span', {
     class: `h2-seal${extraClass ? ` ${extraClass}` : ''}`, 'aria-hidden': 'true',
-    style: `transform:translate(-50%,-50%) translate(${(n * 7) % 5 - 2}px,${(n * 3) % 5 - 2}px) rotate(${tilt}deg);opacity:${ink};filter:url(#h2-ink${(n % 3) + 1})`,
+    style: `--t:translate(-50%,-50%) translate(${(n * 7) % 5 - 2}px,${(n * 3) % 5 - 2}px) rotate(${tilt}deg);--op:${ink};transform:var(--t);opacity:${ink};filter:url(#h2-ink${(n % 3) + 1})`,
   }, d.getDate());
 }
 
@@ -1563,10 +1595,10 @@ function donePanel() {
         ? h('button', { class: 'btn', onclick: () => renderWords(n) }, '복습하기')
         : h('button', { class: 'btn', disabled: true }, '단어장 준비 중')),
     hasNote(n)
-      ? h('button', { class: 'btn secondary note-btn', onclick: () => renderNote(n) }, '✍️ 쓰기 노트')
+      ? h('button', { class: 'btn secondary note-btn', onclick: () => renderNote(n) }, '쓰기 노트')
       : null,
     hasSayNote(n)
-      ? h('button', { class: 'btn secondary note-btn', onclick: () => renderSayNote(n) }, '🗣️ 말하기 노트')
+      ? h('button', { class: 'btn secondary note-btn', onclick: () => renderSayNote(n) }, '말하기 노트')
       : null);
 }
 
@@ -1645,7 +1677,7 @@ function renderNote(n, fromPop) {
     onclick: () => openNoteWrite(n, i),
   },
   h('span', { class: 'jp' }, w),
-  h('span', { class: 'small muted' }, writeCount(w) ? `✍️ ${writeCount(w)}번` : '아직 안 씀'));
+  h('span', { class: 'small muted' }, writeCount(w) ? `${writeCount(w)}번` : '아직 안 씀'));
   const letters = items.filter((w) => [...w].length === 1);
   const words = items.filter((w) => [...w].length > 1);
   render(
@@ -1671,7 +1703,7 @@ function openNoteWrite(n, i, fromPop, replace) {
   session = null;
   renderWriting({
     word,
-    title: `✍️ ${n}일차 쓰기 노트 · ${i + 1}/${items.length}`,
+    title: `${n}일차 쓰기 노트 · ${i + 1}/${items.length}`,
     onWritten: () => {
       progress.writes = progress.writes || {};
       progress.writes[word] = { count: writeCount(word) + 1, at: new Date().toISOString() };
@@ -1891,8 +1923,10 @@ function renderStep() {
       if (hintEl && !(staged && hintLevel)) hintEl.remove();
       else if (hintEl) hintEl.querySelectorAll('.hint-btn').forEach((b) => b.remove()); // 본 힌트는 남겨 둔다
 
-      setKids(feedbackSlot, 
+      setKids(feedbackSlot,
         h('div', { class: `feedback ${correct ? 'ok' : 'bad'}`, role: 'status' },
+          // 맞힘은 인주 동그라미 도장, 틀림은 "다시 보기" 각인 (원고지 + 도장 모티프)
+          h('span', { class: 'fb-mark', 'aria-hidden': 'true' }, correct ? sealMark(session.i, 44) : h('span', { class: 'again-box' }, '다시', h('br'), '보기')),
           h('div', {},
             h('h3', {}, correct ? pick(['정답이에요!', '좋아요!', '잘했어요!']) : '아쉬워요'),
             !correct && correctText ? h('p', {}, '정답: ', h('b', { class: 'jp' }, correctText)) : null,
@@ -1954,13 +1988,13 @@ function renderStep() {
     const isChoice = step.type === 'choice' || step.type === 'listen';
     const stage = [
       // ① 모양·소리 단서. 써 둔 힌트가 없으면(보기 문제) 틀린 보기 하나 지우기
-      () => step.hint ? `💡 ${step.hint}` : isChoice && dropWrong() ? '💡 틀린 보기 하나를 지웠어요' : null,
+      () => step.hint ? `힌트: ${step.hint}` : isChoice && dropWrong() ? '힌트: 틀린 보기 하나를 지웠어요' : null,
       // ② 일부 보여 주기: 보기 문제는 틀린 보기 하나 더 지우기, 입력·순서 문제는 첫 글자(첫 낱말)
-      () => isChoice ? (dropWrong() ? (content.querySelectorAll('.dropped').length > 1 ? '💡 틀린 보기를 하나 더 지웠어요' : '💡 틀린 보기 하나를 지웠어요') : null)
-        : step.type === 'order' ? `💡 첫 낱말: ${shown.answer.map((i) => shown.items[i])[0]}`
-          : [...ans.split(' / ')[0]].length > 1 ? `💡 첫 글자: ${[...ans.split(' / ')[0]][0]} …` : null, // 한 글자 답은 건너뛴다 (정답이 그대로 보이므로)
+      () => isChoice ? (dropWrong() ? (content.querySelectorAll('.dropped').length > 1 ? '힌트: 틀린 보기를 하나 더 지웠어요' : '힌트: 틀린 보기 하나를 지웠어요') : null)
+        : step.type === 'order' ? `힌트: 첫 낱말: ${shown.answer.map((i) => shown.items[i])[0]}`
+          : [...ans.split(' / ')[0]].length > 1 ? `힌트: 첫 글자: ${[...ans.split(' / ')[0]][0]} …` : null, // 한 글자 답은 건너뛴다 (정답이 그대로 보이므로)
       // ③ 정답 보기
-      () => `💡 정답: ${ans}`,
+      () => `정답: ${ans}`,
     ];
     const box = h('div', { class: 'hint-steps' });
     const more = h('button', { class: 'hint-btn' });
@@ -1968,7 +2002,7 @@ function renderStep() {
     const answerNext = () => isChoice
       ? hintLevel >= 1 && optBtns().filter((b) => b.textContent !== ans && !b.disabled).length < 2
       : stage.slice(hintLevel, 2).every((f) => f() === null);
-    const label = () => { more.textContent = hintLevel >= 2 || answerNext() ? '💡 정답 보기' : hintLevel === 0 ? '💡 힌트 보기' : '💡 힌트 더 보기'; };
+    const label = () => { more.textContent = hintLevel >= 2 || answerNext() ? '정답 보기' : hintLevel === 0 ? '힌트 보기' : '힌트 더 보기'; };
     more.onclick = () => {
       while (hintLevel < 3) {
         const text = stage[hintLevel]();
@@ -1985,11 +2019,11 @@ function renderStep() {
       class: 'hint-btn',
       onclick: () => {
         hinted = true;
-        const box = h('p', { class: 'hint' }, '💡 ', step.hint);
+        const box = h('p', { class: 'hint' }, '힌트: ', step.hint);
         hintEl.replaceWith(box);
         hintEl = box;
       },
-    }, '💡 힌트 보기');
+    }, '힌트 보기');
   }
 
   const title = session.kind === 'gate' ? session.gate.title
@@ -1999,11 +2033,11 @@ function renderStep() {
   const pct = ((session.i + 1) / session.items.length) * 100;
   render(
     h('div', { class: 'topbar' },
-      h('button', { class: 'close home-btn', 'aria-label': session.kind === 'gate' ? '테스트 그만두고 홈으로' : '수업 그만두고 홈으로', onclick: quitLesson }, '🏠 홈'),
+      h('button', { class: 'close home-btn', 'aria-label': session.kind === 'gate' ? '테스트 그만두고 홈으로' : '수업 그만두고 홈으로', onclick: quitLesson }, '‹ 홈'),
       h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i + 1 },
-        h('i', { style: `width:${pct}%` })),
+        brushStroke(pct)),
       // 진행 숫자. 전체 수 = 시작할 때 정해진 문제 수 (틀려도 늘지 않음 — 틀린 문제는 다음 복습으로)
-      h('span', { class: 'count strong', 'aria-label': `${session.i + 1}번째 문제, 전체 ${session.items.length}개` }, `${session.i + 1} / ${session.items.length}`)),
+      h('span', { class: 'count strong', 'aria-label': `${session.i + 1}번째 문제, 전체 ${session.items.length}개` }, h('b', {}, String(session.i + 1)), h('small', {}, ` / ${session.items.length}`))),
     adminBar,
     h('div', { class: 'step' },
       h('div', { class: 'step-meta small muted' },
@@ -2034,8 +2068,22 @@ function answerText(step) {
 
 // ── 유형별 화면 ──
 function renderInfo(step) {
-  return step.audio ? speakerBtn(stepSound(step)) : null;
+  if (!step.audio) return null;
+  const src = stepSound(step);
+  // 글자 소개: 글자를 하나씩 읽어 주는 화면이면 원고지 칸에 글자를 크게 (누르면 그 글자 소리). 그 밖은 스피커 하나
+  const chars = Array.isArray(src) ? src.map((s) => s.slice(4)) : [];
+  if (!chars.length || chars.length > 6 || chars.some((c) => [...c].length > 2)) return speakerBtn(src);
+  const words = (session && session.day && session.day.words) || [];
+  const readOf = (c) => (words.find((w) => w[0] === c) || [])[1] || '';
+  const cells = chars.map((c, i) => h('button', { class: 'info-cell', 'aria-label': `${c} ${readOf(c)} 소리 듣기`, onclick: () => play(src[i]) },
+    h('span', { class: 'ic-g' }, glyphEl(c, { width: 7, fill: .74 })),
+    readOf(c) ? h('span', { class: 'ic-r' }, readOf(c)) : null));
+  return h('div', { class: 'info-q' },
+    h('div', { class: 'info-cells', style: `grid-template-columns:repeat(${chars.length},minmax(0,1fr))` }, cells),
+    h('button', { class: 'btn secondary info-all', onclick: () => play(src) }, speakerIcon(), '모두 듣기'),
+    h('p', { class: 'note' }, '글자를 누르면 그 글자 소리만 들려요'));
 }
+
 
 // ── 따라 말하기 (speak) ──
 // ① 원음 듣기 → ② 녹음(원음 길이 + 2초 뒤 자동 종료) → ③ 내 목소리 / 원음 번갈아 듣기 → ④ 비슷해요 / 다시 해볼래요
@@ -2092,7 +2140,7 @@ function speakPanel(opts) {
   const status = h('p', { class: 'small muted center' });
   const controls = h('div', { class: 'speak-controls' });
   const box = h('div', { class: 'speak' }, say, controls, status);
-  const listenBtn = () => h('button', { class: 'btn secondary', onclick: () => play(opts.audio) }, '🔊 원음 듣기');
+  const listenBtn = () => h('button', { class: 'btn secondary', onclick: () => play(opts.audio) }, '원음 듣기');
 
   // 왜 안 되는지 한 줄 (확인·문의용). 권한 거부·마이크 없음 등은 고친 뒤 '다시 시도'할 수 있게
   const failMsg = () => {
@@ -2133,9 +2181,9 @@ function speakPanel(opts) {
         h('button', { class: 'btn', onclick: () => {
           stopAudio();
           opts.onCheck('similar', tries, mic, micErr);
-          status.textContent = '잘했어요! 👏';
+          status.textContent = '잘했어요!';
           setKids(controls, compareRow(),
-            opts.again ? h('button', { class: 'btn secondary', onclick: () => showStart('한 번 더 녹음해 볼까요?') }, '🎙️ 한 번 더 녹음') : null);
+            opts.again ? h('button', { class: 'btn secondary', onclick: () => showStart('한 번 더 녹음해 볼까요?') }, '한 번 더 녹음') : null);
         } }, '비슷해요'),
         h('button', { class: 'btn secondary', onclick: () => {
           stopAudio();
@@ -2191,7 +2239,7 @@ function speakPanel(opts) {
     const left = () => Math.max(0, Math.ceil((limit - (Date.now() - startedAt)) / 1000));
     const stopBtn = h('button', { class: 'btn', onclick: () => { if (rec.state === 'recording') rec.stop(); } }, `⏹ 녹음 멈추기 (${left()}초)`);
     my.tick = setInterval(() => { stopBtn.textContent = `⏹ 녹음 멈추기 (${left()}초)`; }, 250);
-    status.textContent = '🎙️ 녹음 중… 따라 말해 보세요';
+    status.textContent = '녹음 중… 따라 말해 보세요';
     setKids(controls, stopBtn);
   };
 
@@ -2201,7 +2249,7 @@ function speakPanel(opts) {
     if (progress.micNoticeAt || ADMIN) return startRec();
     setKids(controls, 
       h('div', { class: 'card speak-notice' },
-        h('p', {}, '🔒 ', SPEAK_NOTICE),
+        h('p', {}, SPEAK_NOTICE),
         h('button', { class: 'btn', onclick: () => { progress.micNoticeAt = new Date().toISOString(); saveProgress(); startRec(); } }, '알겠어요, 녹음할게요')));
   };
 
@@ -2209,7 +2257,7 @@ function speakPanel(opts) {
     status.textContent = msg || '원음을 듣고, 녹음 버튼을 눌러 따라 말해 보세요.';
     setKids(controls, h('div', { class: 'speak-row' },
       listenBtn(),
-      h('button', { class: 'btn', onclick: tryRecord }, '🎙️ 녹음')));
+      h('button', { class: 'btn', onclick: tryRecord }, '녹음')));
   };
 
   if (!canRecord()) failMsg(); else showStart();
@@ -2296,7 +2344,7 @@ function renderSayNote(n, fromPop) {
   },
   h('span', { class: 'jp' }, w),
   h('span', { class: 'small muted' }, r || ''),
-  h('span', { class: 'small muted' }, sayCount(w) ? `🗣️ ${sayCount(w)}번` : '아직 안 함'));
+  h('span', { class: 'small muted' }, sayCount(w) ? `${sayCount(w)}번` : '아직 안 함'));
   const letters = items.filter((x) => x.length === 2);  // [글자, 읽기]
   const words = items.filter((x) => x.length !== 2);    // [단어, 읽기, 뜻]
   render(
@@ -2347,7 +2395,7 @@ function openSayNote(n, i, fromPop, replace) {
   render(
     h('div', { class: 'topbar' },
       h('button', { class: 'close', 'aria-label': '노트로', onclick: () => history.back() }, '‹'),
-      h('b', { class: 'screen-title' }, `🗣️ ${n}일차 말하기 노트 · ${i + 1}/${items.length}`)),
+      h('b', { class: 'screen-title' }, `${n}일차 말하기 노트 · ${i + 1}/${items.length}`)),
     h('div', { class: 'step' },
       h('p', { class: 'prompt' }, meaning ? `「${w}」 — ${meaning}` : `「${w}」를 듣고 따라 말해 보세요.`),
       reading ? h('p', { class: 'reading' }, reading) : null,
@@ -2366,15 +2414,18 @@ function renderChoice(step, api) {
       onclick: () => {
         buttons.forEach((b) => { b.disabled = true; });
         buttons[step.answer].classList.add('ok');
-        if (idx !== step.answer) buttons[idx].classList.add('bad', 'shake');
+        buttons[step.answer].append(sealMark(step.answer + 3)); // 정답 칸: 인주 동그라미 도장
+        if (idx !== step.answer) { buttons[idx].classList.add('bad', 'shake'); buttons[idx].append(slashMark(), h('span', { class: 'again-tag', 'aria-hidden': 'true' }, '다시 보기')); }
         api.done(idx === step.answer, step.items[step.answer]);
       },
     }, item));
-  return h('div', { class: 'options' }, buttons);
+  // 보기가 짧으면(4개 이하, 4글자 이하) 원고지 칸 한 줄로, 길면 원고지 줄을 세로로 쌓는다
+  const row = step.items.length <= 4 && step.items.every((t) => [...t].length <= 4);
+  return h('div', { class: `options${row ? ' row' : ''}`, style: row ? `grid-template-columns:repeat(${step.items.length},minmax(0,1fr))` : null }, buttons);
 }
 
 function renderListen(step, api) {
-  return h('div', { class: 'options' }, speakerBtn(step.audio), renderChoice(step, api));
+  return h('div', { class: 'listen-q' }, speakerBtn(step.audio), renderChoice(step, api));
 }
 
 function renderOrder(step, api) {
@@ -2645,7 +2696,9 @@ function renderDictation(step, api) {
 // 획순 데이터: KanjiVG (CC BY-SA 3.0) → strokes/strokes.json  { chars: { 'あ': ['M..', ...] } }  109×109 칸
 const WRITE_MAX = 3;              // 한 수업에 쓰는 단어 수 (5분 수업을 넘기지 않도록)
 const CELL = 109;
-const STROKE_COLORS = ['#e0533d', '#2f6fde', '#23874d', '#d48a00', '#8a4fd1', '#0e9aa7'];
+// 획은 먹, 획 번호는 인주 동그라미 (3색 규칙, v79). 획 구분은 번호와 그려지는 순서로 한다
+const STROKE_COLORS = ['#1b1713'];
+const STROKE_MARK = '#c9241a';
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let strokeData = {};
 
@@ -2750,8 +2803,8 @@ function drawStrokes(svg, word, { width, faint, grid }) {
       // 획이 시작하는 곳에 번호
       const m = d.match(/^M\s*(-?[\d.]+)[ ,]*(-?[\d.]+)/);
       if (m) {
-        marks.push(svgEl('circle', { cx: +m[1], cy: +m[2], r: 6.5, fill: color, opacity: faint ? 0.6 : 1 }));
-        const t = svgEl('text', { x: +m[1], y: +m[2] + 3.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#fff', 'font-family': 'system-ui, sans-serif' });
+        marks.push(svgEl('circle', { cx: +m[1], cy: +m[2], r: 6.5, fill: STROKE_MARK, opacity: faint ? 0.6 : 1 }));
+        const t = svgEl('text', { x: +m[1], y: +m[2] + 3.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#efe5d2', 'font-family': 'system-ui, sans-serif' });
         t.textContent = si + 1;
         marks.push(t);
       }
@@ -2959,7 +3012,7 @@ function renderWriting(note) {
   };
   const page1 = () => {
     gateBtn = null; if (gateMsg) gateMsg.textContent = '';
-    showPage(1, '① 획순을 먼저 보세요', '색과 번호 순서대로 한 획씩 그려져요.');
+    showPage(1, '① 획순을 먼저 보세요', '번호 순서대로 한 획씩 그려져요.');
     setKids(btns, btn('따라 쓰러 가기', '', page2));
     setTimeout(playOrder, 300);
   };
@@ -2983,7 +3036,7 @@ function renderWriting(note) {
       const r = roughCheck();
       lastCheck = r;
       if (r) {
-        phaseEl.textContent = r.ok ? '본보기와 비슷하게 썼어요 👍' : r.strokes !== needStrokes ? `획 수가 달라요 (${r.strokes}획 / 본보기 ${needStrokes}획)` : '본보기와 조금 달라요. 겹쳐 보고 확인해 보세요';
+        phaseEl.textContent = r.ok ? '본보기와 비슷하게 썼어요' : r.strokes !== needStrokes ? `획 수가 달라요 (${r.strokes}획 / 본보기 ${needStrokes}획)` : '본보기와 조금 달라요. 겹쳐 보고 확인해 보세요';
         noteEl.textContent = r.strokes === needStrokes ? `본보기와 비슷한 획 ${r.good}/${needStrokes} · 흐린 색이 본보기, 진한 색이 내 글씨예요` : '번호 순서대로 한 획씩 써 보세요. 흐린 색이 본보기, 진한 색이 내 글씨예요';
         logEvent('write_check', { word, strokes: r.strokes, need: needStrokes, good: r.good, ok: r.ok });
       }
@@ -2995,7 +3048,7 @@ function renderWriting(note) {
   // 쓰기 노트: 맞게 썼으면 횟수를 남기고 '한 번 더 / 다음 글자'
   const written = () => {
     const count = note.onWritten();
-    phaseEl.textContent = `잘했어요! 「${word}」를 ${count}번 썼어요 ✍️`;
+    phaseEl.textContent = `잘했어요! 「${word}」를 ${count}번 썼어요`;
     noteEl.textContent = '손에 익을 때까지 몇 번 더 써 봐요.';
     setKids(btns, 
       btn('한 번 더', note.next ? 'secondary' : '', page3),
@@ -3011,7 +3064,7 @@ function renderWriting(note) {
         h('button', { class: 'close', 'aria-label': '쓰기 노트로', onclick: () => history.back() }, '‹'),
         h('div', { class: 'write-title' }, note.title))
       : h('div', { class: 'topbar' },
-        h('div', { class: 'write-title' }, `✍️ 틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
+        h('div', { class: 'write-title' }, `틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
         h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
     h('div', { class: 'step' }, pageEl, phaseEl, noteEl, modelBox, pad, (gateMsg = h('p', { class: 'small muted write-gate', role: 'status' }))),
     h('div', { class: 'footer' }, btns));
@@ -3036,36 +3089,45 @@ function greetSay(day, g) {
       onCheck: (result, tries) => logEvent('taster', { day: day.n, what: 'greeting_say', text: g[0], result, tries }),
       again: true,
     }));
-  } }, '🎤 따라 말해 보기');
+  } }, '따라 말해 보기');
   return h('div', { class: 'taster-say' }, open, slot, note);
+}
+
+// 글자 칸 한 줄: 글자 하나에 원고지 칸 하나 (KanjiVG 획 데이터, 없으면 붓글씨 글꼴). 맛보기·완료 화면에서 쓴다
+function gridWord(word, { cls = '', width = 9, fill = .72 } = {}) {
+  return h('span', { class: `gword ${cls}`, 'aria-hidden': 'true', style: `--n:${[...word].length}` },
+    [...word].map((ch) => h('span', { class: `gcell${/\s/.test(ch) ? ' sp' : ''}` }, /\s/.test(ch) ? null : glyphEl(ch, { width, fill }))));
 }
 
 function tasterBox(day) {
   const t = day.taster;
   if (!t) return null;
+  // 낱말: 원고지 칸에 읽어 보고, 누르면 옆 칸에 읽기·뜻이 나온다 (소리도). 채점·복습 목록과는 무관
   const wordBtn = ([jp, reading, meaning]) => {
-    const btn = h('button', { class: 'taster-word', 'aria-label': `${jp} — 눌러서 읽기 확인` },
-      h('span', { class: 'jp' }, jp), h('span', { class: 'small muted' }, '읽어 보고 눌러요'));
+    const out = h('span', { class: 'tw-out' }, h('span', { class: 'tw-wait' }, '눌러서 확인'));
+    const btn = h('button', { class: 'taster-word', 'aria-label': `${jp} — 눌러서 읽기 확인` }, gridWord(jp), out);
     btn.onclick = () => {
       if (audioIndex[jp]) play(`tts:${jp}`);
       if (btn.dataset.open) return;
       btn.dataset.open = '1';
-      btn.replaceChildren(h('span', { class: 'jp' }, jp), h('span', {}, h('b', {}, reading), ` · ${meaning}`));
+      btn.setAttribute('aria-label', `${jp} ${reading} ${meaning}`);
+      out.replaceChildren(h('b', {}, reading), h('small', {}, meaning));
       logEvent('taster', { day: day.n, what: 'word', text: jp });
     };
     return btn;
   };
   const g = t.greeting;
   const early = day.n <= 10; // 히라가나를 배우는 기간 (1-10일차)
-  return h('section', { class: 'card taster' },
-    t.words ? h('h2', {}, early ? '🎁 오늘 글자로 읽어 봐요' : '🎁 보너스 단어') : null,
+  const sec = (title, side) => h('div', { class: 'tp-sec' }, h('h2', {}, title), side ? h('span', {}, side) : null);
+  return h('section', { class: 'taster' },
+    t.words ? sec(early ? '오늘 글자로 읽어 봐요' : '보너스 단어', '읽어 보고 눌러요') : null,
     t.words ? h('div', { class: 'taster-words' }, t.words.map(wordBtn)) : null,
-    t.words ? h('p', { class: 'small muted' }, early ? '지금까지 배운 글자만으로 읽을 수 있는 단어예요.' : '오늘 수업에 없던 단어예요. 먼저 읽어 보고 눌러서 확인하세요.') : null, // 설명 줄은 단어 버튼 아래 (첫 단어가 스크롤 없이 보이게, P1-1 2026-12-20)
-    g ? h('h2', {}, early ? '👋 인사 맛보기' : '💬 오늘의 한마디') : null,
-    g ? h('div', { class: 'taster-greet' },
-      h('div', {}, h('div', { class: 'jp' }, g[0]), h('div', {}, h('b', {}, g[1]), ` · ${g[2]}`)),
-      audioIndex[g[0]] ? h('button', { class: 'speaker small', 'aria-label': '인사 듣기', onclick: () => { play(`tts:${g[0]}`); logEvent('taster', { day: day.n, what: 'greeting', text: g[0] }); } }, '🔊') : null) : null,
+    t.words ? h('p', { class: 'small muted' }, early ? '지금까지 배운 글자만으로 읽을 수 있는 단어예요.' : '오늘 수업에 없던 단어예요. 먼저 읽어 보고 눌러서 확인하세요.') : null,
+    g ? sec(early ? '인사 맛보기' : '오늘의 한마디', '듣고 따라 말해요') : null,
+    g ? h('div', { class: 'taster-greet', role: 'img', 'aria-label': g[0] }, gridWord(g[0], { cls: 'greet', width: 8, fill: .7 })) : null,
+    g ? h('p', { class: 'tg-mean' }, h('b', {}, g[1]), h('span', {}, g[2])) : null,
     g && t.situation ? h('p', { class: 'small taster-when' }, h('b', {}, '언제 써요? '), t.situation) : null,
+    g && audioIndex[g[0]] ? h('button', { class: 'btn secondary tg-hear', onclick: () => { play(`tts:${g[0]}`); logEvent('taster', { day: day.n, what: 'greeting', text: g[0] }); } }, speakerIcon(), '듣기') : null,
     g && early ? greetSay(day, g) : null, // 1-10일차: 녹음 따라 말해 보기
     g && !early ? h('p', { class: 'small muted' }, '듣고 소리 내어 따라 말해 보세요.') : null);
 }
@@ -3080,7 +3142,11 @@ function renderTasterPage() {
     renderResult();
   };
   render(h('div', { class: 'taster-page' },
-    h('p', { class: 'small muted center' }, nothingDone() ? `${day.n}일차 맛보기` : `${day.n}일차 수업 완료! 끝내기 전에 잠깐 맛보기`),
+    h('div', { class: 'tp-head' },
+      h('div', { class: 'tp-k' }, nothingDone() ? `${day.n}일차 맛보기` : `${day.n}일차 수업 완료`),
+      h('h1', {}, '끝내기 전에 잠깐 맛보기'),
+      h('p', { class: 'small muted' }, '채점하지 않아요. 가볍게 읽어 보세요.')),
+    h('div', { class: 'm-rule' }),
     tasterBox(day),
     h('div', { class: 'footer' }, h('button', { class: 'btn', onclick: go }, '결과 보기 ›'))));
 }
@@ -3088,20 +3154,21 @@ function renderTasterPage() {
 function canDoBox(day, results) {
   if (!day.canDo) return null;
   const msg = h('p', { class: 'small muted', role: 'status' });
-  const btns = h('div', { class: 'stage-btns' });
+  const btns = h('div', { class: 'checks', role: 'group', 'aria-label': '스스로 확인' });
   const choose = (self) => {
     const rec = progress.completed[day.n];
     if (rec) { rec.self = self; rec.selfAt = new Date().toISOString(); }
     if (self === 'more') markForPractice(day, results);
     saveProgress();
-    btns.querySelectorAll('button').forEach((b) => b.classList.toggle('secondary', b.dataset.self !== self));
+    // 고른 칸에 붓 체크 (원고지 칸 체크 방식)
+    btns.querySelectorAll('button').forEach((b) => { const on = b.dataset.self === self; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); b.querySelector('.sq').replaceChildren(...(on ? [brushCheck()] : [])); });
     msg.textContent = self === 'more'
       ? '좋아요. 내일 수업 전에 짧게 다시 풀어봐요. (다음 일차는 그대로 열려 있어요)'
-      : '멋져요! 이 기분으로 다음 일차도 가 봐요.';
+      : '이 기분으로 다음 일차도 가 봐요.';
   };
-  const btn = (self, text) => h('button', { class: 'btn secondary', 'data-self': self, onclick: () => choose(self) }, text);
+  const btn = (self, text) => h('button', { class: 'check-cell', 'data-self': self, 'aria-pressed': 'false', onclick: () => choose(self) }, h('span', { class: 'sq' }), text);
   btns.append(btn('can', '해낼 수 있어요'), btn('more', '조금 더 연습할래요'));
-  return h('section', { class: 'card cando' },
+  return h('section', { class: 'cando' },
     h('div', { class: 'small muted' }, '오늘 할 수 있게 된 것'),
     h('p', { class: 'cando-text' }, day.canDo),
     h('div', { class: 'small' }, '스스로 확인해 볼까요?'),
@@ -3135,21 +3202,6 @@ function markForPractice(day, results) {
 }
 
 // ───────── 결과 ─────────
-// P1-5: 결과 점수 — 글자·뜻을 직접 고르거나 쓰는 문제를 큰 점수로, 짝 맞추기·순서는 작게 따로. 힌트는 단계별 개수
-function scoreLines(results) {
-  const isMain = (r) => r.step.type !== 'match' && r.step.type !== 'order';
-  const main = results.filter(isMain);
-  const side = results.filter((r) => !isMain(r));
-  const ok = (rs) => rs.filter((r) => r.correct).length;
-  const lv = (n) => results.filter((r) => (r.hintLevel || (r.hinted ? 1 : 0)) === n).length;
-  const hintParts = [lv(1) && `1단계 ${lv(1)}개`, lv(2) && `2단계 ${lv(2)}개`, lv(3) && `정답 보기 ${lv(3)}개`].filter(Boolean);
-  return [
-    h('p', { class: 'score' }, `${ok(main)} / ${main.length}`),
-    h('p', { class: 'muted small' }, '글자·뜻 문제'),
-    side.length ? h('p', { class: 'muted small' }, `짝 맞추기·순서 맞추기 ${ok(side)} / ${side.length} (연습 점수)`) : null,
-    hintParts.length ? h('p', { class: 'muted small' }, `💡 힌트: ${hintParts.join(' · ')}`) : null,
-  ];
-}
 
 // 2차 테스트 반영 (2026-12-20): 결과 화면의 쓰기·말하기 통계 — 실제로 한 것, 스스로 확인만 한 것, 건너뛴 것을 나눠 보여 준다
 // 2차 테스트 반영 (2026-12-20): 채점 문제를 하나도 풀지 않았고 쓰기·말하기도 실제로 하지 않았는지 (관리자 '결과 ▶'로 건너뛴 경우 등)
@@ -3169,10 +3221,11 @@ function skippedCounts() {
   };
 }
 // 2차 테스트 반영 (2026-12-20): 결과 화면 제목 아래 한 줄 — '완벽해요'는 다 맞히고 건너뛴 것도 없을 때만
+const PERFECT_LINE = '모두 맞혔어요. 건너뛴 것도 없어요';
 function headline(wrongCount) {
   const sk = skippedCounts();
   const later = [sk.speak && `말하기 ${sk.speak}개`, sk.write && `쓰기 ${sk.write}개`].filter(Boolean).join('와 ');
-  if (!wrongCount && !later) return '모두 맞혔어요. 완벽해요!';
+  if (!wrongCount && !later) return PERFECT_LINE;
   if (!wrongCount) return `문제는 모두 맞혔어요. ${later}는 다음에 해 봐요`;
   const what = session.kind === 'practice' ? '복습을' : '수업을';
   return later ? `${what} 마쳤어요. ${later}는 다음에 해 봐요` : `${what} 마쳤어요. 틀린 문제는 다음에 한 번 더 나와요`;
@@ -3186,8 +3239,8 @@ function activityLines() {
     const c = (s) => wl.filter((x) => x.status === s).length;
     const did = c('match') + c('self');
     out.push(h('p', { class: 'muted small' }, did
-      ? `✍️ 틀린 단어 ${wl.length}개 중 ${did}개를 직접 썼어요 (${parts([['본보기와 비슷', c('match')], ['스스로 확인', c('self')]])})`
-      : `✍️ 틀린 단어 ${wl.length}개 쓰기를 건너뛰었어요`,
+      ? `틀린 단어 ${wl.length}개 중 ${did}개를 직접 썼어요 (${parts([['본보기와 비슷', c('match')], ['스스로 확인', c('self')]])})`
+      : `틀린 단어 ${wl.length}개 쓰기를 건너뛰었어요`,
     did && c('skipped') + c('empty') ? ` · 건너뜀 ${c('skipped') + c('empty')}개` : ''));
   }
   const sl = session.speakLog;
@@ -3195,8 +3248,8 @@ function activityLines() {
     const c = (s) => sl.filter((x) => x.status === s).length;
     const did = c('said') + c('recorded');
     out.push(h('p', { class: 'muted small' }, did
-      ? `🎤 따라 말하기 ${sl.length}개 중 ${did}개를 녹음했어요 (${parts([['비슷해요 확인', c('said')], ['녹음만', c('recorded')]])})`
-      : `🎤 따라 말하기 ${sl.length}개를 건너뛰었어요`,
+      ? `따라 말하기 ${sl.length}개 중 ${did}개를 녹음했어요 (${parts([['비슷해요 확인', c('said')], ['녹음만', c('recorded')]])})`
+      : `따라 말하기 ${sl.length}개를 건너뛰었어요`,
     did && c('skipped') ? ` · 건너뜀 ${c('skipped')}개` : '', c('nomic') ? ` · 마이크를 못 써서 넘어감 ${c('nomic')}개` : ''));
   }
   return out;
@@ -3222,10 +3275,10 @@ function renderResult() {
   if (kind === 'day' && !empty) {
     const prev = recordDayCompletion();
 
-    if (day.n === days.length) nextMsg = h('p', { class: 'next-msg' }, '🎉 30일 코스를 모두 끝냈어요!');
+    if (day.n === days.length) nextMsg = h('p', { class: 'next-msg' }, '30일 코스를 모두 끝냈어요!');
     else if (!prev) {
       const st = dayStatus(day.n + 1);
-      if (st === 'open') nextMsg = h('p', { class: 'next-msg' }, `🔓 ${day.n + 1}일차가 열렸어요`);
+      if (st === 'open') nextMsg = h('p', { class: 'next-msg' }, `${day.n + 1}일차가 열렸어요`);
       else if (st === 'rest') nextMsg = h('p', { class: 'next-msg' }, `오늘 하루도 성공! ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요. 오늘 하나 더 하고 싶으면 진도판에서 열 수 있어요 (하루 최대 ${rules().dailyNewDays}개)`);
       else if (st === 'tomorrow') nextMsg = h('p', { class: 'next-msg' }, `오늘 ${rules().dailyNewDays}개를 다 했어요. ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요`);
       // 오늘 처음 하나를 끝냈으면 한 번만 고르게 한다: 오늘 하루도 성공!(잠금 유지) / 하루만 더 해볼까?(다음 일차 열기)
@@ -3251,7 +3304,7 @@ function renderResult() {
 
   if (empty) {
     render(h('div', { class: 'result' },
-      h('div', { class: 'emoji', 'aria-hidden': 'true' }, '📝'),
+      null,
       h('h1', {}, '아직 푼 문제가 없어요'),
       h('p', { class: 'muted' }, kind === 'practice' ? '복습을 끝까지 풀면 결과가 나와요.' : `${day.n}일차 문제를 풀면 완료로 기록돼요.`),
       h('div', { class: 'footer' },
@@ -3259,23 +3312,32 @@ function renderResult() {
         h('button', { class: `btn${kind === 'day' ? ' secondary' : ''}`, onclick: () => history.back() }, '진도판으로'))));
     return;
   }
-  const perfect = headline(wrong.length) === '모두 맞혔어요. 완벽해요!';
+  const perfect = !wrong.length && headline(0) === PERFECT_LINE;
   const actions = h('div', { class: 'footer' },
-    nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작`) : null,
+    nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작 ›`) : null,
     // 통과 테스트에서 넘어온 영역 복습이면 바로 재시험
     session.gateStage ? h('button', { class: 'btn', onclick: () => startGate(session.gateStage, true) }, '다시 시험 보기') : null,
-    h('button', { class: `btn${nextOpen || session.gateStage ? ' secondary' : ''}`, onclick: () => history.back() }, session.gateStage ? '테스트 안내로' : '진도판으로'),
-    kind === 'day' ? h('button', { class: 'btn secondary', onclick: () => startDay(day.n, true) }, '다시 하기') : null);
+    h('div', { class: 'foot-row' },
+      h('button', { class: `btn${nextOpen || session.gateStage ? ' secondary' : ''}`, onclick: () => history.back() }, session.gateStage ? '테스트 안내로' : '진도판으로'),
+      kind === 'day' ? h('button', { class: 'btn secondary', onclick: () => startDay(day.n, true) }, '다시 하기') : null));
+  // 완료 순간: 오늘 날짜 도장이 큰 원고지 칸에 찍힌다 (홈 진도판 도장과 같은 규칙: n = 일차 번호) + 붓글씨 한마디
+  const word = perfect ? ['よく できました', '참 잘했어요', '요쿠 데키마시타'] : ['がんばったね', '애썼어요', '감밧타네'];
+  const todayDs = studyDate();
+  const td = ymdDate(todayDs);
+  const stamp = h('div', { class: 'res-stamp' },
+    h('div', { class: 'res-cell', role: 'img', 'aria-label': kind === 'day' ? `${td.getMonth() + 1}월 ${td.getDate()}일 도장` : '복습 끝' },
+      sealEl(todayDs, kind === 'day' ? day.n : 0, 'stamp')),
+    h('div', { class: 'res-word' }, h('span', { class: 'ja', lang: 'ja' }, word[0]), h('span', { class: 'ko' }, h('b', {}, word[1]), word[2])));
   render(h('div', { class: 'result' },
-    h('div', { class: 'emoji', 'aria-hidden': 'true' }, perfect ? '🎉' : '👏'),
-    h('h1', {}, kind === 'practice' ? '복습 끝!' : `${day.n}일차 완료!`),
+    h('div', { class: 'res-head' },
+      h('span', { class: 'res-k' }, kind === 'practice' ? (session.area ? `${session.area.title} 영역 복습` : '틀린 문제 복습') : `${day.n}일차 · ${day.title}`),
+      h('span', { class: 'res-t' }, `${td.getMonth() + 1}월 ${td.getDate()}일`)),
+    h('h1', { class: 'res-title' }, titleSpans(kind === 'practice' ? '복습 끝' : `${day.n}일차 끝`)),
+    stamp,
     h('p', { class: 'headline' }, headline(wrong.length)),
+    resultStats(results, secs),
     ...activityLines(),
-    ...scoreLines(results),
-    h('p', { class: 'muted' }, `걸린 시간 ${fmtDuration(secs)}`),
     kind === 'day' ? canDoBox(day, results) : null,
-    (P21 || testerOn()) && kind === 'day' ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('result') }, '📤 테스트 기록 보내기') : null,
-    kind === 'day' && session.recorded ? remindCard() : null,
     nextMsg,
     low && reviewLeft
       ? h('section', { class: 'banner' },
@@ -3283,7 +3345,7 @@ function renderResult() {
         h('button', { class: 'btn', onclick: () => startPractice(true) }, '복습하기'))
       : null,
     wrong.length
-      ? h('section', { class: 'card' },
+      ? h('section', { class: 'res-wrong' },
         h('h2', {}, `틀린 문제가 ${wrong.length}개 있어요 · 다시 볼 문제`),
         h('ul', { class: 'review' }, wrong.map((r) =>
           h('li', {},
@@ -3293,7 +3355,36 @@ function renderResult() {
             r.step.tags && r.step.tags.length ? h('div', { class: 'tags' }, r.step.tags.map((t) => h('span', { class: 'tag' }, t))) : null))))
       : null,
     kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 1일·3일 뒤 수업 앞에 다시 나오고, 그때 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
+    (P21 || testerOn()) && kind === 'day' ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('result') }, '테스트 기록 보내기') : null,
+    kind === 'day' && session.recorded ? remindCard() : null,
     actions));
+}
+
+// 완료 화면 숫자 칸 (명조): 글자·뜻 문제 / 짝 맞추기·순서 (연습 점수) / 걸린 시간. 힌트 단계 수는 아래 한 줄
+function resultStats(results, secs) {
+  const isMain = (r) => r.step.type !== 'match' && r.step.type !== 'order';
+  const main = results.filter(isMain);
+  const side = results.filter((r) => !isMain(r));
+  const ok = (rs) => rs.filter((r) => r.correct).length;
+  const lv = (n) => results.filter((r) => (r.hintLevel || (r.hinted ? 1 : 0)) === n).length;
+  const hintParts = [lv(1) && `1단계 ${lv(1)}개`, lv(2) && `2단계 ${lv(2)}개`, lv(3) && `정답 보기 ${lv(3)}개`].filter(Boolean);
+  const min = Math.floor(secs / 60);
+  const cell = (big, small, label) => h('div', {}, h('b', {}, big, small ? h('small', {}, small) : null), h('span', {}, label));
+  return [
+    h('div', { class: 'res-stats' },
+      cell(String(ok(main)), ` / ${main.length}`, '글자·뜻 문제'),
+      side.length ? cell(String(ok(side)), ` / ${side.length}`, '짝 맞추기·순서 (연습)') : null,
+      min ? cell(String(min), secs % 60 ? `분 ${secs % 60}초` : '분', '걸린 시간') : cell(String(secs), '초', '걸린 시간')),
+    hintParts.length ? h('p', { class: 'muted small' }, `힌트: ${hintParts.join(' · ')}`) : null,
+  ];
+}
+
+// 붓으로 그은 체크 (자기점검 칸)
+function brushCheck() {
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  s.setAttribute('viewBox', '0 0 40 40'); s.setAttribute('aria-hidden', 'true');
+  s.innerHTML = '<path d="M6 22 C 10 24, 13 28, 15 33 C 20 22, 28 11, 37 4 L 38 6 C 30 14, 22 25, 16 37 L 13 37 C 11 31, 8 27, 5 24 Z" style="fill:var(--seal)" filter="url(#h2-ink3)"/>';
+  return s;
 }
 
 // ───────── 코스 불러오기 (단계마다 코스가 다를 수 있다) ─────────
@@ -3404,7 +3495,7 @@ function renderStages(fromPop) {
     const st = stageState(s.id);
     const rec = stageRec(s.id);
     const ready = s.status === 'ready' && s.courses.length > 0;
-    const label = st === 'passed' ? '✓ 통과' : st === 'locked' ? '🔒 잠김' : ready ? '▶ 진행 중' : '준비 중';
+    const label = st === 'passed' ? '통과' : st === 'locked' ? '잠김' : ready ? '진행 중' : '준비 중';
     const info = [];
     if (st !== 'locked' && ready) info.push(courseDoneText(s.courses[0]));
     if (st !== 'locked' && s.gate) info.push(rec.attempts ? `통과 테스트 최고 ${pctText(rec.best)} · ${rec.attempts}회` : '통과 테스트 아직 안 봄');
@@ -3627,11 +3718,11 @@ function renderGateResult() {
   });
 
   render(h('div', { class: 'result' },
-    h('div', { class: 'emoji', 'aria-hidden': 'true' }, r.pass ? '🎉' : '💪'),
+    null,
     h('h1', {}, r.pass ? '합격!' : '아쉽게 불합격'),
     h('p', { class: 'score' }, pctText(r.pct)),
     h('p', { class: 'muted' }, `${r.correct} / ${r.total} · 합격 기준 ${pctText(passRate)}`),
-    r.opened.map((x) => h('p', { class: 'next-msg' }, `🔓 ${stageName(x)} 단계가 열렸어요${x.courses.length ? '' : ' (준비 중)'}`)),
+    r.opened.map((x) => h('p', { class: 'next-msg' }, `${stageName(x)} 단계가 열렸어요${x.courses.length ? '' : ' (준비 중)'}`)),
     h('section', { class: 'card' }, h('h2', {}, '영역별 결과'), h('ul', { class: 'review' }, rows)),
     r.pass ? null : h('p', { class: 'muted small' }, '약한 영역을 복습하고 다시 도전해 보세요. 재시험 횟수 제한은 없어요.'),
     h('div', { class: 'footer' },
@@ -3688,9 +3779,9 @@ function renderLog() {
       h('b', { class: 'screen-title' }, '기록 보기')),
     h('section', { class: 'card' },
       testerOn()
-        ? h('p', { class: 'small muted' }, `🧪 테스트 참가 ${tester.code}: 동의한 뒤의 기록을 운영자의 구글 시트로 보내고 있어요. 이름·이메일·녹음·쓴 글씨는 보내지 않아요.`)
+        ? h('p', { class: 'small muted' }, `테스트 참가 ${tester.code}: 동의한 뒤의 기록을 운영자의 구글 시트로 보내고 있어요. 이름·이메일·녹음·쓴 글씨는 보내지 않아요.`)
         : h('p', { class: 'small muted' }, '이 기기 안에만 있는 기록이에요. 어디로도 보내지 않아요. 이름·이메일은 기록하지 않고 아래의 무작위 번호만 써요.'),
-      testerOn() ? h('p', { class: 'small' }, `보낸 기록: ${tester.sentN || 0}번까지${tester.sentAt ? ` · 마지막 ${new Date(tester.sentAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}${tester.err ? ` · ⚠️ ${tester.err}` : ''}${TESTER_ENDPOINT ? '' : ' · ⚠️ 받을 시트 주소가 아직 없어요'}`) : null,
+      testerOn() ? h('p', { class: 'small' }, `보낸 기록: ${tester.sentN || 0}번까지${tester.sentAt ? ` · 마지막 ${new Date(tester.sentAt).toLocaleString('ko-KR', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })}` : ''}${tester.err ? ` · ${tester.err}` : ''}${TESTER_ENDPOINT ? '' : ' · 받을 시트 주소가 아직 없어요'}`) : null,
       testerOn() ? h('button', { class: 'btn secondary', onclick: async () => { await sendTesterEvents(); renderLog(); } }, '지금 보내기') : null,
       h('p', { class: 'small' }, `익명 번호: ${eventStore.uid}`),
       h('p', { class: 'small' }, `기록 ${evs.length}개${evs.length ? ` · ${evs[0].t.slice(0, 10)} ~ ${evs[evs.length - 1].t.slice(0, 10)}` : ''} (최대 ${EVENT_MAX}개, 넘으면 오래된 것부터 지워져요)`),
@@ -3735,7 +3826,7 @@ function renderLoadProblem(title, lines, retryFn) {
     await retryFn();
   } }, '다시 시도');
   render(h('div', { class: 'error center' },
-    h('div', { class: 'emoji', 'aria-hidden': 'true' }, '📶'),
+    null,
     h('h1', {}, '잠시 문제가 생겼어요'),
     h('p', { class: 'muted' }, '다시 시도해 주세요. 계속 안 되면 인터넷 연결을 확인하거나 앱을 닫았다가 다시 열어 주세요.'),
     btn));
@@ -3761,8 +3852,40 @@ async function fetchJson(path) {
   return res.json();
 }
 
+// 새 버전 먼저 확인 (v79, 2026-12-21): 저장본(옛 버전)이 먼저 그려졌다가 몇 초 뒤 새 버전으로 바뀌는 일을 막는다.
+// 이미 앱을 쓰던 기기(서비스워커가 있음)이고 인터넷이 되면, 서버의 sw.js 버전 번호만 먼저 읽어 본다.
+// 번호가 다르면 홈을 그리지 않고 "새 버전 받는 중"을 보여 준 채 설치가 끝나길 기다렸다가 새 버전으로 다시 연다.
+// 인터넷이 없거나 4초 안에 답이 없으면, 또는 설치가 20초 넘게 걸리면 지금 저장본으로 그냥 연다 (오프라인에서도 열려야 하므로).
+async function waitForNewVersion() {
+  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller || !navigator.onLine || location.protocol === 'file:') return;
+  if (sessionStorage.getItem('ja-upd-tried') === APP_VERSION) return; // 이번 창에서 한 번 기다렸는데도 안 바뀌었으면 다시 막지 않는다
+  let live = null;
+  try {
+    const ctl = new AbortController();
+    const t = setTimeout(() => ctl.abort(), 4000);
+    const txt = await (await fetch(`sw.js?check=${Date.now()}`, { cache: 'no-store', signal: ctl.signal })).text();
+    clearTimeout(t);
+    live = (txt.match(/CACHE_BASE \+ '(v\d+)'/) || [])[1] || null;
+  } catch { return; }
+  if (!live || live === APP_VERSION) return;
+  sessionStorage.setItem('ja-upd-tried', APP_VERSION);
+  render(h('div', { class: 'updating', role: 'status' },
+    h('p', { class: 'tp-k' }, '새 버전'),
+    h('h1', {}, '새 버전을 받는 중이에요'),
+    h('p', { class: 'muted' }, '몇 초면 끝나요. 진도 기록은 그대로 남아요.'),
+    h('div', { class: 'upd-bar' }, h('i'))));
+  await new Promise((resolve) => {
+    const done = () => { location.reload(); };
+    navigator.serviceWorker.addEventListener('controllerchange', done, { once: true });
+    navigator.serviceWorker.getRegistration().then((reg) => reg && reg.update()).catch(() => {});
+    setTimeout(resolve, 20000); // 너무 오래 걸리면 저장본으로 연다 (새 버전은 다음에 열 때 적용)
+  });
+}
+
 async function boot() {
   takeAuthFromUrl(); // 로그인하고 돌아온 주소면 토큰을 읽고 주소에서 지운다
+  await waitForNewVersion();
+
   render(h('p', { class: 'muted center' }, '불러오는 중…'));
   try {
     stagesCfg = await fetchJson('content/stages.json');

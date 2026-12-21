@@ -513,14 +513,14 @@ ul.plain > li { padding: 4px 0; }
 .move-row.strong { border-color: var(--accent); }
 
 /* ───────── 홈 화면 디자인: 원고지 + 도장 (2026-12-21 승인, 앱 제작 규칙 2번) ─────────
-   홈에 있을 때만 body.home2 가 붙는다. 다른 화면(수업·복습·완료 등)은 위의 기존 스타일 그대로.
+   v79부터 모든 화면에 쓴다 (색·종이 바탕·글꼴). 홈 전용 배치(.h2-*)는 홈에서만 body.home2와 함께 쓰인다.
    색은 3개만: 먹(글자·선), 종이(바탕), 인주(원고지 칸선·도장·오늘). 옅은 선은 같은 색을 투명하게 쓴 것. */
 @font-face { font-family: "HomeBrushKo"; src: url("fonts/nanum-brush.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "HomeBrushJa"; src: url("fonts/yuji-boku.woff2") format("woff2"); font-display: swap; }
 @font-face { font-family: "HomeMincho"; font-weight: 800; src: url("fonts/shippori-800.woff2") format("woff2"); font-display: swap; }
-body.home2 {
+body {
   --ink: #1b1713; --paper: #efe5d2; --seal: #c9241a;
-  --ink-88: rgba(27, 23, 19, .9); --ink-45: rgba(27, 23, 19, .45);
+  --ink-88: rgba(27, 23, 19, .9); --ink-45: rgba(27, 23, 19, .45); --ink-12: rgba(27, 23, 19, .12);
   --seal-55: rgba(201, 36, 26, .55); --seal-25: rgba(201, 36, 26, .22); --seal-07: rgba(201, 36, 26, .07);
   --mincho: "HomeMincho", "Times New Roman", serif;
   color-scheme: light;
@@ -532,8 +532,8 @@ body.home2 {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .06 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
   word-break: keep-all; overflow-wrap: break-word;
 }
-body.home2 #app { --pad: 18px; padding-left: var(--pad); padding-right: var(--pad); }
-body.home2 a { color: inherit; }
+#app { --pad: 18px; padding-left: var(--pad); padding-right: var(--pad); }
+a { color: inherit; }
 .h2-muted { color: var(--ink-88); }
 
 /* 각진 버튼: 먹 테두리(붓처럼 아주 살짝 떨림, 끊기지 않게) + 꽉 찬 먹 버튼 안쪽 원고지 두 줄 */
@@ -663,3 +663,297 @@ body.home2 .done-panel .link-btn { min-height: 44px; }
 .h2-credit a { display: inline-block; padding: 12px 0; margin: -12px 0; }
 .h2-big .h2-seal { border-width: 6px; }
 .h2-big .h2-seal::before { inset: 8px; border-width: 2px; }
+
+/* ───────── 모든 화면: 원고지 + 도장 (2026-12-21, v79) ─────────
+   옛 공통 스타일(둥근 카드·파스텔 초록/빨강·이모지)을 같은 3색으로 덮어쓴다. 기능용 클래스 이름은 그대로 둔다.
+   맞힘 = 먹 테두리 + 인주 동그라미 도장, 틀림 = 인주 사선 + "다시 보기". 초록은 쓰지 않는다 (4번째 색이 되므로). */
+body {
+  --bg: var(--paper); --card: transparent; --fg: var(--ink); --muted: rgba(27, 23, 19, .74); --line: var(--seal-55);
+  --accent: var(--ink); --accent-fg: var(--paper); --ok: var(--ink); --ok-bg: transparent; --bad: var(--seal); --bad-bg: var(--seal-07);
+  --radius: 0;
+}
+html { scroll-padding-bottom: 120px; } /* 아래 고정 버튼 줄에 가려지지 않게 (포커스·스크롤 이동) */
+.muted { color: var(--muted); }
+h1 { font-weight: 800; letter-spacing: -.5px; }
+
+/* 버튼: 각진 먹 버튼 (꽉 찬 것 = 다음으로 가는 길 하나, 테두리만 = 나머지) */
+.btn { position: relative; isolation: isolate; min-height: 52px; border-radius: 0; background: none; color: var(--paper); }
+.btn::before { content: ''; position: absolute; inset: 0; z-index: -1; background: var(--ink); border: 2px solid var(--ink); filter: url(#h2-edge); }
+.btn::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(239, 229, 210, .45); pointer-events: none; }
+.btn.secondary { color: var(--ink); border: 0; }
+.btn.secondary::before { background: none; }
+.btn.secondary::after { display: none; }
+.btn:disabled { opacity: 1; color: rgba(239, 229, 210, .75); }
+.btn:disabled::before { background: var(--ink-45); border-color: transparent; }
+.btn.secondary:disabled { color: var(--ink-45); }
+.btn.secondary:disabled::before { background: none; border-color: var(--ink-45); }
+.btn.big { border-radius: 0; }
+.btn:focus-visible, .opt:focus-visible, .tile:focus-visible, .check-cell:focus-visible, .taster-word:focus-visible { outline: 3px solid var(--seal); outline-offset: 2px; }
+.link-btn, .hint-btn { color: var(--seal); min-height: 44px; text-decoration: underline; text-underline-offset: 4px; text-decoration-thickness: 1.5px; }
+.chip-btn { border-radius: 0; background: none; border: 1.5px solid var(--ink); color: var(--ink); min-height: 40px; }
+.badge, .tag { border-radius: 0; background: none; border: 1px solid var(--seal-55); color: var(--ink); }
+.tag.ok { background: none; color: var(--ink); border-color: var(--ink); }
+.tag.warn { background: var(--seal-07); color: var(--seal); border-color: var(--seal); }
+
+/* 카드 → 인주 칸선 상자 (둥글지 않게, 그림자 없이) */
+.card { background: none; border: 2px solid var(--seal); border-radius: 0; box-shadow: none; }
+.banner { background: none; border: 2px solid var(--seal); border-radius: 0; }
+.modal-back { background: rgba(27, 23, 19, .55); }
+.modal { background: var(--paper); border: 2.5px solid var(--seal); outline: 1px solid var(--seal); outline-offset: -7px; padding: 20px 18px 16px; }
+.modal-msg { font-size: 16px; line-height: 1.6; }
+.modal .stage-btns { display: flex; flex-direction: column-reverse; gap: 8px; }
+.modal .stage-btns .btn { margin: 0; }
+.toast { background: var(--ink); color: var(--paper); border-radius: 0; }
+.error pre, .log-list { border-radius: 0; background: none; }
+
+/* 수업 맨 위: ‹ 홈 · 붓선 진행 · 명조 숫자 */
+.topbar { gap: 12px; margin-bottom: 14px; padding-bottom: 8px; border-bottom: 1px solid var(--seal-55); }
+.close.home-btn { position: relative; min-height: 44px; padding: 0 12px; border: 0; border-radius: 0; color: var(--ink); font-size: 15px; }
+.close.home-btn::before { content: ''; position: absolute; inset: 0; border: 2px solid var(--ink); filter: url(#h2-edge); }
+.bar { height: 18px; background: none; border-radius: 0; overflow: visible; }
+.bar > svg { display: block; width: 100%; height: 100%; }
+.topbar .count, .topbar .count.strong { min-width: 0; color: var(--ink); font-size: 14px; }
+.topbar .count b { font-family: var(--mincho); font-weight: 800; font-size: 26px; line-height: 1; }
+.topbar .count small { font-family: var(--mincho); font-weight: 800; font-size: 15px; color: var(--muted); }
+.step { gap: 14px; }
+.prompt { font-size: 1.2rem; }
+.step-meta .badge { font-size: 12px; }
+
+/* 보기: 원고지 칸 (짧은 보기는 한 줄 칸, 긴 보기는 원고지 줄) */
+.options { gap: 0; border: 2px solid var(--seal); }
+.options .opt { border: 0; border-top: 1px solid var(--seal-55); }
+.options .opt:first-child { border-top: 0; }
+.options.row { display: grid; }
+.options.row .opt { border-top: 0; border-left: 1px solid var(--seal-55); min-height: 76px; }
+.options.row .opt:first-child { border-left: 0; }
+.opt { position: relative; overflow: hidden; border-radius: 0; background: none; color: var(--ink); min-height: 56px; }
+.opt.kana { font-size: 2.1rem; }
+.opt.sel { background: var(--seal-07); box-shadow: inset 0 0 0 2.5px var(--ink); }
+.opt.ok { background: none; box-shadow: inset 0 0 0 2.5px var(--ink); }
+.opt.bad { background: var(--seal-07); }
+.options .opt:disabled:not(.ok):not(.bad) { opacity: .45; }
+.opt.dropped { opacity: .28; }
+.seal-mark { position: absolute; left: 50%; top: 50%; width: 58px; height: 58px; border: 3px solid var(--seal); border-radius: 50%; pointer-events: none;
+  animation: press .28s ease-out both; }
+.seal-mark::before { content: ''; position: absolute; inset: 4px; border: 1.2px solid var(--seal); border-radius: 50%; }
+.slash-mark { position: absolute; inset: 8% 14%; width: 72%; height: 84%; pointer-events: none; }
+.again-tag { position: absolute; right: 0; bottom: 0; padding: 1px 6px; background: var(--seal); color: var(--paper); font-size: 11px; font-weight: 800; line-height: 1.5; }
+@keyframes press { 0% { transform: var(--t, translate(-50%, -50%)) scale(1.35); opacity: 0; } 70% { opacity: var(--op, 1); } 100% { transform: var(--t, translate(-50%, -50%)); opacity: var(--op, 1); } }
+.seal-mark { --t: translate(-50%, -50%); }
+@media (prefers-reduced-motion: reduce) { .seal-mark, .res-cell .h2-seal { animation: none; } }
+
+/* 듣기·말하기: 스피커는 먹 칸 */
+.speaker { width: 88px; height: 88px; border-radius: 0; background: none; color: var(--ink); border: 2.5px solid var(--ink); display: grid; place-items: center; }
+.speaker.small { width: 44px; height: 44px; border-width: 2px; }
+.spk-ico { width: 46%; height: 46%; }
+.listen-q { display: flex; flex-direction: column; gap: 12px; align-items: center; }
+.listen-q > .options { align-self: stretch; }
+.btn .spk-ico { width: 20px; height: 20px; vertical-align: -4px; margin-right: 6px; }
+
+/* 순서·짝 맞추기·입력: 원고지 칸 */
+.slots { border: 2px dashed var(--seal-55); border-radius: 0; }
+.slots.ok { border: 2px solid var(--ink); background: none; }
+.slots.bad { border: 2px solid var(--seal); background: var(--seal-07); }
+.tile { border-radius: 0; background: none; color: var(--ink); border: 1.5px solid var(--seal-55); border-bottom-width: 1.5px; min-height: 52px; }
+.pool .tile:disabled { opacity: .18; }
+.match { gap: 0; border: 2px solid var(--seal); }
+.match .col { gap: 0; }
+.match .col + .col { border-left: 1.5px solid var(--seal); }
+.match .opt { border: 0; border-top: 1px solid var(--seal-55); }
+.match .opt:first-child { border-top: 0; }
+input.fill, .kana-answer { border-radius: 0; background: none; color: var(--ink); border: 2px solid var(--seal); }
+input.fill:focus { border-color: var(--ink); }
+input.fill.ok, .kana-answer.ok { border-color: var(--ink); background: none; }
+input.fill.bad, .kana-answer.bad { border-color: var(--seal); background: var(--seal-07); }
+.kana-pad { gap: 0; border: 2px solid var(--seal); }
+.kana-pad .tile { border: 0; border-right: 1px solid var(--seal-55); border-bottom: 1px solid var(--seal-55); min-height: 44px; }
+.kana-pad .tile:nth-child(5n) { border-right: 0; }
+.big-kana { font-family: "HomeBrushJa", "JaKana", serif; }
+
+/* 쓰기: 원고지 칸 + 십자 보조선 */
+.write-model, .write-pad { border-radius: 0; background: none; border: 2px solid var(--seal); }
+.write-pages span { border-bottom-color: var(--seal-55); }
+.write-pages span.on { border-color: var(--seal); }
+
+/* 힌트: 인주 왼쪽 줄, 이모지 없이 "힌트:" */
+.hint { background: none; border-left: 3px solid var(--seal); border-radius: 0; padding: 6px 12px; }
+.hint.answer { border-left-color: var(--ink); }
+
+/* 아래 고정 줄 + 피드백 (도장/다시 보기 칸) */
+.footer { padding: 10px 0 calc(4px + env(safe-area-inset-bottom)); border-top: 2px solid var(--seal); margin-left: calc(var(--pad) * -1); margin-right: calc(var(--pad) * -1);
+  padding-left: var(--pad); padding-right: var(--pad); background: var(--paper); z-index: 5; }
+.footer > .btn + .btn { margin-top: 8px; }
+.foot-row { display: flex; gap: 8px; margin-top: 8px; }
+.foot-row:first-child { margin-top: 0; }
+.foot-row > .btn { flex: 1; margin: 0; }
+.feedback { border-radius: 0; padding: 0 0 10px; margin-bottom: 10px; gap: 12px; align-items: center; border-bottom: 1px solid var(--seal-55); }
+.feedback.ok, .feedback.bad { background: none; }
+.feedback h3 { font-size: 1.05rem; }
+.feedback.ok h3 { color: var(--ink); }
+.feedback.bad h3 { color: var(--seal); }
+.feedback p { margin: 2px 0 0; font-size: 15px; }
+.fb-mark { position: relative; flex: none; width: 48px; height: 48px; }
+.fb-mark .seal-mark { --t: translate(-50%, -50%) rotate(-8deg); }
+.again-box { display: grid; place-items: center; width: 48px; height: 48px; border: 2px solid var(--seal); color: var(--seal); font-size: 12px; font-weight: 800; line-height: 1.2; text-align: center; }
+
+/* ── 맛보기: 낱말·인사를 원고지 칸에 ── */
+.taster-page { flex: 1; }
+.tp-head { padding-top: 4px; }
+.tp-k { font-size: 12px; font-weight: 800; color: var(--seal); letter-spacing: .5px; }
+.tp-head h1 { margin: 2px 0 2px; font-size: 24px; }
+.tp-head p { margin: 0; }
+.m-rule { height: 6px; margin: 10px 0 4px; border-top: 2px solid var(--seal); border-bottom: 1px solid var(--seal); }
+.tp-sec { display: flex; justify-content: space-between; align-items: baseline; margin: 14px 0 6px; }
+.tp-sec h2 { margin: 0; font-size: 17px; }
+.tp-sec span { font-size: 13px; color: var(--muted); }
+.taster-words { gap: 0; margin: 0; border: 2px solid var(--seal); }
+.taster-word { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 10px; padding: 8px; border: 0; border-radius: 0; background: none; min-height: 72px; text-align: left; }
+.taster-word + .taster-word { border-left: 1px solid var(--seal-55); }
+.taster-words .taster-word:nth-child(2n+1) { border-left: 0; }
+.taster-words .taster-word:nth-child(n+3) { border-top: 1px solid var(--seal-55); }
+.tw-out { display: flex; flex-direction: column; font-size: 14px; line-height: 1.3; }
+.tw-out b { font-size: 16px; }
+.tw-out small { color: var(--muted); font-size: 13px; }
+.tw-wait { font-size: 12px; color: var(--muted); }
+.gword { display: inline-grid; grid-template-columns: repeat(var(--n), 44px); border: 1.5px solid var(--seal-55); }
+.gcell { position: relative; width: 44px; height: 44px; border-left: 1px solid var(--seal-55); }
+.gcell:first-child { border-left: 0; }
+.gcell > svg, .gcell > .h2-glyph-font { position: absolute; inset: 0; width: 100%; height: 100%; }
+.gcell > .h2-glyph-font { font-size: 34px; }
+.gcell.sp { width: 14px; }
+.taster-greet { display: block; margin: 0; }
+.gword.greet { grid-template-columns: repeat(var(--n), minmax(0, 52px)); border: 2px solid var(--seal); max-width: 100%; }
+.gword.greet .gcell { width: auto; height: auto; aspect-ratio: 1; }
+.gword.greet .gcell::before, .gword.greet .gcell::after { content: ''; position: absolute; background: var(--seal-25); }
+.gword.greet .gcell::before { left: 0; right: 0; top: 50%; height: 1px; }
+.gword.greet .gcell::after { top: 0; bottom: 0; left: 50%; width: 1px; }
+.tg-mean { display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; margin: 8px 0 0; }
+.tg-mean b { font-size: 17px; }
+.tg-mean span { font-size: 14px; color: var(--muted); }
+.tg-hear { width: auto; display: inline-flex; align-items: center; padding: 0 16px; margin-top: 10px; }
+.taster-say { margin-top: 8px; }
+
+/* ── 완료 화면: 오늘 날짜 도장 + 붓글씨 한마디 + 명조 숫자 칸 ── */
+.result { text-align: left; }
+.res-head { display: flex; justify-content: space-between; align-items: baseline; padding-top: 6px; font-size: 13px; color: var(--muted); }
+.res-k { font-weight: 800; color: var(--seal); }
+.res-title { margin: 2px 0 0; font-family: "HomeBrushKo", cursive; font-weight: 400; font-size: 40px; line-height: 1.1; letter-spacing: 3px; -webkit-text-stroke: .9px var(--ink); paint-order: stroke fill; }
+.res-title .num { display: inline-block; font-size: 1.5em; line-height: .7; letter-spacing: 1px; }
+.res-stamp { display: grid; grid-template-columns: 132px 1fr; margin-top: 10px; border: 2.5px solid var(--seal); }
+.res-cell { position: relative; aspect-ratio: 1; border-right: 2px solid var(--seal); overflow: hidden; }
+.res-cell::before, .res-cell::after { content: ''; position: absolute; }
+.res-cell::before { left: 0; right: 0; top: 50%; height: 1px; background: repeating-linear-gradient(90deg, var(--seal-55) 0 6px, transparent 6px 11px); }
+.res-cell::after { top: 0; bottom: 0; left: 50%; width: 1px; background: repeating-linear-gradient(180deg, var(--seal-55) 0 6px, transparent 6px 11px); }
+.res-cell .h2-seal { top: 50%; width: 76%; font-size: 44px; border-width: 5px; z-index: 1; animation: press .45s .15s ease-out both; }
+.res-cell .h2-seal::before { inset: 6px; border-width: 1.6px; }
+.res-word { display: flex; flex-direction: column; justify-content: center; gap: 4px; padding: 10px 12px; }
+.res-word .ja { font-family: "HomeBrushJa", serif; font-size: 24px; line-height: 1.25; letter-spacing: 1px; }
+.res-word .ko { font-size: 13px; color: var(--muted); }
+.res-word .ko b { color: var(--ink); margin-right: 6px; }
+.result .headline { margin: 10px 0 0; font-weight: 700; }
+.res-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); margin: 10px 0 4px; border: 2px solid var(--seal); }
+.res-stats > div { padding: 8px 10px; border-left: 1px solid var(--seal-55); display: flex; flex-direction: column; }
+.res-stats > div:first-child { border-left: 0; }
+.res-stats b { font-family: var(--mincho); font-weight: 800; font-size: 34px; line-height: 1; }
+.res-stats b small { font-size: 15px; color: var(--muted); }
+.res-stats span { margin-top: 4px; font-size: 12.5px; color: var(--muted); line-height: 1.3; }
+.result > p { margin: 6px 0; }
+.next-msg { color: var(--seal); padding: 8px 0; border-top: 1px solid var(--seal-55); border-bottom: 1px solid var(--seal-55); }
+.cando { margin: 12px 0; padding: 10px 0 4px; border-top: 2px solid var(--seal); }
+.cando-text { font-size: 1.15rem; margin: 4px 0 8px; }
+.checks { display: grid; grid-template-columns: 1fr 1fr; border: 2px solid var(--seal); margin: 6px 0; }
+.check-cell { display: flex; align-items: center; gap: 10px; min-height: 56px; padding: 6px 10px; border: 0; background: none; color: var(--ink); font-weight: 700; text-align: left; cursor: pointer; }
+.check-cell + .check-cell { border-left: 1px solid var(--seal-55); }
+.check-cell .sq { position: relative; flex: none; width: 30px; height: 30px; border: 1.5px solid var(--ink); }
+.check-cell .sq svg { position: absolute; left: -2px; top: -8px; width: 38px; height: 38px; }
+.check-cell.on { background: var(--seal-07); }
+.res-wrong { margin: 12px 0; padding-top: 8px; border-top: 2px solid var(--seal); }
+.res-wrong h2 { font-size: 16px; margin: 0 0 4px; }
+.review li { border-top-color: var(--seal-55); }
+.remind { margin: 12px 0; padding: 12px; border: 2px solid var(--seal); }
+.remind h2 { display: flex; align-items: center; gap: 8px; font-size: 16px; }
+.m-dot { flex: none; width: 16px; height: 16px; border-radius: 50%; background: var(--seal); }
+.m-dot.ring { background: none; border: 2.5px solid var(--seal); }
+.remind-time input { border-radius: 0; background: none; border: 1.5px solid var(--ink); min-height: 40px; }
+.remind .stage-btns .btn + .btn, .stage-btns .btn + .btn { margin-top: 8px; }
+
+/* ── 단계 보기·통과 테스트·단어장·노트: 칸선만 맞춘다 ── */
+.stage-card.locked { opacity: .8; }
+.word-letter { border-radius: 0; background: none; border: 0; border-right: 1px solid var(--seal-55); border-bottom: 1px solid var(--seal-55); min-height: 64px; }
+.word-letters { gap: 0; border: 2px solid var(--seal); }
+.word-letter:nth-child(5n) { border-right: 0; }
+.word-list li { border-bottom-color: var(--seal-55); }
+.word-letter.missed, .word-list li.missed { background: var(--seal-07); }
+.gate-area { border-top-color: var(--seal-55); }
+.move-row { border-radius: 0; border-color: var(--seal-55); }
+.move-row.strong { border-color: var(--seal); }
+.send-comment { border-radius: 0; background: none; border: 1.5px solid var(--ink); }
+.streak-day i { border-color: var(--seal-55); }
+.streak-day.done i { background: var(--seal); border-color: var(--seal); }
+.write-guide { color: var(--seal); }
+.spinner { border-color: var(--seal-25); border-top-color: var(--seal); }
+.admin-band { background: var(--ink); border-radius: 0; }
+/* 새 버전 받는 중 (앱을 열 때 잠깐) */
+.updating { margin: auto 0; padding: 24px 0; }
+.updating h1 { font-size: 24px; margin: 2px 0 6px; }
+.upd-bar { height: 4px; margin-top: 16px; background: var(--seal-25); overflow: hidden; }
+.upd-bar i { display: block; width: 40%; height: 100%; background: var(--seal); animation: upd 1.4s ease-in-out infinite; }
+@keyframes upd { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .upd-bar i { animation: none; width: 100%; } }
+/* 글자 소개: 원고지 칸에 글자 크게, 아래 읽기 */
+.info-q { display: flex; flex-direction: column; gap: 10px; }
+.info-cells { display: grid; border: 2px solid var(--seal); }
+.info-cell { position: relative; display: flex; flex-direction: column; padding: 0; border: 0; border-left: 1px solid var(--seal-55); background: none; color: var(--ink); cursor: pointer; }
+.info-cell:first-child { border-left: 0; }
+.ic-g { position: relative; display: block; aspect-ratio: 1; }
+.ic-g::before, .ic-g::after { content: ''; position: absolute; background: var(--seal-25); }
+.ic-g::before { left: 0; right: 0; top: 50%; height: 1px; }
+.ic-g::after { top: 0; bottom: 0; left: 50%; width: 1px; }
+.ic-g > svg, .ic-g > .h2-glyph-font { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; }
+.ic-g > .h2-glyph-font { font-size: 52px; }
+.ic-r { padding: 3px 0 5px; border-top: 1px solid var(--seal-55); font-size: 14px; font-weight: 700; text-align: center; }
+.info-cell:active, .info-cell.on { background: var(--seal-07); }
+.info-cell:focus-visible { outline: 3px solid var(--seal); outline-offset: -3px; }
+.info-all { width: auto; align-self: center; display: inline-flex; align-items: center; padding: 0 18px; }
+/* 입력 문제의 글자: 원고지 칸 하나 (십자 보조선) */
+.input-q .big-kana { align-self: center; width: max-content; min-width: 112px; max-width: 100%; height: 112px; padding: 0 14px; display: grid; place-items: center;
+  border: 2px solid var(--seal); font-size: 3.6rem;
+  background: linear-gradient(var(--seal-25), var(--seal-25)) center / 100% 1px no-repeat, linear-gradient(var(--seal-25), var(--seal-25)) center / 1px 100% no-repeat; }
+.speak .big-kana { padding: 6px 0; border-top: 1px solid var(--seal-55); border-bottom: 1px solid var(--seal-55); }
+.modal-msg::first-line { font-weight: 800; font-size: 18px; }
+/* 단계 목록: 카드 나열 대신 하나로 이어진 원고지 표 (위아래 칸이 선을 공유) */
+.card.stage-card { margin: 0; border-width: 2px 2px 1px; }
+.card.stage-card + .card.stage-card { border-top: 0; }
+.card.stage-card.locked { opacity: 1; color: var(--muted); }
+.card.stage-card.locked .tag { color: var(--muted); }
+.close { min-width: 44px; min-height: 44px; color: var(--ink); }
+/* 맛보기 낱말: 한 줄에 하나 (긴 낱말도 칸이 화면 밖으로 나가지 않게) */
+.taster-words { grid-template-columns: 1fr; }
+.taster-words .taster-word { border-left: 0; border-top: 1px solid var(--seal-55); min-height: 60px; }
+.taster-words .taster-word:first-child { border-top: 0; }
+.taster-word .gword { grid-template-columns: repeat(var(--n), minmax(0, 44px)); max-width: 62vw; }
+.taster-word .gcell { width: auto; height: auto; aspect-ratio: 1; }
+/* 답을 확인한 뒤에는 본 힌트를 접는다 (정답·설명이 아래에 나오므로) — 한 화면에 들어오게 */
+#app:has(.footer .feedback) .hint-wrap { display: none; }
+.opt { min-height: 50px; padding: 10px 12px; }
+.feedback p + p { margin-top: 2px; }
+/* 받아쓰기: 스피커는 테두리 칸 없이 가운데. 답을 확인한 뒤에는 글자판·남은 보기 줄을 접는다 */
+.input-q > .options { border: 0; display: flex; justify-content: center; }
+.input-q > .options .speaker { width: 72px; height: 72px; }
+#app:has(.footer .feedback) .kana-pad,
+#app:has(.footer .feedback) .input-q > .link-btn,
+#app:has(.footer .feedback) .pool { display: none; }
+.step { gap: 12px; }
+/* 세로로 쌓는 긴 보기: 글자를 줄이고, 도장·"다시 보기"는 줄 오른쪽 끝에 (글자를 가리지 않게) */
+.options:not(.row) .opt.kana { font-size: 1.35rem; line-height: 1.35; padding-right: 64px; padding-left: 64px; }
+.options:not(.row) .opt .seal-mark { left: calc(100% - 34px); width: 46px; height: 46px; }
+.options:not(.row) .opt .slash-mark { left: auto; right: 8px; width: 44px; inset-block: 6px; height: auto; }
+/* 700px 높이 휴대폰에서도 힌트·오답 설명까지 한 화면에 (여백만 줄임) */
+.topbar { margin-bottom: 8px; padding-bottom: 6px; }
+.options:not(.row) .opt { min-height: 46px; padding-top: 6px; padding-bottom: 6px; }
+.footer { padding-top: 8px; }
+.feedback { padding-bottom: 8px; margin-bottom: 8px; }
+.listen-q { gap: 8px; }
+.listen-q .speaker { width: 72px; height: 72px; }
+.slots { min-height: 64px; padding: 6px 4px; }
+.tile { min-height: 46px; padding: 4px 10px; }

@@ -92,7 +92,7 @@
 </div>
 <script src="motif.js"></script>
 <script>
-  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } e.append(...kids.flat().filter((x) => x != null)); return e; };
+  const el = (tag, attrs = {}, ...kids) => { const e = document.createElement(tag); for (const [k, v] of Object.entries(attrs)) { if (v == null || v === false) continue; if (k === 'class') e.className = v; else if (k.startsWith('on')) e.addEventListener(k.slice(2), v); else e.setAttribute(k, v); } e.append(...kids.flat().filter((x) => x != null)); return e; };
   const today = studyToday();
   document.getElementById('when').textContent = `${today.getMonth() + 1}월 ${today.getDate()}일 · 걸린 시간 4분 12초`;
 
@@ -122,7 +122,7 @@
       checks.append(b);
     });
 
-    document.getElementById('body').replaceChildren(
+    document.getElementById('body').replaceChildren(...[ // 빈 자리(null)는 빼고 넣는다 — 그대로 넣으면 화면에 "null" 글자가 찍힌다
       el('div', { class: 'stamp-row' },
         cell,
         el('div', { class: 'word-col' },
@@ -144,11 +144,28 @@
       wrong ? el('section', { class: 'wrong' },
         el('h2', {}, '틀린 문제가 1개 있어요 · 다시 볼 문제'),
         el('ul', {}, el('li', {}, '「め」는 어떻게 읽나요?', el('br'), el('span', {}, '정답: '), el('b', {}, '메')))) : null,
-      el('section', { class: 'remind' },
-        el('h2', {}, el('i', { class: 'dot ring' }), '내일 이 시간에 알려 줄까요?'),
-        el('p', {}, '매일 이 시각쯤 "오늘 수업 하나 해요" 알림이 와요. 휴대폰 캘린더에 넣는 방식이라 언제든 끌 수 있어요.'),
-        el('div', { class: 'row2' }, el('button', { class: 'box' }, '괜찮아요'), el('button', { class: 'box solid' }, '좋아요')),
-        el('button', { class: 'link' }, '다시 묻지 않기')));
+      remindCard()].filter((x) => x != null));
+  }
+
+  // 알림 제안: 앱과 같은 규칙. 괜찮아요 = 카드를 닫고 3일 뒤 다시, 다시 묻지 않기 = 카드를 닫고 다시 안 나옴, 좋아요 = 시간 고르기
+  // (샘플은 sample:remind에만 기록한다. 앱 기록과 무관. 주소 끝에 ?reset 을 붙이면 처음 상태로)
+  function remindCard() {
+    if (location.search.includes('reset')) localStorage.removeItem('sample:remind');
+    const saved = JSON.parse(localStorage.getItem('sample:remind') || 'null');
+    if (saved && (saved.state === 'never' || saved.state === 'yes' || (saved.state === 'later' && Date.now() - saved.at < 3 * 864e5))) return null;
+    const card = el('section', { class: 'remind' });
+    const close = (state, text) => {
+      localStorage.setItem('sample:remind', JSON.stringify({ state, at: Date.now() }));
+      card.replaceWith(el('p', { class: 'sub', role: 'status' }, text));
+    };
+    card.append(
+      el('h2', {}, el('i', { class: 'dot ring' }), '내일 이 시간에 알려 줄까요?'),
+      el('p', {}, '매일 이 시각쯤 "오늘 수업 하나 해요" 알림이 와요. 휴대폰 캘린더에 넣는 방식이라 언제든 끌 수 있어요.'),
+      el('div', { class: 'row2' },
+        el('button', { class: 'box', onclick: () => close('later', '알겠어요. 사흘 뒤에 한 번 더 여쭤볼게요.') }, '괜찮아요'),
+        el('button', { class: 'box solid', onclick: () => close('yes', '샘플이라 실제 알림은 넣지 않았어요. 앱에서는 여기서 시간을 고르고 캘린더에 넣어요.') }, '좋아요')),
+      el('button', { class: 'link', onclick: () => close('never', '알겠어요. 다시 묻지 않을게요.') }, '다시 묻지 않기'));
+    return card;
   }
 
   // 하루 더? 팝업 (오늘 처음 하나를 끝냈을 때만 한 번). 문구는 하루 개방 규칙과 맞춘다

@@ -11,7 +11,7 @@
  */
 // 같은 github.io 안의 다른 사이트(테스트 사이트 등)와 저장본이 섞이지 않게 사이트 경로를 이름에 넣는다
 const CACHE_BASE = 'ja-app@' + new URL(self.registration.scope).pathname + ':';
-const CACHE = CACHE_BASE + 'v78';
+const CACHE = CACHE_BASE + 'v79';
 // 예전 이름(ja-app-v11 등)의 저장본은 진짜 사이트 것이므로 테스트 사이트에서는 지우지 않는다
 const OWNS_OLD = !/-test\/$/.test(new URL(self.registration.scope).pathname);
 const SHELL = [
@@ -91,6 +91,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request;
   const url = new URL(req.url);
   if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  if (url.pathname.endsWith('/sw.js')) return; // 새 버전 확인용 (app.js waitForNewVersion): 저장본 말고 늘 서버에서
 
   if (DEV) {
     e.respondWith(networkFirst(req));

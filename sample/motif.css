@@ -26,11 +26,13 @@ body {
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .06 0 0 0 .08 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 button { font: inherit; color: inherit; }
+a { color: inherit; } /* 기본 파란 링크색을 쓰지 않는다 */
+html { scroll-padding-bottom: 120px; } /* 아래 고정 줄에 가려지지 않게 */
 .jp { font-family: var(--body); }
 
 /* 화면 틀: 한 화면(100dvh) 안에 위·가운데·아래 고정 줄 */
 .screen { max-width: 520px; min-height: 100vh; min-height: 100dvh; margin: 0 auto; padding: 0 var(--pad); display: flex; flex-direction: column; }
-.screen > .body { flex: 1; }
+.screen > .body { flex: 1; padding-bottom: 16px; } /* 마지막 요소와 아래 고정 줄 사이 여백 */
 .dock { position: sticky; bottom: 0; z-index: 5; margin: 0 calc(var(--pad) * -1); padding: 10px var(--pad) calc(12px + env(safe-area-inset-bottom));
   background: var(--paper); border-top: 2px solid var(--seal); }
 

@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v76';
+const APP_VERSION = 'v77';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -115,6 +115,7 @@ let atHome = false;        // 지금 홈 화면인지 (새 버전을 바로 적�
 let updateWaiting = false; // 수업 중에 새 버전이 들어왔으면 홈으로 올 때 적용
 function render(...nodes) {
   atHome = false; // renderHome이 다시 true로
+  document.body.classList.remove('home2'); // 홈 디자인은 홈에서만 (renderHome이 다시 붙인다)
   // 따라 말하기 화면을 벗어나면 녹음을 지우고 마이크를 끈다 (방금 만든 따라 말하기 화면을 처음 그릴 때는 제외)
   if (speakState && speakState.fresh) speakState.fresh = false;
   else cleanupSpeak();
@@ -1201,129 +1202,316 @@ async function askOneMore(n) {
   startDay(n);
 }
 
-// ───────── 홈: 30일 진도판 ─────────
+// ───────── 홈: 원고지 + 도장 디자인 (2026-12-21 승인. 앱 제작 규칙 2번 · CLAUDE.md 확정 모티프) ─────────
+// 화면 모양만 바꿨다. 일차 상태(dayStatus)·다음 일차(nextDayN)·하루 개방 규칙·스트릭(streakInfo)·복습 목록은 기존 함수 그대로 쓴다.
+const JA_WEEK = '日月火水木金土';
+const KO_WEEK = '일월화수목금토';
+function kanjiNum(n) {
+  const d = '〇一二三四五六七八九';
+  if (n < 10) return d[n];
+  const t = Math.floor(n / 10), o = n % 10;
+  return (t > 1 ? d[t] : '') + '十' + (o ? d[o] : '');
+}
+const ymdDate = (ds) => { const [y, m, d] = ds.split('-').map(Number); return new Date(y, m - 1, d); };
+
+// 오늘의 한마디: 날짜(새벽 4시 기준)마다 차례로 바뀐다. 배우는 사람이 읽을 수 있게 한자 없이 가나로만.
+const HOME_PHRASES = [
+  ['きょうも いっぽずつ', '오늘도 한 걸음씩', '쿄-모 잇포즈츠'],
+  ['ゆっくりで だいじょうぶ', '천천히 해도 괜찮아요', '윳쿠리데 다이죠-부'],
+  ['まいにち すこしずつ', '매일 조금씩', '마이니치 스코시즈츠'],
+  ['よく できました', '참 잘했어요', '요쿠 데키마시타'],
+  ['いっしょに がんばろう', '같이 힘내요', '잇쇼니 감바로-'],
+  ['たのしく まなぼう', '즐겁게 배워요', '타노시쿠 마나보-'],
+  ['あせらず いこう', '서두르지 말고 가요', '아세라즈 이코-'],
+  ['きょうも おつかれさま', '오늘도 수고했어요', '쿄-모 오츠카레사마'],
+];
+function todayPhrase() {
+  const t = ymdDate(studyDate());
+  const idx = Math.floor(Date.UTC(t.getFullYear(), t.getMonth(), t.getDate()) / 864e5) % HOME_PHRASES.length;
+  return HOME_PHRASES[idx];
+}
+
+// 붓 테두리·도장 번짐 필터 (한 번만 body에 붙인다. #app 바깥이라 화면이 바뀌어도 남는다)
+function ensureHomeDefs() {
+  if (document.getElementById('h2-defs')) return;
+  const tmp = document.createElement('div');
+  tmp.innerHTML = `<svg id="h2-defs" width="0" height="0" style="position:absolute" aria-hidden="true">
+  <filter id="h2-edge" x="-3%" y="-10%" width="106%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".03 .25" numOctaves="1" seed="3" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="1.1" xChannelSelector="R" yChannelSelector="G"/></filter>
+  <filter id="h2-ink1" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="2" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="3" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="1.3" seed="5" result="s"/><feColorMatrix in="s" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.9 1.15" result="m"/><feComposite in="d" in2="m" operator="in" result="c"/><feGaussianBlur in="c" stdDeviation=".35"/></filter>
+  <filter id="h2-ink2" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="2" seed="8" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="4" xChannelSelector="G" yChannelSelector="R" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".9 1.8" seed="13" result="s"/><feColorMatrix in="s" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.3 1.25" result="m"/><feComposite in="d" in2="m" operator="in" result="c"/><feGaussianBlur in="c" stdDeviation=".6"/></filter>
+  <filter id="h2-ink3" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" seed="21" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="2.4" xChannelSelector="R" yChannelSelector="B" result="d"/><feTurbulence type="fractalNoise" baseFrequency="2.2" seed="17" result="s"/><feColorMatrix in="s" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.6 1.05" result="m"/><feComposite in="d" in2="m" operator="in" result="c"/><feGaussianBlur in="c" stdDeviation=".25"/></filter>
+</svg>`;
+  document.body.append(tmp.firstChild);
+}
+
+// 글자 그리기: KanjiVG 획 데이터가 있으면 정확한 모양으로 (붓 느낌은 둥근 획 끝 + 시작점 눌러 찍기로만).
+// 획 데이터가 없는 글자(장음 'ー' 등)는 붓글씨 글꼴로.
+const NS_SVG = 'http://www.w3.org/2000/svg';
+const glyphBoxCache = new Map();
+function glyphEl(ch, { width, fill, color }) {
+  const strokes = strokeData[ch];
+  if (!strokes) return h('span', { class: 'h2-glyph-font', 'aria-hidden': 'true', style: color ? `color:${color}` : null }, ch);
+  const svg = document.createElementNS(NS_SVG, 'svg');
+  svg.setAttribute('viewBox', '0 0 109 109');
+  svg.setAttribute('aria-hidden', 'true');
+  const g = document.createElementNS(NS_SVG, 'g');
+  g.setAttribute('fill', 'none');
+  g.style.stroke = color || 'var(--ink)';
+  g.setAttribute('stroke-linecap', 'round');
+  g.setAttribute('stroke-linejoin', 'round');
+  for (const d of strokes) { const p = document.createElementNS(NS_SVG, 'path'); p.setAttribute('d', d); g.append(p); }
+  svg.append(g);
+  let box = glyphBoxCache.get(ch);
+  if (!box) { // 글자 모양의 실제 테두리와 획 시작점을 한 번 재 둔다 (화면에 붙어 있어야 잴 수 있다)
+    svg.style.cssText = 'position:absolute;width:0;height:0';
+    document.body.append(svg);
+    const b = g.getBBox();
+    box = { x: b.x, y: b.y, w: b.width, h: b.height, starts: [...g.querySelectorAll('path')].map((p) => { const s = p.getPointAtLength(0); return [s.x, s.y]; }) };
+    glyphBoxCache.set(ch, box);
+    svg.remove();
+    svg.style.cssText = '';
+  }
+  const scale = (109 * fill) / Math.max(box.w + width, box.h + width);
+  g.setAttribute('transform', `translate(54.5 54.5) scale(${scale}) translate(${-(box.x + box.w / 2)} ${-(box.y + box.h / 2)})`);
+  g.setAttribute('stroke-width', width / scale);
+  for (const [x, y] of box.starts) { // 起筆: 획 시작을 조금 더 굵게
+    const c = document.createElementNS(NS_SVG, 'circle');
+    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', (width * .7) / scale);
+    c.style.fill = color || 'var(--ink)';
+    g.append(c);
+  }
+  return svg;
+}
+
+// 오늘 수업의 글자: 글자 일차는 그날 글자들, 낱말 일차는 첫 낱말을 세로로
+function dayFocus(day) {
+  const words = dayWords(day);
+  const letters = words.filter((w) => w.length === 2);
+  if (letters.length) {
+    return { label: '오늘 배울 글자', big: [...letters[0][0]][0], read: letters[0][1], strip: letters.slice(0, 10).map((w) => w[0]) };
+  }
+  const v = words.find((w) => w[0] && [...w[0]].length <= 8 && hasKana(w[0])) || words.find((w) => w[0]);
+  if (!v) return null;
+  const chars = [...v[0]].filter((c) => c.trim());
+  const first = chars.find((c) => /[぀-ヿ]/.test(c)) || chars[0];
+  return { label: '오늘의 낱말', big: first, read: `${v[0]} · ${v[2] || v[1] || ''}`, strip: chars.slice(0, 10), word: true };
+}
+
+function letterBlock(day, { dim } = {}) {
+  const f = day && dayFocus(day);
+  if (!f) return null;
+  const single = f.strip.length < 2;
+  return h('div', { class: `h2-letters${single ? ' single' : ''}` },
+    h('div', { class: `h2-big${dim ? ' dim' : ''}`, role: 'img', 'aria-label': `${f.big} (${f.read})` },
+      glyphEl(f.big, { width: 6.5, fill: .8 }), h('span', { class: 'read' }, f.read)),
+    single ? null : h('div', { class: 'h2-strip', style: `grid-template-rows:repeat(${f.strip.length},1fr)`, 'aria-label': `오늘 글자: ${f.strip.join(' ')}` },
+      f.strip.map((ch, i) => h('span', {}, [...ch].length > 1
+        ? h('span', { class: 'h2-glyph-font', style: `font-size:${f.strip.length > 8 ? 15 : 18}px${i === 0 ? ';color:var(--paper)' : ''}` }, ch)
+        : glyphEl(ch, { width: 9, fill: .8, color: i === 0 ? 'var(--paper)' : null })))));
+}
+
+// 도장 하나: 날짜(일)만. n으로 기울기·위치·진하기·번짐을 정해 칸마다 다르게 (같은 칸은 늘 같은 모양)
+function sealEl(ds, n, extraClass) {
+  const tilt = [-9, 5, -3, 11, -6, 2, -12, 7][n % 8];
+  const ink = [.97, .8, .9, .74, .93, .85][n % 6];
+  const d = ymdDate(ds);
+  return h('span', {
+    class: `h2-seal${extraClass ? ` ${extraClass}` : ''}`, 'aria-hidden': 'true',
+    style: `transform:translate(-50%,-50%) translate(${(n * 7) % 5 - 2}px,${(n * 3) % 5 - 2}px) rotate(${tilt}deg);opacity:${ink};filter:url(#h2-ink${(n % 3) + 1})`,
+  }, d.getDate());
+}
+
 function renderHome() {
   if (updateWaiting) { location.reload(); return; }
   session = null;
   stopAudio();
   progress.lastVisit = new Date().toISOString();
   saveProgress();
+  ensureHomeDefs();
 
   const doneCount = days.filter((d) => isDone(d.n)).length;
   const nextN = nextDayN();
   const status = nextN ? dayStatus(nextN) : null;
   const reviewCount = Object.keys(progress.review).length;
-
-  // 현재 단계 (홈 맨 위 한 줄 → 단계 목록)
   const stage = stageById(stageProg.current);
-  const stageBar = h('button', { class: 'link-btn stage-bar', onclick: () => renderStages() },
-    `${stageName(stage)}${stageState(stage.id) === 'passed' ? ' ✓ 통과' : ''} · 단계 보기 ›`);
+  const todayDs = studyDate();
+  const today = ymdDate(todayDs);
 
-  // 오늘 수업 카드
+  // ── 맨 위: 단계 · 제목(붓) · 약속 · 세로 일본어 날짜 ──
+  const head = h('header', { class: 'h2-head' },
+    h('div', {},
+      h('div', { class: 'h2-stage' },
+        h('span', {}, `${stageName(stage)}${stageState(stage.id) === 'passed' ? ' · 통과' : ''}`),
+        h('button', { class: 'h2-box', onclick: () => renderStages() }, '단계 보기 ›')),
+      h('h1', { class: 'h2-title', 'aria-label': course.title }, ...titleLines(course.title).map((t) => h('span', { 'aria-hidden': 'true' }, t))),
+      h('svg', {}),
+      h('p', { class: 'h2-promise' }, PROMISE)),
+    h('div', { class: 'h2-jdate', 'aria-label': `오늘 ${today.getMonth() + 1}월 ${today.getDate()}일 ${KO_WEEK[today.getDay()]}요일` },
+      `${kanjiNum(today.getMonth() + 1)}月${kanjiNum(today.getDate())}日`, h('b', {}, `（${JA_WEEK[today.getDay()]}）`)));
+  // 제목 붓 밑줄 (h()는 SVG를 못 만들어서 따로)
+  const line = document.createElementNS(NS_SVG, 'svg');
+  line.setAttribute('class', 'h2-brush-line'); line.setAttribute('viewBox', '0 0 300 14'); line.setAttribute('preserveAspectRatio', 'none'); line.setAttribute('aria-hidden', 'true');
+  line.innerHTML = '<path d="M4 9 C 60 4, 140 6, 210 5 S 285 4, 296 6 L 294 9 C 230 10, 150 9, 80 11 S 20 12, 6 12 Z" style="fill:var(--seal)" filter="url(#h2-ink3)"/>';
+  head.querySelector('svg').replaceWith(line);
+
+  const [pja, pko, pread] = todayPhrase();
+  const phrase = h('div', { class: 'h2-phrase' },
+    h('span', { class: 'k' }, '한마디'),
+    h('div', { class: 't' }, h('span', { class: 'ja', lang: 'ja' }, pja), h('span', { class: 'ko' }, `${pko} (${pread})`)));
+
+  // ── 오늘 수업 ──
   let hero;
   if (!nextN) {
+    // 다 끝냄: 큰 칸에 마지막 일차를 끝낸 날짜 도장
+    const lastDs = studyDate(progress.completed[days.length].firstAt || progress.completed[days.length].at);
     const gateBtn = stage.gate && stageState(stage.id) !== 'passed'
-      ? h('button', { class: 'btn big', onclick: () => renderGateIntro(stage.id) }, `${stage.title} 통과 테스트 보기`)
+      ? h('button', { class: 'h2-box solid h2-start', onclick: () => renderGateIntro(stage.id) }, `${stage.title} 통과 테스트 보기`, h('small', {}, '›'))
       : null;
-    hero = h('section', { class: 'hero' },
-      h('div', { class: 'hero-label' }, `${days.length}일 완주!`),
-      h('p', {}, '모든 일차를 끝냈어요. 정말 수고했어요 🎉'),
+    hero = h('section', {},
+      h('div', { class: 'h2-label' }, `${days.length}일 완주`),
+      h('div', { class: 'h2-letters single' },
+        h('div', { class: 'h2-big', role: 'img', 'aria-label': `${ymdDate(lastDs).getMonth() + 1}월 ${ymdDate(lastDs).getDate()}일에 다 끝냄` }, sealEl(lastDs, 30))),
+      h('p', { class: 'h2-lesson' }, h('b', {}, `${days.length}일을 다 끝냈어요`)),
+      h('p', { class: 'h2-goal' }, '정말 수고했어요. 끝낸 일차는 진도판에서 언제든 다시 할 수 있어요.'),
       gateBtn,
-      reviewCount ? h('button', { class: `btn${gateBtn ? ' secondary' : ' big'}`, onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기`) : null);
+      reviewCount ? h('div', { class: 'h2-more' }, h('button', { class: `h2-box${gateBtn ? '' : ' solid h2-start'}`, onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기 ›`)) : null);
   } else {
     const day = days[nextN - 1];
+    const label = (txt) => h('div', { class: 'h2-label' }, txt);
     if (status === 'unavailable') {
-      // 이 일차 파일만 못 받았을 때 — 다른 일차·복습·단계는 그대로
-      hero = h('section', { class: 'hero' },
-        h('div', { class: 'hero-label' }, `오늘의 수업 · ${nextN}일차`),
-        h('div', { class: 'hero-title' }, '잠시 문제가 생겼어요'),
-        h('p', { class: 'muted' }, '이 일차를 불러오지 못했어요. 다시 시도해 주세요.'),
-        h('button', { class: 'btn big', onclick: () => retryDay(nextN) }, '다시 불러오기'));
-    } else if (status === 'open') {
-      hero = h('section', { class: 'hero' },
-        h('div', { class: 'hero-label' }, `오늘의 수업 · ${nextN}일차${day.type === 'review' ? ' (복습일)' : ''}`),
-        h('div', { class: 'hero-title' }, day.title),
-        h('p', { class: 'muted' }, `${day.goal} · 약 ${day.estMinutes}분`),
-        h('button', { class: 'btn big', onclick: () => startDay(nextN) }, '오늘 수업 시작'),
-        dailyRuleText());
-    } else if (status === 'rest') {
-      hero = h('section', { class: 'hero rest' },
-        h('div', { class: 'hero-label' }, `다음 수업 · ${nextN}일차`),
-        h('div', { class: 'hero-title' }, '오늘 하루도 성공! 🎉'),
-        h('p', { class: 'muted' }, `내일 새벽 ${rules().dayStartsAt}시에 ${nextN}일차가 열려요. 더 하고 싶으면 지금 열 수도 있어요.`),
-        h('button', { class: 'btn big secondary', onclick: () => askOneMore(nextN) }, `${nextN}일차 지금 열기`),
-        dailyRuleText());
+      hero = h('section', {},
+        label(`${nextN}일차`),
+        h('p', { class: 'h2-lesson' }, h('b', {}, '잠시 문제가 생겼어요')),
+        h('p', { class: 'h2-goal' }, '이 일차를 불러오지 못했어요. 다시 시도해 주세요.'),
+        h('button', { class: 'h2-box solid h2-start', onclick: () => retryDay(nextN) }, '다시 불러오기', h('small', {}, '›')));
     } else {
-      hero = h('section', { class: 'hero rest' },
-        h('div', { class: 'hero-label' }, `다음 수업 · ${nextN}일차`),
-        h('div', { class: 'hero-title' }, '오늘은 여기까지! 내일 이어서 해요'),
-        h('p', { class: 'muted' }, `하루에 새 일차는 ${rules().dailyNewDays}개까지 열려요. 새벽 ${rules().dayStartsAt}시에 다시 열려요.`),
-        h('button', { class: 'btn big', disabled: true }, '내일 열려요'));
+      const f = dayFocus(day);
+      const kind = f ? f.label : '오늘의 수업';
+      const titleRow = h('p', { class: 'h2-lesson' }, h('b', {}, day.title), day.type === 'review' ? h('span', {}, '복습일') : null);
+      if (status === 'open') {
+        hero = h('section', {},
+          label(`${nextN}일차 · ${kind}`),
+          letterBlock(day),
+          titleRow,
+          h('p', { class: 'h2-goal' }, day.goal),
+          h('button', { class: 'h2-box solid h2-start', onclick: () => startDay(nextN) }, `${nextN}일차 시작하기`, h('small', {}, `${day.estMinutes}분쯤 걸려요 ›`)),
+          dailyRuleNote());
+      } else if (status === 'rest') {
+        hero = h('section', {},
+          label(`다음 수업 · ${nextN}일차 · ${kind}`),
+          letterBlock(day, { dim: true }),
+          titleRow,
+          h('p', { class: 'h2-goal' }, `오늘 하루도 성공이에요. 내일 새벽 ${rules().dayStartsAt}시에 ${nextN}일차가 열려요. 더 하고 싶으면 지금 열 수도 있어요.`),
+          h('button', { class: 'h2-box h2-start', onclick: () => askOneMore(nextN) }, `${nextN}일차 지금 열기`, h('small', {}, '›')),
+          dailyRuleNote());
+      } else {
+        hero = h('section', {},
+          label(`다음 수업 · ${nextN}일차 · ${kind}`),
+          letterBlock(day, { dim: true }),
+          titleRow,
+          h('p', { class: 'h2-goal' }, `오늘은 여기까지! 하루에 새 일차는 ${rules().dailyNewDays}개까지 열려요. 새벽 ${rules().dayStartsAt}시에 다시 열려요.`),
+          h('button', { class: 'h2-box solid h2-start', disabled: true }, '내일 열려요'));
+      }
     }
   }
 
-  // 복습 권유 / 틀린 문제 다시 풀기
-  let reviewBox = null;
-  if (nextN && suggestReview()) {
-    reviewBox = h('section', { class: 'banner' },
-      h('div', {}, h('b', {}, '복습 먼저 해볼까요?'), h('div', { class: 'small muted' }, `지난 수업 정답률이 낮았어요. 복습할 문제 ${reviewCount}개`)),
-      h('button', { class: 'btn', onclick: startPractice }, '복습하기'));
-  } else if (reviewCount) {
-    reviewBox = h('button', { class: 'link-btn', onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기 ›`);
+  // ── 이번 주 (스트릭) ──
+  let weekSec = null;
+  if (STREAK_ON) {
+    const s = streakInfo();
+    const mon = ymdDate(s.week[0].ds), sun = ymdDate(s.week[6].ds);
+    weekSec = h('section', {},
+      h('div', { class: 'h2-sec' }, h('h2', {}, '이번 주'), h('span', {}, `${mon.getMonth() + 1}월 ${mon.getDate()}일 ~ ${sun.getMonth() + 1}월 ${sun.getDate()}일`)),
+      h('div', { class: 'h2-streak', role: 'group', 'aria-label': `이어서 ${s.count}일째, 이번 주 ${s.weekDays}일 공부` },
+        h('div', { class: 'cnt' }, h('span', { class: 'h2-num' }, String(s.count)), h('span', { class: 'h2-num-cap' }, s.count ? '일째 이어서' : '오늘 시작')),
+        s.week.map((w, i) => {
+          const d = ymdDate(w.ds);
+          return h('div', { class: `h2-day${w.today ? ' now' : ''}${w.future ? ' future' : ''}` },
+            h('p', {}, h('b', {}, String(d.getDate())), ` ${w.name}`),
+            w.done ? h('i', { class: 'h2-dot', style: `filter:url(#h2-ink${(i % 3) + 1});opacity:${[.95, .82, .9][i % 3]};transform:rotate(${i * 37}deg)` })
+              : w.saved ? h('i', { class: 'h2-dot saved', title: '지켜 준 날' }) : null,
+            w.today && !w.done ? h('span', { class: 'later' }, '오늘') : null);
+        })),
+      h('p', { class: 'h2-note' }, streakLine(s), '. ',
+        s.savedThisWeek ? '이번 주는 하루 빠진 날을 이어 줬어요 (빈 동그라미).' : '하루 빠져도 한 주에 한 번은 이어져요.'));
   }
 
-  // 진도판
+  // ── 복습 ──
+  let reviewRow = null;
+  if (nextN && suggestReview()) {
+    reviewRow = h('div', { class: 'h2-review' },
+      h('span', { class: 'cnt' }, String(reviewCount)),
+      h('p', {}, '복습 먼저 해볼까요?', h('small', {}, `지난 수업 정답률이 낮았어요. 복습할 문제 ${reviewCount}개`)),
+      h('button', { class: 'h2-box solid', onclick: startPractice }, '복습하기'));
+  } else if (reviewCount) {
+    reviewRow = h('div', { class: 'h2-review' },
+      h('span', { class: 'cnt' }, String(reviewCount)),
+      h('p', {}, `틀렸던 문제 ${reviewCount}개가 아직 남아 있어요`),
+      h('button', { class: 'h2-box', onclick: startPractice }, '다시 풀기 ›'));
+  }
+
+  // ── 30일 진도판 ──
   const weak = weakByDay();
   const cells = days.map((d) => {
     const st = dayStatus(d.n);
     const wk = (weak.get(d.n) || 0) >= WEAK_MIN ? weak.get(d.n) : 0;
-    const icon = { done: '✓', open: '▶', rest: '💤', tomorrow: '🌙', locked: '🔒', unavailable: '⚠️' }[st];
+    const rec = progress.completed[d.n];
     const label = { done: '완료', open: '오늘 가능', rest: '쉬는 중 (누르면 하루 더)', tomorrow: '내일 열림', locked: '잠김', unavailable: '준비 중 (눌러서 다시 불러오기)' }[st];
+    const doneDs = st === 'done' && rec ? studyDate(rec.firstAt || rec.at) : null; // 그 일차를 처음 끝낸 날
+    const tag = { open: '오늘', rest: '쉬는 중', tomorrow: '내일', unavailable: '다시' }[st] || (d.type === 'review' ? '복습' : null);
     return h('button', {
-      class: `cell ${st}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
-      'aria-label': `${d.n}일차 ${d.title} · ${label}${st === 'done' && progress.completed[d.n].self ? (progress.completed[d.n].self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 복습할 문제 ${wk}개` : ''}`,
+      class: `h2-c ${st}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
+      'aria-label': `${d.n}일차 ${d.title} · ${label}${doneDs ? ` · ${ymdDate(doneDs).getMonth() + 1}월 ${ymdDate(doneDs).getDate()}일` : ''}${st === 'done' && rec.self ? (rec.self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 복습할 문제 ${wk}개` : ''}`,
       onclick: () => onCellClick(d.n, st),
     },
-    h('span', { class: 'cell-n' }, d.n),
-    h('span', { class: 'cell-icon', 'aria-hidden': 'true' }, icon),
-    d.type === 'review' ? h('span', { class: 'cell-tag' }, '복습') : null,
-    // 약점 표시: 이 일차 문제가 복습 목록에 WEAK_MIN개 이상 남아 있으면 왼쪽 위에 작은 숫자
-    wk ? h('span', { class: 'cell-weak', title: `복습할 문제 ${wk}개`, 'aria-hidden': 'true' }, `•${wk}`) : null,
-    // 스스로 확인 표시: 해냈어요 = 작은 체크, 더 연습 = 점 (예전 기록·안 고름은 표시 없음)
-    st === 'done' && progress.completed[d.n].self === 'can' ? h('span', { class: 'cell-self can', title: '해낼 수 있어요' }, '✓') : null,
-    st === 'done' && progress.completed[d.n].self === 'more' ? h('span', { class: 'cell-self more', title: '조금 더 연습' }) : null);
+    h('span', { class: 'n' }, d.n),
+    doneDs ? sealEl(doneDs, d.n) : null,
+    tag ? h('span', { class: 'tg' }, tag) : null,
+    wk ? h('span', { class: 'weak', 'aria-hidden': 'true' }, `•${wk}`) : null,
+    st === 'done' && rec.self === 'can' ? h('span', { class: 'self', 'aria-hidden': 'true' }, '✓') : null,
+    st === 'done' && rec.self === 'more' ? h('span', { class: 'self more', 'aria-hidden': 'true' }) : null);
   });
 
   render(
-    stageBar,
-    h('header', { class: 'home-head' },
-      h('h1', {}, course.title),
-      h('p', { class: 'promise' }, PROMISE),
-      h('p', { class: 'muted' }, `${doneCount} / ${days.length}일 완료`),
-      h('div', { class: 'meter', role: 'progressbar', 'aria-label': '전체 진도', 'aria-valuemin': 0, 'aria-valuemax': days.length, 'aria-valuenow': doneCount },
-        h('i', { style: `width:${(doneCount / days.length) * 100}%` }))),
-    streakBox(),
+    head,
+    phrase,
+    h('div', { class: 'h2-rule' }),
     hero,
-    reviewBox,
-    h('section', { class: 'board-wrap' },
-      h('h2', {}, `${days.length}일 진도판`),
-      h('div', { class: 'board' }, cells),
-      donePanel(),
-      h('div', { class: 'legend small muted' },
-        h('span', {}, '✓ 완료'), h('span', {}, '▶ 오늘 가능'), h('span', {}, '💤 쉬는 중 (누르면 하루 더)'), h('span', {}, '🌙 내일 열림'), h('span', {}, '🔒 잠김'),
-        [...weak.values()].some((c) => c >= WEAK_MIN) ? h('span', {}, '•2 복습할 문제 수') : null)),
+    h('div', { class: 'h2-rule' }),
+    weekSec,
+    reviewRow,
+    h('div', { class: 'h2-board-head' }, h('h2', {}, `${days.length}일 진도판`), h('span', { class: 'h2-count', 'aria-label': `${days.length}일 중 ${doneCount}일 완료` }, h('b', {}, String(doneCount)), ` / ${days.length}`)),
+    h('div', { class: 'h2-board' }, cells),
+    donePanel(),
+    h('p', { class: 'h2-legend' },
+      '도장에는 그 일차를 처음 끝낸 날짜가 찍혀요. 하루에 두 일차를 끝낸 날은 같은 날짜 도장이 두 개예요. 다섯 번째 세로줄은 복습일이에요.',
+      [...weak.values()].some((c) => c >= WEAK_MIN) ? ' 빨간 •숫자는 그 일차에서 복습할 문제 수예요.' : ''),
+    ACCOUNT_ON ? h('div', { class: 'h2-login' },
+      h('i', { class: 'h2-dot', style: 'filter:url(#h2-ink2);opacity:.9' }),
+      h('p', {}, auth ? '진도를 계정에 저장하는 중' : '진도를 계정에 저장해 두기', h('small', {}, '휴대폰을 바꿔도 이어서 할 수 있어요')),
+      h('button', { class: 'h2-box', onclick: () => renderAccount() }, auth ? '계정 보기 ›' : '로그인 ›')) : null,
+    P21 || testerOn() ? h('div', { class: 'h2-extra' }, h('button', { class: 'h2-box', onclick: () => openSendLog('home') }, '테스트 기록 보내기')) : null,
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
-    h('p', { class: 'credits small muted' },
-      '획순 데이터: ',
+    h('p', { class: 'h2-credit' },
+      '글자 모양·획순: ',
       h('a', { href: 'https://kanjivg.tagaini.net', target: '_blank', rel: 'noopener' }, 'KanjiVG'),
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
-      ')'),
-    ACCOUNT_ON ? h('button', { class: 'btn secondary send-log-btn', onclick: () => renderAccount() }, auth ? '☁️ 진도 지키는 중' : '☁️ 진도 지키기 (로그인)') : null,
-    P21 || testerOn() ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('home') }, '📤 테스트 기록 보내기') : null,
-    h('p', { class: 'credits small muted app-version' }, `앱 버전 ${APP_VERSION}${testerOn() ? ` · 🧪 테스트 참가 ${tester.code}` : ''}`));
+      `) · 앱 버전 ${APP_VERSION}${testerOn() ? ` · 테스트 참가 ${tester.code}` : ''}`));
+  document.body.classList.add('home2');
   atHome = true;
 }
+
+// 제목을 두 줄로: 마지막 낱말만 아랫줄 ("30일 일본어" / "첫걸음")
+function titleLines(t) { const i = t.lastIndexOf(' '); return i > 0 ? [t.slice(0, i), t.slice(i + 1)] : [t]; }
+
+// 하루 규칙 안내 (dailyRuleText와 같은 내용, 홈 디자인용 글자 모양)
+function dailyRuleNote() {
+  const el = dailyRuleText();
+  if (el) el.className = 'h2-note';
+  return el;
+}
+
 
 function onCellClick(n, st) {
   if (st === 'unavailable') return retryDay(n);

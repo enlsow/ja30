@@ -1,0 +1,79 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>모바일 홈 샘플 · 폰 화면 그대로</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  body { margin: 0; padding: 20px; background: var(--paper); color: var(--ink); word-break: keep-all; }
+  h1 { margin: 0; font-size: 22px; }
+  .lead { margin: 6px 0 0; font-size: 15px; max-width: 760px; }
+  .set { margin-top: 28px; }
+  .set h2 { margin: 0; font-size: 19px; }
+  .set p { margin: 4px 0 0; font-size: 15px; max-width: 760px; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 12px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  /* 폰 테두리: 화면 크기 그대로(축소 없음). 첫 화면 경계를 먹선으로 */
+  iframe { display: block; border: 1.5px solid var(--ink); background: var(--paper); }
+  .stat { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; max-width: 390px; }
+  .stat li { padding: 2px 0; }
+  .stat .no { color: var(--red); font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>모바일 홈 샘플 — 폰 화면 그대로</h1>
+<p class="lead">각 틀은 실제 폰 화면 크기(축소 없음)예요. 틀 안에서 스크롤하면 아래쪽도 볼 수 있어요. 틀 아래 숫자는 이 페이지가 직접 잰 값이에요.</p>
+
+<section class="set" data-v="a">
+  <h2>A안 — 위는 보기, 아래는 누르기</h2>
+  <p>위: 제목 한 줄 + 오늘 수업 칸. 아래 고정 칸: "1일째 이어서 · 복습 2개 ›" 한 줄과 시작 버튼. 엄지가 닿는 곳에 행동 두 개가 다 있어요.</p>
+  <div class="row"></div>
+</section>
+
+<section class="set" data-v="b">
+  <h2>B안 — 상태 줄은 위, 버튼 두 개는 아래</h2>
+  <p>위: 제목 한 줄, 바로 밑에 "1일째 이어서 | 복습 2개 남았어요" 한 줄(보기만), 오늘 수업 칸. 아래 고정 칸: [복습] [2일차 시작하기] 버튼 두 개가 나란히.</p>
+  <div class="row"></div>
+</section>
+
+<script>
+  const sizes = [{ w: 390, h: 844, sab: 34, name: '일반 폰 390×844' }, { w: 360, h: 740, sab: 24, name: '작은 폰 360×740' }];
+  for (const set of document.querySelectorAll('.set')) {
+    for (const s of sizes) {
+      const f = document.createElement('figure');
+      const fr = Object.assign(document.createElement('iframe'), { width: s.w, height: s.h, src: `mobile-home.html?v=${set.dataset.v}&sab=${s.sab}`, title: `${set.dataset.v}안 ${s.name}` });
+      const ul = Object.assign(document.createElement('ul'), { className: 'stat' });
+      f.append(Object.assign(document.createElement('figcaption'), { textContent: `${s.name} (홈 표시줄 ${s.sab}px)` }), fr, ul);
+      set.querySelector('.row').append(f);
+      fr.addEventListener('load', () => setTimeout(() => measure(fr, ul, set.dataset.v), 700));
+    }
+  }
+  function measure(fr, ul, v) {
+    const d = fr.contentDocument, w = fr.contentWindow, vh = w.innerHeight;
+    const dock = d.querySelector('.h2-dock').getBoundingClientRect();
+    const vis = (sel) => { const e = [...d.querySelectorAll(sel)].find(x => x.offsetParent); if (!e) return null; const r = e.getBoundingClientRect(); return { top: Math.round(r.top), bot: Math.round(r.bottom), ok: e.closest(".h2-dock") ? r.bottom <= vh : r.bottom <= dock.top + 0.5 }; };
+    const items = [['제목 한 줄', '.m-top'], ['오늘 수업 칸', '.m-card'], ['스트릭·복습 한 줄', '.m-line'], ['시작 버튼', '.h2-start']];
+    const li = (t, bad) => { const l = document.createElement('li'); l.textContent = t; if (bad) l.className = 'no'; ul.append(l); };
+    for (const [name, sel] of items) { const r = vis(sel); li(`${r.ok ? '✓' : '✗'} ${name}: ${r.top}~${r.bot}px`, !r.ok); }
+    const st = d.querySelector('.h2-start').getBoundingClientRect();
+    li(`시작 버튼 높이 ${Math.round(st.height)}px · 버튼 아래끝~화면 끝 ${Math.round(vh - st.bottom)}px`);
+    li(`가려지지 않는 위쪽 화면 ${Math.round(dock.top)}px / 고정 칸 ${Math.round(dock.height)}px`);
+    li(`전체 스크롤 길이 ${d.documentElement.scrollHeight}px (화면 ${vh}px의 ${(d.documentElement.scrollHeight / vh).toFixed(1)}배)`);
+    const hs = d.documentElement.scrollWidth > w.innerWidth; li(hs ? '✗ 가로 스크롤 생김' : '✓ 가로 스크롤 없음', hs);
+    w.scrollTo(0, 0);
+    let small = 0, tiny = [];
+    for (const e of d.querySelectorAll('#app *')) { if (!e.offsetParent || ![...e.childNodes].some(n => n.nodeType === 3 && n.textContent.trim())) continue; const fs = parseFloat(w.getComputedStyle(e).fontSize); if (fs < 13) { small++; tiny.push(e.textContent.trim().slice(0, 8) + ' ' + fs); } }
+    li(small ? `✗ 13px보다 작은 글자 ${small}곳: ${tiny.slice(0, 4).join(', ')}` : '✓ 13px보다 작은 글자 없음', small);
+    let lowHit = []; for (const e of d.querySelectorAll('button, a')) { if (!e.offsetParent) continue; const r = e.getBoundingClientRect(); const cx = r.left + Math.min(r.width / 2, 20), cy = r.top + r.height / 2; e.scrollIntoView({ block: "center" }); const r2 = e.getBoundingClientRect(); let hh = 0; for (let k = -40; k <= 40; k++) { const t = d.elementFromPoint(r2.left + Math.min(r2.width / 2, 20), r2.top + r2.height / 2 + k); if (t && t.closest("button, a") === e) hh++; } if (hh < 44) lowHit.push(e.textContent.trim().slice(0, 8) + ' ' + hh); }
+    li(lowHit.length ? `✗ 44px보다 낮은 누를 곳: ${lowHit.slice(0, 4).join(', ')}` : '✓ 누를 곳 모두 44px 이상', lowHit.length);
+    const bs = [...d.querySelectorAll("button, a")].filter(e => e.offsetParent && !e.closest(".h2-board")).map(e => [e, e.getBoundingClientRect()]); let minGap = 999, pair = "";
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { const [ea, a] = bs[i], [eb, b] = bs[j]; const gx = Math.max(b.left - a.right, a.left - b.right), gy = Math.max(b.top - a.bottom, a.top - b.bottom); const g = Math.max(gx, gy); if (g < minGap) { minGap = g; pair = ea.textContent.trim().slice(0, 6) + " ↔ " + eb.textContent.trim().slice(0, 6); } }
+    li(`${minGap >= 8 ? "✓" : "✗"} 누를 곳 사이 가장 좁은 간격 ${Math.round(minGap)}px (${pair}) · 진도판 칸은 따로`, minGap < 8);
+    w.scrollTo(0, 0);
+  }
+</script>
+</body>
+</html>

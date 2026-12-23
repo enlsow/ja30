@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>모바일 홈 샘플 (한 장)</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  /* ── 두 안 공통 (모바일 기준, 2026-12-23 샘플) ── */
+  html, body { overflow-x: clip; } /* hidden이면 아래 고정(sticky)이 풀린다 */
+  /* 줄바꿈 규칙: 한글은 낱말 단위로 끊고(keep-all), 칸보다 긴 낱말만 아무 데서나 끊는다. 말줄임(…)으로 자르지 않는다 */
+  body { word-break: keep-all; overflow-wrap: anywhere; }
+  #app { --pad: 16px; min-height: 100dvh; }
+
+  /* 제목 한 줄: 붓글씨 제목 + 단계 버튼. 화면 폭에 맞춰 글자 크기만 줄고 두 줄로 넘어가지 않는다 */
+  .m-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 10px; }
+  .m-top .h2-title { font-size: clamp(22px, 7vw, 30px); white-space: nowrap; }
+  .m-top .h2-box { min-height: 44px; padding: 0 12px; font-size: 14px; flex: none; }
+
+  /* 오늘 수업 칸: 큰 글자 칸을 조금 줄여 첫 화면에 들어오게 */
+  .m-card { grid-template-columns: 26px min(42vw, 160px) minmax(0, 1fr); }
+  .m-card .h2-big .read { font-size: 14px; }
+  .m-card .h2-label { font-size: 13px; }
+  .m-card .h2-lesson { font-size: 19px; }
+  .m-card .h2-goal { font-size: 14px; }
+
+  /* 스트릭·복습 한 줄 */
+  .m-line { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; }
+  .m-line .fire { width: 12px; height: 12px; border-radius: 50%; background: var(--red); flex: none; }
+  .m-line b { font-size: 17px; }
+  .m-line .sep { width: 1px; align-self: stretch; margin: 10px 2px; background: var(--rule); }
+
+  body.va .h2-dock .m-line { margin-bottom: 8px; }   /* 복습 버튼과 시작 버튼 사이 8px */
+  .h2-credit .cr + .cr { margin-top: 8px; }         /* 출처 링크 누르는 영역 사이 8px */
+  /* 시작 버튼: 아래 고정, 56px, 홈 표시줄(안전 영역)만큼 아래 여백 */
+  .h2-dock { padding-bottom: calc(10px + max(var(--sab, 0px), env(safe-area-inset-bottom))); }
+  .h2-start { min-height: 56px; }
+
+  /* 접힌 아래쪽 (스크롤하면 보이는 곳) — 13px 이하 글자 없앰 */
+  .below { padding-top: 8px; }
+  .h2-phrase .k { font-size: 13px; }
+  .h2-phrase .ko { font-size: 14px; }
+  .h2-promise { font-size: 14px; }
+  .h2-c .tg { font-size: 13px; }
+  .h2-streak > div { min-height: 88px; }
+  .m-key { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 0; font-size: 14px; }
+  .m-key span { display: inline-flex; align-items: center; gap: 6px; }
+  .m-key i { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--rule); }
+  .m-key i.done { border: 2px solid var(--red); border-radius: 50%; }
+  .m-key i.open { border: 2.5px solid var(--red); }
+  .m-key i.lock { background: rgba(27, 23, 19, .075); }
+  .ring { position: absolute; inset: 12%; border: 2.5px solid var(--red); border-radius: 50%; display: grid; place-items: center; color: var(--red); font-family: var(--mincho); font-size: 13px; font-weight: 800; transform: rotate(-8deg); }
+
+  /* ── A안: 정보는 위, 스트릭·복습 줄과 시작 버튼을 함께 아래에 ── */
+  body.va .m-line.top { display: none; }
+  body.va .h2-dock .m-line { justify-content: space-between; }
+  body.va .h2-dock .m-line .rv { margin-left: auto; min-height: 44px; padding: 0 12px; font-size: 15px; }
+  body.va .h2-dock .rv-btn { display: none; }
+
+  /* ── B안: 스트릭·복습 줄은 제목 아래(정보), 복습·시작 버튼 둘을 나란히 아래에 ── */
+  body.vb .h2-dock .m-line { display: none; }
+  body.vb .m-line.top { border-bottom: 1px solid var(--rule); }
+  body.vb .dock-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); gap: 8px; }
+  body.vb .rv-btn { min-height: 56px; padding: 0 10px; font-size: 16px; display: flex; flex-direction: column; justify-content: center; align-items: center; line-height: 1.2; }
+  body.vb .rv-btn small { font-size: 13px; font-weight: 400; }
+  body.va .dock-row { display: block; }
+
+  /* 홈 표시줄 흉내 (샘플에서만: 실제 폰에서는 기기가 그린다) */
+  .home-ind { position: fixed; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); z-index: 9; pointer-events: none; }
+</style>
+</head>
+<body class="home2">
+<main id="app">
+  <header class="m-top">
+    <h1 class="h2-title" aria-label="30일 일본어 첫걸음"><span class="num" aria-hidden="true">30</span><span aria-hidden="true">일 일본어 첫걸음</span></h1>
+    <button class="h2-box">단계 ›</button>
+  </header>
+
+  <div class="m-line top" role="group" aria-label="1일째 이어서, 복습 2개">
+    <i class="fire"></i><span><b>1</b>일째 이어서</span><i class="sep"></i><span>복습 <b>2</b>개 남았어요</span>
+  </div>
+
+  <section>
+    <div class="h2-card m-card">
+      <div class="h2-jdate" aria-label="오늘 12월 23일 수요일">十二月二十三日<b>（水）</b></div>
+      <div class="h2-big" role="img" aria-label="か (카)"><span class="kana-glyph" aria-hidden="true" style="--fill:0.68">か</span><span class="read">카</span></div>
+      <div class="h2-info"><div class="h2-label">2일차 · 오늘 배울 글자</div><p class="h2-lesson">か행 かきくけこ</p><p class="h2-goal">히라가나 か행(かきくけこ) 읽기</p></div>
+      <div class="h2-strip" style="grid-template-columns:repeat(5,1fr)" aria-label="오늘 글자: か き く け こ">
+        <span><span class="kana-glyph" aria-hidden="true" style="--fill:0.8;color:var(--paper)">か</span></span>
+        <span><span class="kana-glyph" aria-hidden="true" style="--fill:0.8">き</span></span>
+        <span><span class="kana-glyph" aria-hidden="true" style="--fill:0.8">く</span></span>
+        <span><span class="kana-glyph" aria-hidden="true" style="--fill:0.8">け</span></span>
+        <span><span class="kana-glyph" aria-hidden="true" style="--fill:0.8">こ</span></span>
+      </div>
+    </div>
+  </section>
+
+  <div class="below">
+    <p class="h2-phrase"><span class="k">한마디</span><span class="ja" lang="ja">まいにち すこしずつ</span><span class="ko">매일 조금씩</span></p>
+    <p class="h2-promise">30일이면 히라가나를 읽고, 기본 문장을 말할 수 있어요</p>
+    <div class="h2-rule"></div>
+    <section>
+      <div class="h2-sec"><h2>이번 주</h2><span>12월 21일 ~ 27일</span></div>
+      <div class="h2-streak" role="group" aria-label="이어서 1일째, 이번 주 1일 공부">
+        <div class="cnt"><span class="h2-num">1</span><span class="h2-num-cap">일째 이어서</span></div>
+        <div class="h2-day"><p><b>21</b> 월</p></div><div class="h2-day"><p><b>22</b> 화</p></div>
+        <div class="h2-day now"><p><b>23</b> 수</p><i class="h2-dot" style="opacity:.9;transform:rotate(74deg)"></i></div>
+        <div class="h2-day future"><p><b>24</b> 목</p></div><div class="h2-day future"><p><b>25</b> 금</p></div>
+        <div class="h2-day future"><p><b>26</b> 토</p></div><div class="h2-day future"><p><b>27</b> 일</p></div>
+      </div>
+    </section>
+    <div class="h2-board-head"><h2>30일 진도판</h2><span class="h2-count"><b>1</b> / 30</span></div>
+    <div class="h2-board" id="board"></div>
+    <p class="m-key"><span><i class="done"></i>끝낸 날 도장</span><span><i class="open"></i>오늘</span><span><i class="lock"></i>아직</span><span>다섯째 줄은 복습</span></p>
+    <div class="h2-login"><i class="h2-dot" style="opacity:.9"></i><p>진도를 계정에 저장해 두기<small>휴대폰을 바꿔도 이어서 할 수 있어요</small></p><button class="h2-box">로그인 ›</button></div>
+    <p class="h2-credit"><span class="cr">획순: <a href="https://kanjivg.tagaini.net">KanjiVG</a> (Ulrich Apel, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>)</span><span class="cr">학습 글자 서체: BIZ UD明朝 (Morisawa, <a href="https://openfontlicense.org">SIL OFL 1.1</a>)</span><span class="cr">샘플</span></p>
+  </div>
+
+  <div class="h2-dock">
+    <div class="m-line" role="group" aria-label="1일째 이어서, 복습 2개">
+      <i class="fire"></i><span><b>1</b>일째 이어서</span>
+      <button class="h2-box rv">복습 2개 ›</button>
+    </div>
+    <div class="dock-row">
+      <button class="h2-box rv-btn">복습<small>2개</small></button>
+      <button class="h2-box solid h2-start">2일차 시작하기<small>5분쯤 ›</small></button>
+    </div>
+  </div>
+</main>
+<script>
+  const q = new URLSearchParams(location.search);
+  document.body.classList.add(q.get('v') === 'b' ? 'vb' : 'va');
+  if (q.get('sab')) { document.documentElement.style.setProperty('--sab', q.get('sab') + 'px'); document.body.append(Object.assign(document.createElement('i'), { className: 'home-ind' })); }
+  // 진도판: 1일차 끝(도장), 2일차 오늘, 나머지 잠김, 다섯째 줄 복습
+  const b = document.getElementById('board');
+  const tags = ['あ행', 'か행', 'さ·た', 'な·は', '복습', 'ま·や', 'ら·わ', '탁음', '요음', '복습'];
+  for (let n = 1; n <= 30; n++) {
+    const c = document.createElement('button');
+    c.className = 'h2-c' + (n === 1 ? ' done' : n === 2 ? ' open' : ' locked') + (n % 5 === 0 ? ' review' : '');
+    c.innerHTML = `<span class="n">${n}</span>` + (n === 1 ? '<span class="ring">12·20</span>' : `<span class="tg">${n % 5 === 0 ? '복습' : (tags[n - 1] || '')}</span>`);
+    b.append(c);
+  }
+</script>
+</body>
+</html>

@@ -1389,8 +1389,7 @@ body .kana-pad .tile, body .kana-pad .tile:nth-child(5n) { border: 1.5px solid v
 body .step > .step > .pool.c1 .tile { min-height: 52px; } /* 긴 문장 타일은 한 줄에 하나: 칸이 많아도(7개) 한 화면에 들어오게 52px */
 body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /* 긴 문장 6~7개(지금 콘텐츠엔 없음)도 한 화면에 */
 
-/* 쓰기 샘플 (2026-12-23, ?w=1 / ?w=2): 결과 화면 [오늘 글자 쓰기 노트] — 먹 테두리 네모, 아래에 오늘 글자 */
+/* v93 (2026-12-23 샘플 1 승인): 결과 화면 점수 아래 [오늘 글자 쓰기 노트] — 먹 테두리 네모, 아래에 오늘 글자 */
 .result .note-go { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 14px; min-height: 56px; border: 1.5px solid var(--ink); text-align: left; }
 .result .note-go b { font-size: 16px; }
 .result .note-go small { font-size: 18px; font-weight: 600; letter-spacing: .12em; white-space: nowrap; }
-.result .footer > .note-go.w2 { margin: 0 0 8px; min-height: 48px; }

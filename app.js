@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v92';
+const APP_VERSION = 'v93';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -2713,9 +2713,6 @@ function renderDictation(step, api) {
 // ───────── 따라 쓰기: 수업 끝에 그날 틀린 단어를 손으로 써 본다 ─────────
 // 획순 데이터: KanjiVG (CC BY-SA 3.0) → strokes/strokes.json  { chars: { 'あ': ['M..', ...] } }  109×109 칸
 const WRITE_MAX = 3;              // 한 수업에 쓰는 단어 수 (5분 수업을 넘기지 않도록)
-// 쓰기 샘플 (2026-12-23, 테스트 사이트·로컬에서 ?w=1 / ?w=2 일 때만. 진짜 사이트는 그대로):
-// 다 맞힌 날에도 오늘 글자 1개 쓰기 + 결과 화면 [오늘 글자 쓰기 노트] 버튼 (1 = 점수 바로 아래, 2 = 아래 고정 칸 맨 위)
-const WS = IS_LOCAL || STORE_PREFIX === 'test:' ? (P0_PARAMS.get('w') || '') : '';
 const CELL = 109;
 // 획은 먹, 획 번호는 인주 동그라미 (3색 규칙, v79). 획 구분은 번호와 그려지는 순서로 한다
 const STROKE_COLORS = ['#1b1713'];
@@ -2778,9 +2775,9 @@ function finishSession() {
       for (const w of cands) if (writable(w) && !words.includes(w) && words.length < WRITE_MAX) words.push(w);
       if (words.length >= WRITE_MAX) break;
     }
-    // 쓰기 샘플: 쓸 틀린 단어가 없으면 오늘 글자 중 가장 적게 써 본 것 1개 (같으면 앞 글자)
+    // v93 (샘플 1 승인): 쓸 틀린 단어가 없으면 오늘 글자 중 가장 적게 써 본 것 1개 (같으면 앞 글자)
     let today = false;
-    if (!words.length && WS && session.day.type === 'lesson' && hasNote(session.day.n)) {
+    if (!words.length && session.day.type === 'lesson' && hasNote(session.day.n)) {
       const items = noteItems(session.day);
       words.push(items.reduce((a, w) => (writeCount(w) < writeCount(a) ? w : a), items[0]));
       today = true;
@@ -3034,7 +3031,7 @@ function renderWriting(note) {
     (wr.log = wr.log || []).push({ word, status });
     logEvent('write_result', { word, status });
     if (status !== 'empty') wr.done++;
-    // 쓰기 샘플: 오늘 글자 쓰기는 쓰기 노트 횟수에도 더한다
+    // v93: 오늘 글자 쓰기는 쓰기 노트 횟수에도 더한다
     if (wr.today && status !== 'empty') { progress.writes = progress.writes || {}; progress.writes[word] = { count: writeCount(word) + 1, at: new Date().toISOString() }; saveProgress(); }
     wr.i++;
     if (wr.i < wr.words.length) renderWriting();
@@ -3243,7 +3240,7 @@ function nothingDone() {
 }
 // 2차 테스트 반영 (2026-12-20): 건너뛴 쓰기·말하기 개수
 function skippedCounts() {
-  const wl = (session.writing && !session.writing.today && session.writing.log) || []; // 쓰기 샘플: 덤으로 쓰는 오늘 글자는 건너뛰어도 '다음에 해 봐요'에 넣지 않는다
+  const wl = (session.writing && !session.writing.today && session.writing.log) || []; // v93: 덤으로 쓰는 오늘 글자는 건너뛰어도 '다음에 해 봐요'에 넣지 않는다
   const sl = session.speakLog || [];
   return {
     write: wl.filter((x) => x.status === 'skipped' || x.status === 'empty').length,
@@ -3355,12 +3352,12 @@ function renderResult() {
   const perfect = !wrong.length && headline(0) === PERFECT_LINE;
   // v90 B안: 아래 고정 칸엔 지금 고를 것만 (하루 더 / 다음 일차 / 재시험 / 진도판). "다시 하기"는 본문 끝 글자 버튼
   const back = (label = '진도판으로') => h('button', { class: 'btn secondary', onclick: () => history.back() }, label);
-  // 쓰기 샘플: [오늘 글자 쓰기 노트] — 결과 화면을 노트로 바꾸므로 노트에서 '‹'를 누르면 진도판(홈)으로 간다
-  const noteBtn = WS && kind === 'day' && hasNote(day.n)
-    ? h('button', { class: `btn secondary note-go w${WS}`, onclick: () => { replaceScreen({ screen: 'note', n: day.n }); renderNote(day.n, true); } },
+  // v93: [오늘 글자 쓰기 노트] — 결과 화면을 노트로 바꾸므로 노트에서 '‹'를 누르면 진도판(홈)으로 간다
+  const noteBtn = kind === 'day' && hasNote(day.n)
+    ? h('button', { class: 'btn secondary note-go', onclick: () => { replaceScreen({ screen: 'note', n: day.n }); renderNote(day.n, true); } },
       h('b', {}, '오늘 글자 쓰기 노트 ›'), h('small', { class: 'jp', lang: 'ja' }, noteItems(day).slice(0, 5).join(' ')))
     : null;
-  const actions = h('div', { class: 'footer' }, WS === '2' ? noteBtn : null, h('div', { class: 'foot-row' },
+  const actions = h('div', { class: 'footer' }, h('div', { class: 'foot-row' },
     moreAct ? moreAct
       : nextOpen ? [back(), h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작 ›`)]
       : session.gateStage ? [back('테스트 안내로'), h('button', { class: 'btn', onclick: () => startGate(session.gateStage, true) }, '다시 시험 보기')]
@@ -3382,7 +3379,7 @@ function renderResult() {
     stamp,
     h('p', { class: 'headline' }, headline(wrong.length)),
     resultStats(results, secs),
-    WS === '1' ? noteBtn : null,
+    noteBtn, // v93: 점수 바로 아래 (2026-12-23 샘플 1 승인)
     moreBox,
     nextMsg, // v90: 다음 일차 안내도 첫 화면에 (점수 바로 아래)
     ...activityLines(),

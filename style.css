@@ -46,13 +46,25 @@
   size-adjust: 112%;
 }
 
+/* 학습 글자(가나) 서체: BIZ UD明朝 (Morisawa, SIL OFL, 2026-12-23 사용자 선택). 교과서처럼 획의 시작·끝·꺾임이 정석 모양.
+   가나만 잘라 담았고(fonts/biz-udmincho-400.woff2), 굵은 글에는 Bold 파일(biz-udmincho-700)을 쓴다 */
+@font-face {
+  font-family: "LearnKana"; font-weight: 100 599; font-display: swap;
+  src: url("fonts/biz-udmincho-400.woff2") format("woff2");
+  unicode-range: U+3001-3002, U+300C-300D, U+301C, U+3041-3096, U+309B-309E, U+30A1-30FA, U+30FC-30FE, U+FF01, U+FF1F;
+}
+@font-face { /* 굵은 글(문제 문장 등) 안의 가나 */
+  font-family: "LearnKana"; font-weight: 600 900; font-display: swap;
+  src: url("fonts/biz-udmincho-700.woff2") format("woff2");
+  unicode-range: U+3001-3002, U+300C-300D, U+301C, U+3041-3096, U+309B-309E, U+30A1-30FA, U+30FC-30FE, U+FF01, U+FF1F;
+}
 * { box-sizing: border-box; }
 [hidden] { display: none !important; }
 html, body { margin: 0; min-height: 100%; }
 body {
   background: var(--bg);
   color: var(--fg);
-  font: 16px/1.55 "JaKana", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
+  font: 16px/1.55 "LearnKana", "JaKana", system-ui, -apple-system, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif;
   -webkit-tap-highlight-color: transparent;
 }
 #app {
@@ -64,7 +76,7 @@ body {
   flex-direction: column;
   padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
 }
-.jp { font-family: "JaKana", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Meiryo", "Noto Sans JP", sans-serif; }
+.jp { font-family: "LearnKana", "JaKana", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Meiryo", "Noto Sans JP", sans-serif; }
 h1 { font-size: 1.6rem; margin: 8px 0 2px; }
 h2 { font-size: 1.15rem; margin: 2px 0 12px; }
 .muted { color: var(--muted); }
@@ -768,7 +780,7 @@ input.fill.bad, .kana-answer.bad { border-color: var(--seal); background: var(--
 .kana-pad { gap: 0; border: 2px solid var(--seal); }
 .kana-pad .tile { border: 0; border-right: 1px solid var(--seal-55); border-bottom: 1px solid var(--seal-55); min-height: 44px; }
 .kana-pad .tile:nth-child(5n) { border-right: 0; }
-.big-kana { font-family: "HomeBrushJa", "JaKana", serif; }
+.big-kana { font-family: "LearnKana", "JaKana", serif; }
 
 /* 쓰기: 원고지 칸 + 십자 보조선 */
 .write-model, .write-pad { border-radius: 0; background: none; border: 2px solid var(--seal); }
@@ -957,3 +969,16 @@ input.fill.bad, .kana-answer.bad { border-color: var(--seal); background: var(--
 .listen-q .speaker { width: 72px; height: 72px; }
 .slots { min-height: 64px; padding: 6px 4px; }
 .tile { min-height: 46px; padding: 4px 10px; }
+
+/* ── 학습 글자 칸 (v80): 글자 크기는 칸 크기에 맞춘다 (container-type: size → cqmin = 칸의 짧은 변의 1%) ── */
+.h2-big, .h2-strip > span, .ic-g, .gcell { container-type: size; }
+.kana-glyph { position: absolute; inset: 0; z-index: 1; display: grid; place-items: center;
+  font-family: "LearnKana", "JaKana", serif; font-weight: 400; line-height: 1;
+  font-size: calc(var(--fill, .8) * 116cqmin); /* BIZ UD明朝의 글자 잉크는 글자 크기의 약 86% */
+  transform: translateY(-.035em); /* 이 서체는 글자가 아주 조금 아래에 앉아서 칸 가운데로 올린다 */ }
+.h2-strip > span { position: relative; }
+.h2-strip .kana-glyph { font-size: 25px; }
+.h2-strip .kana-glyph.word { position: static; display: block; }
+.h2-big.dim > .kana-glyph { opacity: .35; }
+/* 입력 문제 글자 칸: 정석 명조는 붓글씨보다 글자 잉크가 작아서 키운다 (칸의 약 60%) */
+.input-q .big-kana { font-size: 4.6rem; line-height: 1; }

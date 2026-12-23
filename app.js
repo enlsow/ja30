@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v79';
+const APP_VERSION = 'v80';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1276,43 +1276,11 @@ function ensureHomeDefs() {
   document.body.append(tmp.firstChild);
 }
 
-// 글자 그리기: KanjiVG 획 데이터가 있으면 정확한 모양으로 (붓 느낌은 둥근 획 끝 + 시작점 눌러 찍기로만).
-// 획 데이터가 없는 글자(장음 'ー' 등)는 붓글씨 글꼴로.
+// 학습 글자 한 자 (v80, 2026-12-23): 정석 명조 BIZ UD明朝(LearnKana)로 칸 가운데에. 붓 획으로 그리던 것(획이 뭉쳐 초보자가 읽기 힘듦)을 바꿨다.
+// fill = 칸 크기에 대한 글자(잉크) 크기 비율. 칸(부모)은 CSS에서 container-type: size 로 크기를 알려 준다
 const NS_SVG = 'http://www.w3.org/2000/svg';
-const glyphBoxCache = new Map();
-function glyphEl(ch, { width, fill, color }) {
-  const strokes = strokeData[ch];
-  if (!strokes) return h('span', { class: 'h2-glyph-font', 'aria-hidden': 'true', style: color ? `color:${color}` : null }, ch);
-  const svg = document.createElementNS(NS_SVG, 'svg');
-  svg.setAttribute('viewBox', '0 0 109 109');
-  svg.setAttribute('aria-hidden', 'true');
-  const g = document.createElementNS(NS_SVG, 'g');
-  g.setAttribute('fill', 'none');
-  g.style.stroke = color || 'var(--ink)';
-  g.setAttribute('stroke-linecap', 'round');
-  g.setAttribute('stroke-linejoin', 'round');
-  for (const d of strokes) { const p = document.createElementNS(NS_SVG, 'path'); p.setAttribute('d', d); g.append(p); }
-  svg.append(g);
-  let box = glyphBoxCache.get(ch);
-  if (!box) { // 글자 모양의 실제 테두리와 획 시작점을 한 번 재 둔다 (화면에 붙어 있어야 잴 수 있다)
-    svg.style.cssText = 'position:absolute;width:0;height:0';
-    document.body.append(svg);
-    const b = g.getBBox();
-    box = { x: b.x, y: b.y, w: b.width, h: b.height, starts: [...g.querySelectorAll('path')].map((p) => { const s = p.getPointAtLength(0); return [s.x, s.y]; }) };
-    glyphBoxCache.set(ch, box);
-    svg.remove();
-    svg.style.cssText = '';
-  }
-  const scale = (109 * fill) / Math.max(box.w + width, box.h + width);
-  g.setAttribute('transform', `translate(54.5 54.5) scale(${scale}) translate(${-(box.x + box.w / 2)} ${-(box.y + box.h / 2)})`);
-  g.setAttribute('stroke-width', width / scale);
-  for (const [x, y] of box.starts) { // 起筆: 획 시작을 조금 더 굵게
-    const c = document.createElementNS(NS_SVG, 'circle');
-    c.setAttribute('cx', x); c.setAttribute('cy', y); c.setAttribute('r', (width * .7) / scale);
-    c.style.fill = color || 'var(--ink)';
-    g.append(c);
-  }
-  return svg;
+function glyphEl(ch, { fill = .8, color } = {}) {
+  return h('span', { class: 'kana-glyph', 'aria-hidden': 'true', style: `--fill:${fill}${color ? `;color:${color}` : ''}` }, ch);
 }
 
 // 오늘 수업의 글자: 글자 일차는 그날 글자들, 낱말 일차는 첫 낱말을 세로로
@@ -1530,12 +1498,12 @@ function letterCard(day, f, info, { dim } = {}) {
   const strip = f.strip.length >= 2 ? f.strip : null;
   return h('div', { class: 'h2-card' }, jdateEl(),
     h('div', { class: `h2-big${dim ? ' dim' : ''}`, role: 'img', 'aria-label': `${f.big} (${f.read})` },
-      glyphEl(f.big, { width: 6, fill: .84 }), h('span', { class: 'read' }, f.read)),
+      glyphEl(f.big, { fill: .68 }), h('span', { class: 'read' }, f.read)),
     info,
     strip ? h('div', { class: 'h2-strip', style: `grid-template-columns:repeat(${strip.length},1fr)`, 'aria-label': `오늘 글자: ${strip.join(' ')}` },
       strip.map((ch, i) => h('span', {}, [...ch].length > 1
-        ? h('span', { class: 'h2-glyph-font', style: `font-size:${strip.length > 8 ? 14 : 17}px${i === 0 ? ';color:var(--paper)' : ''}` }, ch)
-        : glyphEl(ch, { width: 9, fill: .8, color: i === 0 ? 'var(--paper)' : null })))) : null);
+        ? h('span', { class: 'kana-glyph word', style: `font-size:${strip.length > 8 ? 14 : 17}px${i === 0 ? ';color:var(--paper)' : ''}` }, ch)
+        : glyphEl(ch, { color: i === 0 ? 'var(--paper)' : null })))) : null);
 }
 
 // 하루 규칙 안내 (dailyRuleText와 같은 내용, 홈 디자인용 글자 모양)
@@ -2076,7 +2044,7 @@ function renderInfo(step) {
   const words = (session && session.day && session.day.words) || [];
   const readOf = (c) => (words.find((w) => w[0] === c) || [])[1] || '';
   const cells = chars.map((c, i) => h('button', { class: 'info-cell', 'aria-label': `${c} ${readOf(c)} 소리 듣기`, onclick: () => play(src[i]) },
-    h('span', { class: 'ic-g' }, glyphEl(c, { width: 7, fill: .74 })),
+    h('span', { class: 'ic-g' }, glyphEl(c, { fill: .64 })),
     readOf(c) ? h('span', { class: 'ic-r' }, readOf(c)) : null));
   return h('div', { class: 'info-q' },
     h('div', { class: 'info-cells', style: `grid-template-columns:repeat(${chars.length},minmax(0,1fr))` }, cells),
@@ -3094,9 +3062,9 @@ function greetSay(day, g) {
 }
 
 // 글자 칸 한 줄: 글자 하나에 원고지 칸 하나 (KanjiVG 획 데이터, 없으면 붓글씨 글꼴). 맛보기·완료 화면에서 쓴다
-function gridWord(word, { cls = '', width = 9, fill = .72 } = {}) {
+function gridWord(word, { cls = '', fill = .64 } = {}) {
   return h('span', { class: `gword ${cls}`, 'aria-hidden': 'true', style: `--n:${[...word].length}` },
-    [...word].map((ch) => h('span', { class: `gcell${/\s/.test(ch) ? ' sp' : ''}` }, /\s/.test(ch) ? null : glyphEl(ch, { width, fill }))));
+    [...word].map((ch) => h('span', { class: `gcell${/\s/.test(ch) ? ' sp' : ''}` }, /\s/.test(ch) ? null : glyphEl(ch, { fill }))));
 }
 
 function tasterBox(day) {
@@ -3124,7 +3092,7 @@ function tasterBox(day) {
     t.words ? h('div', { class: 'taster-words' }, t.words.map(wordBtn)) : null,
     t.words ? h('p', { class: 'small muted' }, early ? '지금까지 배운 글자만으로 읽을 수 있는 단어예요.' : '오늘 수업에 없던 단어예요. 먼저 읽어 보고 눌러서 확인하세요.') : null,
     g ? sec(early ? '인사 맛보기' : '오늘의 한마디', '듣고 따라 말해요') : null,
-    g ? h('div', { class: 'taster-greet', role: 'img', 'aria-label': g[0] }, gridWord(g[0], { cls: 'greet', width: 8, fill: .7 })) : null,
+    g ? h('div', { class: 'taster-greet', role: 'img', 'aria-label': g[0] }, gridWord(g[0], { cls: 'greet', fill: .64 })) : null,
     g ? h('p', { class: 'tg-mean' }, h('b', {}, g[1]), h('span', {}, g[2])) : null,
     g && t.situation ? h('p', { class: 'small taster-when' }, h('b', {}, '언제 써요? '), t.situation) : null,
     g && audioIndex[g[0]] ? h('button', { class: 'btn secondary tg-hear', onclick: () => { play(`tts:${g[0]}`); logEvent('taster', { day: day.n, what: 'greeting', text: g[0] }); } }, speakerIcon(), '듣기') : null,

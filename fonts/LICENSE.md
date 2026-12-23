@@ -12,7 +12,8 @@ OFL 전문: https://openfontlicense.org/open-font-license-official-text/
 | `biz-udgothic-700.woff2` | BIZ UDGothic (Bold) | Copyright 2022 The BIZ UDGothic Project Authors (Morisawa) | 학습 글자 서체 후보 B (샘플, 가나만) |
 | `noto-sans-jp-500.woff2` | Noto Sans JP (Medium) | Copyright 2014-2021 Adobe (http://www.adobe.com/), with Reserved Font Name 'Source' | 학습 글자 서체 후보 (샘플, 가나만) |
 | `zen-kaku-gothic-500.woff2` | Zen Kaku Gothic New (Medium) | Copyright 2021 The Zen Project Authors | 학습 글자 서체 후보 (샘플, 가나만) |
-| `biz-udmincho-400.woff2` | BIZ UDMincho | Copyright 2022 The BIZ UDMincho Project Authors (Morisawa) | 학습 글자 서체 후보 (샘플, 가나만) |
+| `biz-udmincho-400.woff2` | BIZ UDMincho | Copyright 2022 The BIZ UDMincho Project Authors (Morisawa) | 학습 글자(가나) 서체 — v80부터 앱 전체 |
+| `biz-udmincho-700.woff2` | BIZ UDMincho (Bold) | Copyright 2022 The BIZ UDMincho Project Authors (Morisawa) | 굵은 글 안의 가나 |
 | `noto-serif-jp-600.woff2` | Noto Serif JP (SemiBold) | Copyright 2017 Adobe Systems Incorporated | 학습 글자 서체 후보 (샘플, 가나만) |
 
 받은 곳: Google Fonts (`text=` 로 필요한 글자만 받음). 글자를 더 쓰게 되면 같은 방법으로 다시 받는다.

@@ -729,7 +729,7 @@ h1 { font-weight: 800; letter-spacing: -.5px; }
 .topbar .count small { font-family: var(--mincho); font-weight: 800; font-size: 15px; color: var(--muted); }
 .step { gap: 14px; }
 .prompt { font-size: 1.2rem; }
-.step-meta .badge { font-size: 12px; }
+.step-meta .badge { font-size: 13px; } /* v98: 12→13px (작은 글자 기준 13px) */
 
 /* 보기: 원고지 칸 (짧은 보기는 한 줄 칸, 긴 보기는 원고지 줄) */
 .options { gap: 0; border: 1.5px solid var(--ink); }
@@ -1430,3 +1430,57 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .result .speak-done li.not { color: var(--ink-45); }
 /* v97: 글자 확인 결과 줄이 생기면 말하기 칸 사이를 8px로 (긴 문장 + 결과 줄도 작은 폰 한 화면에) */
 .speak:has(> .speak-heard:not(:empty)), .speak:has(> .speak-heard:not(:empty)) > .speak-controls { gap: 8px; }
+
+/* 복습 이유 표시 샘플 (개선 4번, 2026-12-23, ?rv). 새 색 없음: 이유는 먹색 13px, 앞에 인주 짧은 획 하나 */
+.step-meta .rv-why { flex-basis: 100%; font-size: 13px; color: var(--ink); padding-left: 10px; border-left: 2px solid var(--red); line-height: 1.35; }
+.h2-status:has(.rv-old) { flex-wrap: wrap; row-gap: 0; }
+.h2-status .rv-old { flex-basis: 100%; font-size: 14px; color: var(--ink); padding: 0 0 8px; }
+.result .rv-next { margin: 8px 0; padding: 10px 0 0; border-top: 1px solid var(--rule); }
+.result .rv-next h2 { margin: 0 0 4px; font-size: 17px; }
+.result .rv-next h2 small { font-size: 14px; font-weight: 400; }
+.result .rv-next ul { list-style: none; margin: 0; padding: 0; }
+.result .rv-next li { padding: 4px 0; font-size: 15px; }
+.result .rv-next li.bad b { text-decoration: underline 2px var(--red); text-underline-offset: 3px; }
+.result .rv-next .rv-rule { margin: 6px 0 0; font-size: 13px; color: var(--ink); }
+
+/* 가나표 샘플 (개선 5번, 2026-12-23, ?kana). 원고지 격자: 칸 선은 --rule, 칸마다 옅은 십자 안내선(홈 글자 칸과 같은 방식).
+   색: 배운 글자 먹, 아직은 먹 옅게, 오늘 배운 글자만 인주 테두리. 새 색 없음 */
+.h2-kana-go { width: 100%; min-height: 48px; margin: 12px 0 4px; font-size: 16px; font-weight: 700; }
+.kana-top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; margin: 4px 0 8px; }
+.kana-count { margin: 0; font-size: 15px; }
+.kana-count b { font-family: "HomeMincho", serif; font-size: 28px; }
+.kana-key { display: flex; gap: 12px; margin: 0; font-size: 13px; }
+.kana-key span { display: inline-flex; align-items: center; gap: 4px; }
+.kana-key i { font-style: normal; font-family: "LearnKana", "JaKana", serif; font-weight: 700; width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--rule); font-size: 14px; }
+.kana-key .k-today { border: 2px solid var(--red); }
+.kana-key .k-later { opacity: .32; }
+.kana-sec { margin: 14px 0 0; }
+.kana-sec h2 { margin: 0 0 6px; font-size: 17px; }
+.kana-sec h2 small { font-size: 13px; font-weight: 400; }
+.kana-note { margin: 0 0 8px; font-size: 13px; line-height: 1.45; }
+.kana-grid { border-top: 1px solid var(--rule); border-left: 1px solid var(--rule); }
+.kana-row { display: grid; grid-template-columns: 44px repeat(5, 1fr); break-inside: avoid; }
+.kana-head { display: grid; place-items: center; min-height: 48px; font-size: 13px; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); font-family: "LearnKana", "JaKana", serif; }
+.kana-cell { position: relative; display: grid; place-items: center; min-width: 44px; min-height: 48px; aspect-ratio: 1 / 1; margin: 0; padding: 0;
+  background: none; border: 0; border-right: 1px solid var(--rule); border-bottom: 1px solid var(--rule); border-radius: 0; color: var(--ink);
+  font-family: "LearnKana", "JaKana", serif; font-size: 26px; font-weight: 700; line-height: 1; cursor: pointer; }
+.kana-cell::before, .kana-cell::after { content: ''; position: absolute; pointer-events: none; }
+.kana-cell::before { left: 0; right: 0; top: 50%; border-top: 1px dashed var(--hair); }
+.kana-cell::after { top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--hair); }
+.kana-cell.empty { cursor: default; }
+.kana-cell.empty::before, .kana-cell.empty::after { display: none; }
+.kana-cell.later { color: rgba(27, 23, 19, .3); font-weight: 400; }
+.kana-cell.today { box-shadow: inset 0 0 0 2px var(--red); }
+.kana-cell.sel { background: var(--seal-07); outline: 2px solid var(--ink); outline-offset: -4px; }
+.kana-grid.kata .kana-cell { font-size: 22px; }
+.kana-grid.kata .kana-cell.later { color: rgba(27, 23, 19, .22); }
+.kana-grid.kata .kana-cell.seen { color: rgba(27, 23, 19, .55); font-weight: 400; }
+.kata-sec h2 { color: rgba(27, 23, 19, .7); }
+.kana-sheet { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: 64px 1fr; gap: 6px 12px; align-items: center;
+  margin: 12px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 2px solid var(--ink); }
+.kana-sheet[hidden] { display: none !important; }
+.kana-sheet .ks-char { grid-row: span 2; width: 64px; height: 64px; display: grid; place-items: center; border: 1px solid var(--rule); font-family: "LearnKana", "JaKana", serif; font-size: 40px; font-weight: 700; }
+.kana-sheet .ks-info { display: flex; flex-direction: column; font-size: 13px; }
+.kana-sheet .ks-info b { font-size: 18px; }
+.kana-sheet .ks-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.kana-sheet .ks-btns .btn { min-height: 44px; margin: 0; padding: 0 6px; font-size: 14px; }

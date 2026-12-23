@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v97';
+const APP_VERSION = 'v98';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1134,6 +1134,58 @@ const REVIEW_GAPS = [1, 3];   // 틀린 뒤 1일, 한 번 맞힌 뒤 3일
 const RECHECK_GAP = 7;        // 두 번 연속 맞힌 뒤 마지막 확인까지
 const WEAK_MIN = 2;           // 진도판: 복습 목록에 이만큼 이상 남은 일차에 표시
 
+// ── 복습 이유 표시 샘플 (개선 4번, 2026-12-23. 테스트 사이트·로컬에서 ?rv 일 때만) ──
+// 복습 문제마다 왜 오늘 나왔는지, 끝나면 다음에 언제 나오는지, 홈에 가장 오래된 복습을 보여 준다. 규칙(REVIEW_GAPS·RECHECK_GAP)은 그대로.
+const RVS = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('rv');
+const RV_RULE = `틀리면 ${REVIEW_GAPS[0] === 1 ? '내일' : `${REVIEW_GAPS[0]}일 뒤`} → 맞히면 ${REVIEW_GAPS[1]}일 뒤 → 또 맞히면 ${RECHECK_GAP}일 뒤 마지막 확인 → 맞히면 끝`;
+const daysBetween = (a, b) => Math.round((ymdDate(b) - ymdDate(a)) / 864e5);
+// 지난 날: '오늘' '어제' '3일 전에'
+function agoWhen(iso) {
+  const d = daysBetween(studyDate(iso), studyDate());
+  return d <= 0 ? '오늘' : d === 1 ? '어제' : `${d}일 전에`;
+}
+// 앞으로: '내일' '3일 뒤에' (오늘 이전이면 다음 수업)
+function aheadWhen(ds) {
+  const d = daysBetween(studyDate(), ds);
+  return d <= 0 ? null : d === 1 ? '내일' : `${d}일 뒤에`;
+}
+// 이 문제가 지금 나온 이유 (세션을 시작할 때 정해 둔다: 답하면 기록이 바뀌므로)
+function reviewWhy(item, s) {
+  const id = item.step.id;
+  const rec = progress.review[id];
+  const re = progress.recheck[id];
+  if (item.recheck && re) return '두 번 연속 맞힌 문제예요 · 마지막 확인';
+  if (rec) {
+    if (rec.priority) return '\'조금 더 연습할래요\'로 고른 문제예요';
+    const when = agoWhen(rec.wrongAt);
+    if (rec.hinted) return `${when} 힌트를 보고 맞혔어요`;
+    if (rec.streak >= 1) return `${when} 틀린 뒤 한 번 맞혔어요`;
+    return `${when} 틀렸어요`;
+  }
+  if (s.kind === 'day' && s.day.type === 'review' && !item.step.generated) {
+    const c = progress.completed[item.n];
+    return c && c.firstAt ? `${agoWhen(c.firstAt)} 배운 문제예요` : '앞에서 배운 문제예요';
+  }
+  return null;
+}
+// 끝난 뒤 이 문제가 다음에 나오는 때
+function reviewNext(id) {
+  const r = progress.review[id];
+  const c = progress.recheck[id];
+  if (r) { const w = !r.priority && aheadWhen(r.due); return w ? `${w} 다시 나와요` : '다음 수업 앞에 다시 나와요'; }
+  if (c) { const w = aheadWhen(c.due); return w ? `${w} 마지막 확인` : '다음 수업 앞에 마지막 확인'; }
+  return '복습 목록에서 빠졌어요';
+}
+// 다음 복습 날 (복습 목록 + 마지막 확인 중 가장 이른 날)
+function nextReviewDay() {
+  const all = [...Object.values(progress.review), ...Object.values(progress.recheck)];
+  if (!all.length) return null;
+  const today = studyDate();
+  const first = all.map((r) => (r.priority ? today : r.due)).sort()[0];
+  const lim = first < today ? today : first;
+  return { when: aheadWhen(first), n: all.filter((r) => r.priority || r.due <= lim).length }; // when null = 다음 수업 앞
+}
+
 function addDays(date, n) {
   const [y, m, d] = date.split('-').map(Number);
   const t = new Date(y, m - 1, d + n);
@@ -1415,7 +1467,9 @@ function renderHome() {
     s ? h('span', { 'aria-hidden': 'true' }, s.count ? [h('b', {}, String(s.count)), '일째 이어서'] : '오늘 시작해요') : null,
     s ? h('i', { class: 'sep', 'aria-hidden': 'true' }) : null,
     h('span', { 'aria-hidden': 'true' }, suggest ? ['복습 먼저 해볼까요? ', h('b', {}, String(reviewCount)), '개']
-      : reviewCount ? ['복습 ', h('b', {}, String(reviewCount)), '개 남았어요'] : '복습할 문제 없어요'));
+      : reviewCount ? ['복습 ', h('b', {}, String(reviewCount)), '개 남았어요'] : '복습할 문제 없어요'),
+    // 복습 이유 샘플 (?rv): 가장 오래된 복습 문제 기준
+    RVS && reviewCount ? h('span', { class: 'rv-old', 'aria-hidden': 'true' }, `가장 오래된 건 ${agoWhen(Object.values(progress.review).map((r) => r.wrongAt).filter(Boolean).sort()[0] || new Date().toISOString())} 틀린 문제예요`) : null);
   // 정답률이 낮아 복습을 권할 때는 복습 버튼을 먹색으로 채워 눈에 띄게 (시작 버튼은 인주 빨강 그대로)
   // 오늘 완료면 복습이 주 행동(먹색 채움, 넓게), 아니면 시작 버튼 옆에 작게
   const reviewBtn = reviewCount && !mainIsPractice
@@ -1467,6 +1521,7 @@ function renderHome() {
       h('span', {}, h('i', { class: 'k-tmr' }), '내일'),
       h('span', {}, h('i', { class: 'k-lock' }), '아직'),
       [...weak.values()].some((c) => c >= WEAK_MIN) ? h('span', {}, h('b', { class: 'k-weak' }, '•숫자'), ' 복습할 문제 수') : null),
+    KNS ? h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 · 배운 글자 한눈에 ›') : null, // 가나표 샘플 (?kana)
     ACCOUNT_ON ? h('div', { class: 'h2-login' },
       h('i', { class: 'h2-dot', style: 'filter:url(#h2-ink2);opacity:.9' }),
       auth ? h('p', {}, '진도를 계정에 저장하는 중', h('small', {}, '휴대폰을 바꿔도 이어서 할 수 있어요'))
@@ -1795,6 +1850,7 @@ function startPractice(replace) {
 function beginSession(s, replace) {
   if (session) logExit('restart'); // 결과 화면의 '다시 하기'가 아니라 푸는 도중 새로 시작한 경우
   session = Object.assign(s, { i: 0, results: [], startedAt: Date.now() });
+  if (RVS && (s.kind === 'day' || s.kind === 'practice')) for (const it of s.items) { const w = reviewWhy(it, s); if (w) it.why = w; } // 복습 이유 샘플
   const info = sessionInfo();
   if (s.kind === 'day') {
     if (!eventStore.startedCourses[course.id]) {
@@ -1818,6 +1874,7 @@ window.addEventListener('popstate', (e) => {
   const st = e.state || {};
   logExit('back');
   if (st.screen === 'stages') return renderStages(true);
+  if (st.screen === 'kana') return renderKana(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
   if (st.screen === 'words') return renderWords(st.n, true);
   if (st.screen === 'note') return renderNote(st.n, true);
@@ -2056,7 +2113,8 @@ function renderStep() {
       h('div', { class: 'step-meta small muted' },
         title,
         item.warmup ? h('span', { class: 'badge' }, `복습 · ${item.n}일차`) : null,
-        session.kind === 'day' && session.day.type === 'review' && !step.generated && !item.warmup ? h('span', { class: 'badge' }, `${item.n}일차 문제`) : null),
+        session.kind === 'day' && session.day.type === 'review' && !step.generated && !item.warmup ? h('span', { class: 'badge' }, `${item.n}일차 문제`) : null,
+        item.why ? h('span', { class: 'rv-why' }, item.why) : null), // 복습 이유 샘플 (?rv)
       h('p', { class: 'prompt' }, step.prompt),
       readingEl(item),
       content,
@@ -2405,7 +2463,7 @@ function renderSpeak(step, api) {
     goNext();
   };
   // 글자 확인을 고르지 않은 사람에게는 말하기 문제가 나올 때 안내 창 (다시 보지 않기를 고르면 그만)
-  if (asr && asrSupported() && asrPref().on !== true && !asrPref().hide) setTimeout(() => { if (session && session.items[session.i] && session.items[session.i].step === step) asrPopup(() => { const p = document.querySelector('.speak-privacy'); if (p) p.dispatchEvent(new Event('redraw')); }); }, 400);
+  if (asr && asrSupported() && asrPref().on !== true && !asrPref().hide) setTimeout(() => { if (session && session.items[session.i] && session.items[session.i].step === step && document.querySelector('.speak')) asrPopup(() => { const p = document.querySelector('.speak-privacy'); if (p) p.dispatchEvent(new Event('redraw')); }); }, 400);
   return speakPanel({
     audio: step.audio,
     say: step.say,
@@ -3504,6 +3562,25 @@ function renderResult() {
   }
 
   const wrong = results.filter((r) => !r.correct);
+  // 복습 이유 샘플 (?rv): 이번에 푼 복습 문제가 다음에 언제 나오는지 + 간격 규칙 한 줄
+  let rvBox = null;
+  if (RVS) {
+    const seen = new Set();
+    const rows = session.items.filter((it) => it.why && !seen.has(it.step.id) && seen.add(it.step.id)).map((it) => {
+      const r = results.find((x) => x.step === it.step);
+      if (!r) return null;
+      const label = r.correctText || it.step.prompt.split('\n')[0];
+      return h('li', { class: r.correct ? 'ok' : 'bad' }, h('b', { lang: 'ja' }, label.length > 16 ? `${label.slice(0, 15)}…` : label), ` — ${reviewNext(it.step.id)}`);
+    }).filter(Boolean);
+    if (rows.length || kind === 'practice') {
+      const nr = nextReviewDay();
+      const when = nr && (nr.when ? nr.when.replace(/에$/, '') : '다음 수업 앞');
+      rvBox = h('section', { class: 'rv-next' },
+        h('h2', {}, nr ? [`다음 복습은 ${when}${/뒤$/.test(when) ? '예요' : '이에요'}`, h('small', {}, ` · ${nr.n}문제`)] : '복습 목록을 모두 비웠어요'),
+        rows.length ? h('ul', {}, rows) : null,
+        h('p', { class: 'rv-rule' }, `복습 간격: ${RV_RULE}`));
+    }
+  }
   const nextOpen = kind === 'day' && day.n < days.length && dayStatus(day.n + 1) === 'open';
 
   if (empty) {
@@ -3552,6 +3629,7 @@ function renderResult() {
     moreBox,
     nextMsg, // v90: 다음 일차 안내도 첫 화면에 (점수 바로 아래)
     ...activityLines(),
+    rvBox, // 복습 이유 샘플 (?rv)
     kind === 'day' ? canDoBox(day, results) : null,
     low && reviewLeft
       ? h('section', { class: 'banner' },
@@ -3568,7 +3646,7 @@ function renderResult() {
             r.note ? h('div', { class: 'muted' }, r.note) : null,
             r.step.tags && r.step.tags.length ? h('div', { class: 'tags' }, r.step.tags.map((t) => h('span', { class: 'tag' }, t))) : null))))
       : null,
-    kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 1일·3일 뒤 수업 앞에 다시 나오고, 그때 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
+    kind === 'practice' && !rvBox ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 1일·3일 뒤 수업 앞에 다시 나오고, 그때 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
     (P21 || testerOn()) && kind === 'day' ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('result') }, '테스트 기록 보내기') : null,
     kind === 'day' && session.recorded ? remindCard() : null,
     redo,
@@ -3701,6 +3779,106 @@ function courseDoneText(ref) {
   return cached ? `${n} / ${cached.days.length}일 완료` : `${n}일 완료`;
 }
 
+// ───────── 가나표 샘플 (개선 5번, 2026-12-23. 테스트 사이트·로컬에서 ?kana 일 때만) ─────────
+// 히라가나를 행 단위 원고지 격자로. 배운 글자(그 글자를 배우는 일차를 끝냄) 먹색 진하게, 아직 옅게, 오늘 끝낸 일차의 글자는 인주 테두리.
+// 글자를 누르면 아래 칸에 읽는 법·소리 듣기·쓰기 노트 바로 가기. 가타카나는 아래에 옅게 (30일은 맛보기뿐)
+const KNS = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('kana');
+const KANA_ROWS = [ // [행 이름, 다섯 칸(빈 칸은 null), 읽는 법]
+  ['あ', 'あいうえお', '아 이 우 에 오'], ['か', 'かきくけこ', '카 키 쿠 케 코'], ['さ', 'さしすせそ', '사 시 스 세 소'],
+  ['た', 'たちつてと', '타 치 츠 테 토'], ['な', 'なにぬねの', '나 니 누 네 노'], ['は', 'はひふへほ', '하 히 후 헤 호'],
+  ['ま', 'まみむめも', '마 미 무 메 모'], ['や', 'や_ゆ_よ', '야 _ 유 _ 요'], ['ら', 'らりるれろ', '라 리 루 레 로'],
+  ['わ', 'わ___を', '와 _ _ _ 오'], ['ん', 'ん____', '응 _ _ _ _'],
+];
+const KANA_DAKU = [
+  ['が', 'がぎぐげご', '가 기 구 게 고'], ['ざ', 'ざじずぜぞ', '자 지 즈 제 조'], ['だ', 'だぢづでど', '다 지 즈 데 도'],
+  ['ば', 'ばびぶべぼ', '바 비 부 베 보'], ['ぱ', 'ぱぴぷぺぽ', '파 피 푸 페 포'],
+];
+const toKata = (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60);
+let kanaSel = null;
+// 글자 → 배우는 일차: 수업 낱말 목록의 한 글자 항목에서 처음 나오는 날. 없으면 같은 행 첫 글자의 날 (탁음 행은 8일차 규칙으로 배움)
+function kanaDays() {
+  const m = new Map();
+  for (const d of days) if (d.type === 'lesson') for (const w of dayWords(d)) if (w.length === 2 && [...w[0]].length === 1 && !m.has(w[0])) m.set(w[0], { n: d.n, read: w[1] });
+  return m;
+}
+function kanaInfo(ch, rowHead, read, map) {
+  const own = map.get(ch);
+  const row = map.get(rowHead) || map.get(toKata(rowHead));
+  const n = own ? own.n : row ? row.n : null;
+  const rec = n && progress.completed[n];
+  const today = !!(rec && rec.firstAt && studyDate(rec.firstAt) === studyDate());
+  return { ch, n, read: (own && own.read) || read, done: !!(n && isDone(n)), today, own: !!own };
+}
+function renderKana(fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) pushScreen({ screen: 'kana' });
+  const map = kanaDays();
+  const sheet = h('div', { class: 'kana-sheet', 'aria-live': 'polite' });
+  const show = (k, kata) => {
+    kanaSel = k.ch;
+    document.querySelectorAll('.kana-cell.sel').forEach((b) => b.classList.remove('sel'));
+    const btn = document.querySelector(`.kana-cell[data-ch="${k.ch}"]`);
+    if (btn) btn.classList.add('sel');
+    const file = audioFileFor(`tts:${k.ch}`);
+    const items = k.n && k.n <= days.length && !kata ? noteItems(days[k.n - 1]) : [];
+    const ni = items.indexOf(k.ch);
+    const canNote = k.done && hasNote(k.n) && ni >= 0;
+    const where = kata ? (k.own ? `${k.n}일차 맛보기에서 ${k.done ? '봤어요' : '봐요'} · 본격 학습은 N5 단계` : '30일 과정에서는 배우지 않아요 · N5 단계에서 배워요')
+      : k.n ? (k.done ? `${k.n}일차에 배웠어요${k.own ? '' : ' (탁음 규칙)'}` : `${k.n}일차에 배워요`) : '';
+    setKids(sheet,
+      h('div', { class: 'ks-char', lang: 'ja' }, k.ch),
+      h('div', { class: 'ks-info' }, h('b', {}, k.read), h('span', {}, where)),
+      h('div', { class: 'ks-btns' },
+        h('button', { class: 'btn secondary', disabled: !file, onclick: () => play(`tts:${k.ch}`) }, file ? '▶ 소리 듣기' : '소리 준비 중'),
+        kata ? null : canNote
+          ? h('button', { class: 'btn secondary', onclick: () => openNoteWrite(k.n, ni) }, '쓰기 노트 ›')
+          : h('button', { class: 'btn secondary', disabled: true }, k.done ? '쓰기 노트에 없어요' : `${k.n}일차 뒤에 쓰기`)));
+    sheet.hidden = false;
+  };
+  const grid = (rows, kata, label) => h('div', { class: `kana-grid${kata ? ' kata' : ''}`, role: 'grid', 'aria-label': label },
+    rows.map(([head, chars, reads]) => {
+      const rd = reads.split(' ');
+      const hd = kata ? toKata(head) : head;
+      return h('div', { class: 'kana-row', role: 'row' },
+        h('span', { class: 'kana-head', role: 'rowheader', lang: 'ja' }, `${hd}행`),
+        [...chars].map((c, i) => {
+          if (c === '_') return h('span', { class: 'kana-cell empty', role: 'gridcell', 'aria-hidden': 'true' });
+          const ch = kata ? toKata(c) : c;
+          const k = kanaInfo(ch, kata ? toKata(head) : head, rd[i], map);
+          const cls = kata ? (k.own && k.done ? 'seen' : 'later') : k.today ? 'done today' : k.done ? 'done' : 'later';
+          return h('button', {
+            class: `kana-cell ${cls}${kanaSel === ch ? ' sel' : ''}`, role: 'gridcell', 'data-ch': ch, lang: 'ja',
+            'aria-label': `${ch} ${k.read}${kata ? '' : k.today ? ', 오늘 배운 글자' : k.done ? ', 배운 글자' : ', 아직 안 배운 글자'}`,
+            onclick: () => show(k, kata),
+          }, ch);
+        }));
+    }));
+  const learned = KANA_ROWS.concat(KANA_DAKU).reduce((s, [head, chars, reads]) => s + [...chars].filter((c, i) => c !== '_' && kanaInfo(c, head, reads.split(' ')[i], map).done).length, 0);
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, '가나표')),
+    h('div', { class: 'kana-top' },
+      h('p', { class: 'kana-count' }, h('b', {}, String(learned)), ` / 71 히라가나를 배웠어요`),
+      h('p', { class: 'kana-key' },
+        h('span', {}, h('i', { class: 'k-done' }, 'あ'), '배운 글자'),
+        h('span', {}, h('i', { class: 'k-today' }, 'あ'), '오늘 배운 글자'),
+        h('span', {}, h('i', { class: 'k-later' }, 'あ'), '아직'))),
+    h('section', { class: 'kana-sec' }, h('h2', {}, '히라가나'), grid(KANA_ROWS, false, '히라가나 기본 46자')),
+    h('section', { class: 'kana-sec' }, h('h2', {}, '탁음·반탁음', h('small', {}, ' 8일차')), grid(KANA_DAKU, false, '히라가나 탁음·반탁음 25자')),
+    h('section', { class: 'kana-sec kata-sec' },
+      h('h2', {}, '가타카나', h('small', {}, ' 아직 배우는 단계가 아니에요')),
+      h('p', { class: 'kana-note' }, '30일 과정에서는 메뉴·상품 읽기 맛보기(22·24일차)로 16자만 봐요. 행별 학습은 N5 단계 첫 파트에서 해요.'),
+      grid(KANA_ROWS, true, '가타카나 기본 46자 (맛보기)')),
+    sheet);
+  sheet.hidden = true;
+  if (kanaSel) {
+    const all = [...KANA_ROWS, ...KANA_DAKU];
+    for (const [head, chars, reads] of all) { const i = [...chars].indexOf(kanaSel); if (i >= 0) { show(kanaInfo(kanaSel, head, reads.split(' ')[i], map), false); break; } }
+  }
+}
+
 function renderStages(fromPop) {
   session = null;
   stopAudio();
@@ -3749,6 +3927,7 @@ function renderStages(fromPop) {
       h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
       h('b', { class: 'screen-title' }, '단계')),
     h('p', { class: 'small muted' }, '단계 끝의 통과 테스트에 합격하면 다음 단계가 열려요. 실력이 있다면 코스를 끝내지 않고 바로 테스트를 봐도 돼요.'),
+    KNS ? h('button', { class: 'btn secondary', onclick: () => renderKana() }, '가나표 보기 ›') : null, // 가나표 샘플 (?kana)
     ...cards);
   // 단계 화면에 들어오면 통과 테스트 재료를 미리 받아 둔다 (시작할 때 기다리지 않게)
   stagesCfg.stages.forEach((x) => { if (x.gate && stageState(x.id) !== 'locked') loadGate(x).catch(() => {}); });

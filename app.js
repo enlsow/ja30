@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v98';
+const APP_VERSION = 'v99';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1134,9 +1134,9 @@ const REVIEW_GAPS = [1, 3];   // 틀린 뒤 1일, 한 번 맞힌 뒤 3일
 const RECHECK_GAP = 7;        // 두 번 연속 맞힌 뒤 마지막 확인까지
 const WEAK_MIN = 2;           // 진도판: 복습 목록에 이만큼 이상 남은 일차에 표시
 
-// ── 복습 이유 표시 샘플 (개선 4번, 2026-12-23. 테스트 사이트·로컬에서 ?rv 일 때만) ──
+// ── 복습 이유 표시 (개선 4번, 2026-12-23 샘플 승인 → v99 기본) ──
 // 복습 문제마다 왜 오늘 나왔는지, 끝나면 다음에 언제 나오는지, 홈에 가장 오래된 복습을 보여 준다. 규칙(REVIEW_GAPS·RECHECK_GAP)은 그대로.
-const RVS = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('rv');
+const RVS = true; // v99: 샘플 승인 → 기본
 const RV_RULE = `틀리면 ${REVIEW_GAPS[0] === 1 ? '내일' : `${REVIEW_GAPS[0]}일 뒤`} → 맞히면 ${REVIEW_GAPS[1]}일 뒤 → 또 맞히면 ${RECHECK_GAP}일 뒤 마지막 확인 → 맞히면 끝`;
 const daysBetween = (a, b) => Math.round((ymdDate(b) - ymdDate(a)) / 864e5);
 // 지난 날: '오늘' '어제' '3일 전에'
@@ -2111,10 +2111,10 @@ function renderStep() {
     adminBar,
     h('div', { class: 'step' },
       h('div', { class: 'step-meta small muted' },
-        title,
-        item.warmup ? h('span', { class: 'badge' }, `복습 · ${item.n}일차`) : null,
+        item.why ? null : title, // v99: 복습 이유가 있으면 일차 이름 대신 '복습 · N일차' + 이유를 한 줄에 (작은 폰 한 화면)
+        item.warmup || (item.why && session.kind === 'practice') ? h('span', { class: 'badge' }, `복습 · ${item.n}일차`) : null,
         session.kind === 'day' && session.day.type === 'review' && !step.generated && !item.warmup ? h('span', { class: 'badge' }, `${item.n}일차 문제`) : null,
-        item.why ? h('span', { class: 'rv-why' }, item.why) : null), // 복습 이유 샘플 (?rv)
+        item.why ? h('span', { class: 'rv-why' }, item.why) : null), // 복습 이유 (v99 기본)
       h('p', { class: 'prompt' }, step.prompt),
       readingEl(item),
       content,
@@ -3779,10 +3779,10 @@ function courseDoneText(ref) {
   return cached ? `${n} / ${cached.days.length}일 완료` : `${n}일 완료`;
 }
 
-// ───────── 가나표 샘플 (개선 5번, 2026-12-23. 테스트 사이트·로컬에서 ?kana 일 때만) ─────────
+// ───────── 가나표 (개선 5번, 2026-12-23 샘플 승인 → v99 기본) ─────────
 // 히라가나를 행 단위 원고지 격자로. 배운 글자(그 글자를 배우는 일차를 끝냄) 먹색 진하게, 아직 옅게, 오늘 끝낸 일차의 글자는 인주 테두리.
 // 글자를 누르면 아래 칸에 읽는 법·소리 듣기·쓰기 노트 바로 가기. 가타카나는 아래에 옅게 (30일은 맛보기뿐)
-const KNS = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('kana');
+const KNS = true; // v99: 샘플 승인 → 기본
 const KANA_ROWS = [ // [행 이름, 다섯 칸(빈 칸은 null), 읽는 법]
   ['あ', 'あいうえお', '아 이 우 에 오'], ['か', 'かきくけこ', '카 키 쿠 케 코'], ['さ', 'さしすせそ', '사 시 스 세 소'],
   ['た', 'たちつてと', '타 치 츠 테 토'], ['な', 'なにぬねの', '나 니 누 네 노'], ['は', 'はひふへほ', '하 히 후 헤 호'],

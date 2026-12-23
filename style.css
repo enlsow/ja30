@@ -1328,3 +1328,32 @@ body .again-box { font-size: 13px; } /* 칸 크기(48px)는 그대로: 도장 �
 body .tp-k, body .tw-wait { font-size: 13px; }
 body .res-stats span { font-size: 13px; }
 body .tag, body .badge { font-size: 13px; }
+
+/* ── v90 수업 화면 B안 (2026-12-23 승인): 답 고르는 곳을 엄지가 닿는 아래쪽으로, 칸 사이 8px ── */
+/* 보기(뜻·글자 고르기, 듣고 고르기)와 순서 맞추기 글자 타일만. 힌트 보기는 문제 바로 아래로 올린다 */
+.step:has(> .options, > .listen-q, > .step > .pool) > .hint-wrap { order: 1; }
+.step > .listen-q, .step > .step:has(> .pool) { display: contents; }
+.step > .options, .step > .listen-q > .options, .step > .step > .pool { order: 2; margin-top: auto; }
+body .options { border: 0; gap: 8px; }
+body .options .opt, body .options .opt:first-child { border: 1.5px solid var(--ink); min-height: 54px; }
+/* 짧은 보기: 원고지 칸 격자 */
+body .options.grid .opt { min-height: 76px; padding: 6px 8px; text-align: center; }
+body .options.grid .opt.kana { font-size: 1.9rem; padding: 4px; }
+body .options.grid .opt .seal-mark { left: calc(100% - 26px); width: 38px; height: 38px; }
+body .options.grid .opt .slash-mark { right: 6px; width: 36px; }
+/* 순서 맞추기: 타일을 칸 격자로 (3칸까지, 칸 높이 64px, 한 줄) */
+body .step > .step > .pool { display: grid; grid-template-columns: repeat(auto-fit, minmax(96px, 1fr)); gap: 8px; }
+body .pool .tile { min-height: 64px; border-radius: 0; white-space: nowrap; padding: 4px 2px; }
+/* 결과 화면: 아래 고정 칸 두 버튼은 큰 말 + 작은 설명 두 줄, 다시 하기는 본문 끝 글자 버튼 */
+.result .foot-row .btn { min-height: 60px; padding: 6px 8px; line-height: 1.25; }
+.result .foot-row .btn small { display: block; font-size: 13px; font-weight: 600; opacity: .9; white-space: nowrap; }
+.res-links { display: flex; gap: 8px; margin: 6px 0 4px; }
+.res-links .link-btn { min-height: 48px; padding: 0 4px; font-size: 15px; }
+body .result .more-choice { margin: 14px 0 0; padding: 10px 0 0; border: 0; border-top: 1px solid var(--rule); }
+body .result .more-choice p { margin: 0; }
+body .result .more-choice p small { display: block; margin-top: 4px; font-size: 14px; }
+/* 순서 타일: 글자 길이가 제각각이라 격자 대신 줄바꿈 칸(짧으면 3칸, 길면 한 줄 통째로). 칸 높이 64px·사이 8px는 그대로 */
+body .step > .step > .pool { display: flex; flex-wrap: wrap; justify-content: center; }
+body .pool .tile { flex: 1 1 auto; min-width: 96px; max-width: 100%; font-size: 1.25rem; padding: 4px 10px; white-space: normal; overflow-wrap: anywhere; }
+body .step > .options, body .step > .listen-q > .options, body .step > .step > .pool { margin-bottom: 8px; } /* 아래 고정 칸 선에 붙지 않게 */
+.remind .link-btn.small { margin-top: 8px; min-height: 44px; } /* 알림 카드 "다시 묻지 않기": 위 버튼과 8px */

@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v89';
+const APP_VERSION = 'v90';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1940,7 +1940,7 @@ function renderStep() {
             !correct && correctText ? h('p', {}, '정답: ', h('b', { class: 'jp' }, correctText)) : null,
             note ? h('p', {}, note) : null,
             step.explanation ? h('p', {}, step.explanation) : null,
-            !correct ? h('p', { class: 'small muted' }, '다음 수업에서 한 번 더 나와요.')
+            !correct ? null // "다음에 한 번 더 나와요"는 결과 화면에서 알린다 (v90: 아래 설명 칸을 짧게)
               : hintLevel >= 3 ? h('p', { class: 'small muted' }, '정답을 보고 맞혔어요. 다음 수업에서 한 번 더 나와요.')
               : hinted && step.mode ? h('p', { class: 'small muted' }, '힌트를 보고 맞혔어요. 다음 수업에서 한 번 더 나와요.') : null),
           step.audio && step.type !== 'listen' ? speakerBtn(stepSound(step), true) : null));
@@ -2427,9 +2427,9 @@ function renderChoice(step, api) {
         api.done(idx === step.answer, step.items[step.answer]);
       },
     }, item));
-  // 보기가 짧으면(4개 이하, 4글자 이하) 원고지 칸 한 줄로, 길면 원고지 줄을 세로로 쌓는다
-  const row = step.items.length <= 4 && step.items.every((t) => [...t].length <= 4);
-  return h('div', { class: `options${row ? ' row' : ''}`, style: row ? `grid-template-columns:repeat(${step.items.length},minmax(0,1fr))` : null }, buttons);
+  // 보기가 짧으면(4개 이하, 4글자 이하) 아래쪽 원고지 칸 격자로(2칸, 3개면 3칸), 길면 한 줄씩 쌓는다 (v90 B안: 칸 사이 8px)
+  const grid = step.items.length <= 4 && step.items.every((t) => [...t].length <= 4);
+  return h('div', { class: `options${grid ? ' grid' : ''}`, style: grid ? `grid-template-columns:repeat(${step.items.length === 3 ? 3 : 2},minmax(0,1fr))` : null }, buttons);
 }
 
 function renderListen(step, api) {
@@ -3276,7 +3276,8 @@ function renderResult() {
   const reviewLeft = Object.keys(progress.review).length;
 
   let nextMsg = null;
-  let moreBox = null; // 하루 하나 더 고르는 칸 (통계 바로 아래)
+  let moreBox = null; // 하루 하나 더 안내 (통계 바로 아래)
+  let moreAct = null; // 그 두 버튼 (아래 고정 칸)
   if (kind === 'practice' && progress.lastResult) {
     progress.lastResult.reviewedAt = new Date().toISOString();
     saveProgress();
@@ -3294,22 +3295,24 @@ function renderResult() {
       // 오늘 처음 하나를 끝냈으면 한 번만 고르게 한다: 오늘 하루도 성공!(잠금 유지) / 하루만 더 해볼까?(다음 일차 열기)
       // 창(모달) 대신 결과 화면 안의 고르는 칸으로 (2026-12-23). 통계·자가 점검을 가리지 않는다. 직접 골라야 열리는 규칙은 같다
       if (st === 'rest' && !session.moreAsked) {
-        const s = session;
         const restMsg = `오늘 하루도 성공! ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`;
-        const box = h('section', { class: 'more-choice' },
-          h('p', {}, h('b', {}, '오늘 하나 더 열 수 있어요'), h('small', {}, `하루 최대 ${rules().dailyNewDays}개. 쉬면 ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`)),
-          h('div', { class: 'more-btns' },
-            h('button', { class: 'btn secondary', onclick: () => {
-              if (session !== s) return;
-              session.moreAsked = true; logEvent('more_today', { choice: 'rest', from: 'result' });
-              box.replaceWith(h('p', { class: 'next-msg' }, restMsg));
-            } }, '오늘 하루도 성공!'),
-            h('button', { class: 'btn', onclick: () => {
-              if (session !== s) return;
-              session.moreAsked = true; openOneMore('result');
-              const y = window.scrollY; renderResult(); window.scrollTo(0, y);
-            } }, '하루만 더 해볼까?')));
-        moreBox = box;
+        // v90: 고르는 버튼은 아래 고정 칸(엄지 자리)으로. 여기엔 안내만 남긴다
+        moreBox = h('section', { class: 'more-choice' },
+          h('p', {}, h('b', {}, '오늘 하나 더 열 수 있어요'), h('small', {}, `하루 최대 ${rules().dailyNewDays}개. 쉬면 ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`)));
+        const s = session;
+        moreAct = [
+          h('button', { class: 'btn secondary', onclick: () => {
+            if (session !== s) return;
+            session.moreAsked = true; logEvent('more_today', { choice: 'rest', from: 'result' });
+            toast(restMsg); history.back();
+          } }, '여기까지', h('small', {}, '진도판으로')),
+          h('button', { class: 'btn', onclick: () => {
+            if (session !== s) return;
+            session.moreAsked = true; openOneMore('result');
+            renderResult(); window.scrollTo(0, 0);
+          } }, '하루만 더', h('small', {}, `${day.n + 1}일차 열기 ›`)),
+        ];
+        nextMsg = null; // 위 안내와 같은 말이라 한 번만
       }
     }
   }
@@ -3328,13 +3331,14 @@ function renderResult() {
     return;
   }
   const perfect = !wrong.length && headline(0) === PERFECT_LINE;
-  const actions = h('div', { class: 'footer' },
-    nextOpen ? h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작 ›`) : null,
-    // 통과 테스트에서 넘어온 영역 복습이면 바로 재시험
-    session.gateStage ? h('button', { class: 'btn', onclick: () => startGate(session.gateStage, true) }, '다시 시험 보기') : null,
-    h('div', { class: 'foot-row' },
-      h('button', { class: `btn${nextOpen || session.gateStage ? ' secondary' : ''}`, onclick: () => history.back() }, session.gateStage ? '테스트 안내로' : '진도판으로'),
-      kind === 'day' ? h('button', { class: 'btn secondary', onclick: () => startDay(day.n, true) }, '다시 하기') : null));
+  // v90 B안: 아래 고정 칸엔 지금 고를 것만 (하루 더 / 다음 일차 / 재시험 / 진도판). "다시 하기"는 본문 끝 글자 버튼
+  const back = (label = '진도판으로') => h('button', { class: 'btn secondary', onclick: () => history.back() }, label);
+  const actions = h('div', { class: 'footer' }, h('div', { class: 'foot-row' },
+    moreAct ? moreAct
+      : nextOpen ? [back(), h('button', { class: 'btn', onclick: () => startDay(day.n + 1, true) }, `${day.n + 1}일차 시작 ›`)]
+      : session.gateStage ? [back('테스트 안내로'), h('button', { class: 'btn', onclick: () => startGate(session.gateStage, true) }, '다시 시험 보기')]
+      : h('button', { class: 'btn', onclick: () => history.back() }, '진도판으로')));
+  const redo = kind === 'day' ? h('div', { class: 'res-links' }, h('button', { class: 'link-btn', onclick: () => startDay(day.n, true) }, `${day.n}일차 다시 하기`)) : null;
   // 완료 순간: 오늘 날짜 도장이 큰 원고지 칸에 찍힌다 (홈 진도판 도장과 같은 규칙: n = 일차 번호) + 붓글씨 한마디
   const word = perfect ? ['よく できました', '참 잘했어요', '요쿠 데키마시타'] : ['がんばったね', '애썼어요', '감밧타네'];
   const todayDs = studyDate();
@@ -3352,9 +3356,9 @@ function renderResult() {
     h('p', { class: 'headline' }, headline(wrong.length)),
     resultStats(results, secs),
     moreBox,
+    nextMsg, // v90: 다음 일차 안내도 첫 화면에 (점수 바로 아래)
     ...activityLines(),
     kind === 'day' ? canDoBox(day, results) : null,
-    nextMsg,
     low && reviewLeft
       ? h('section', { class: 'banner' },
         h('div', {}, h('b', {}, '복습 먼저 해볼까요?'), h('div', { class: 'small muted' }, '틀린 문제를 한 번 더 풀면 훨씬 오래 기억나요.')),
@@ -3362,7 +3366,7 @@ function renderResult() {
       : null,
     wrong.length
       ? h('section', { class: 'res-wrong' },
-        h('h2', {}, `틀린 문제가 ${wrong.length}개 있어요 · 다시 볼 문제`),
+        h('h2', {}, `틀린 문제 ${wrong.length}개 · 다음 수업 앞에 한 번 더 나와요`),
         h('ul', { class: 'review' }, wrong.map((r) =>
           h('li', {},
             h('div', {}, r.step.prompt.split('\n')[0]),
@@ -3373,6 +3377,7 @@ function renderResult() {
     kind === 'practice' ? h('p', { class: 'muted small' }, reviewLeft ? `복습 목록에 ${reviewLeft}문제가 남아 있어요. 1일·3일 뒤 수업 앞에 다시 나오고, 그때 두 번 연속 맞히면 빠져요.` : '복습 목록을 모두 비웠어요!') : null,
     (P21 || testerOn()) && kind === 'day' ? h('button', { class: 'btn secondary send-log-btn', onclick: () => openSendLog('result') }, '테스트 기록 보내기') : null,
     kind === 'day' && session.recorded ? remindCard() : null,
+    redo,
     actions));
 }
 

@@ -1148,3 +1148,16 @@ input::placeholder, textarea::placeholder { color: rgba(27, 23, 19, .62); opacit
 .match .opt .seal-mark { left: calc(100% - 20px); border-width: 2.5px; }
 .match .opt .seal-mark::before { inset: 3px; border-width: 1px; }
 .stage-card.locked { opacity: 1; background: rgba(27, 23, 19, .075); } /* 잠긴 단계: 진도판 잠긴 칸과 같은 옅은 먹 칠 */
+
+/* ── 잔여 수정 (2026-12-23, v84) ── */
+/* 비활성 글자: 옅은 먹 칠로 "끝난 칸"임을 보이고, 글자는 진하게 (대비 7 이상) */
+.options .opt:disabled:not(.ok):not(.bad), .tile:disabled { color: rgba(27, 23, 19, .8); background: rgba(27, 23, 19, .06); }
+.match .opt.ok { color: rgba(27, 23, 19, .8); }
+.opt.dropped { color: rgba(27, 23, 19, .6); background: rgba(27, 23, 19, .06); }
+/* 작은 링크: 보이는 글자는 그대로, 누르는 영역만 위아래로 44px 이상 */
+.h2-credit a, .link-btn, .hint-btn { position: relative; }
+.h2-credit a::after, .link-btn.small::after { content: ''; position: absolute; left: -6px; right: -6px; top: 50%; height: 48px; transform: translateY(-50%); }
+.link-btn, .hint-btn { min-height: 44px; display: inline-flex; align-items: center; }
+.h2-credit .cr { display: block; min-height: 44px; line-height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.h2-credit a { padding: 0; margin: 0; display: inline; }
+.h2-credit a::after { height: 44px; }

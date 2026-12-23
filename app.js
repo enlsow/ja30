@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v83';
+const APP_VERSION = 'v84';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1469,14 +1469,17 @@ function renderHome() {
       h('button', { class: 'h2-box', onclick: () => renderAccount() }, auth ? '계정 보기 ›' : '로그인 ›')) : null,
     P21 || testerOn() ? h('div', { class: 'h2-extra' }, h('button', { class: 'h2-box', onclick: () => openSendLog('home') }, '테스트 기록 보내기')) : null,
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
+    // 출처: 한 줄에 하나씩, 줄 높이 44px (작은 링크도 누르기 쉽게, 위아래 링크 누르는 영역이 겹치지 않게)
     h('p', { class: 'h2-credit' },
-      '획순: ',
-      h('a', { href: 'https://kanjivg.tagaini.net', target: '_blank', rel: 'noopener' }, 'KanjiVG'),
-      ' (Ulrich Apel, ',
-      h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
-      ') · 학습 글자 서체: BIZ UD明朝 (Morisawa, ',
-      h('a', { href: 'https://openfontlicense.org', target: '_blank', rel: 'noopener' }, 'SIL OFL 1.1'),
-      `) · 앱 버전 ${APP_VERSION}${testerOn() ? ` · 테스트 참가 ${tester.code}` : ''}`),
+      h('span', { class: 'cr' }, '획순: ',
+        h('a', { href: 'https://kanjivg.tagaini.net', target: '_blank', rel: 'noopener' }, 'KanjiVG'),
+        ' (Ulrich Apel, ',
+        h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
+        ')'),
+      h('span', { class: 'cr' }, '학습 글자 서체: BIZ UD明朝 (Morisawa, ',
+        h('a', { href: 'https://openfontlicense.org', target: '_blank', rel: 'noopener' }, 'SIL OFL 1.1'),
+        ')'),
+      h('span', { class: 'cr' }, `앱 버전 ${APP_VERSION}${testerOn() ? ` · 테스트 참가 ${tester.code}` : ''}`)),
     // 시작 버튼: 화면 맨 아래 고정 (수업 화면의 계속 버튼과 같은 방식). 스크롤해도 늘 눌린다
     mainBtn ? h('div', { class: 'h2-dock' }, mainBtn) : null);
   document.body.classList.add('home2');
@@ -3863,9 +3866,10 @@ async function waitForNewVersion() {
 
 async function boot() {
   takeAuthFromUrl(); // 로그인하고 돌아온 주소면 토큰을 읽고 주소에서 지운다
+  // 첫 순간부터 로딩 표시 (새 버전 확인을 기다리는 동안에도 빈 화면이 아니게, 2026-12-23)
+  if (!document.querySelector('#app .boot-load')) render(h('p', { class: 'muted center boot-load' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), ' 불러오는 중…'));
   await waitForNewVersion();
 
-  render(h('p', { class: 'muted center boot-load' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), ' 불러오는 중…'));
   try {
     stagesCfg = await fetchJson('content/stages.json');
   } catch (e) {

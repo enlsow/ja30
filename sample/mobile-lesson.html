@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>수업 화면 샘플 · 폰 화면 그대로</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  body { margin: 0; padding: 20px; background: var(--paper); color: var(--ink); word-break: keep-all; }
+  h1 { margin: 0; font-size: 22px; }
+  .lead { margin: 6px 0 0; font-size: 15px; max-width: 820px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+  .tabs .h2-box { min-height: 48px; font-size: 15px; }
+  .tabs .h2-box[aria-pressed="true"] { color: var(--paper); }
+  .tabs .h2-box[aria-pressed="true"]::before { background: var(--ink); }
+  .desc { margin: 10px 0 0; font-size: 15px; max-width: 820px; }
+  .row { display: flex; flex-wrap: wrap; gap: 24px; margin-top: 14px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-size: 15px; font-weight: 800; margin-bottom: 6px; }
+  iframe { box-sizing: content-box; display: block; border: 1.5px solid var(--ink); background: var(--paper); }
+  .stat { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; max-width: 390px; }
+  .stat li { padding: 2px 0; }
+  .stat .no { color: var(--red); font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>수업 화면 샘플 — 답을 아래로, 칸 사이를 띄우기</h1>
+<p class="lead">틀은 실제 폰 화면 크기(축소 없음)예요. 위 줄에서 화면 종류를, 아래 줄에서 폰 크기를 고르면 틀 아래 숫자를 다시 재요. 앱은 아직 그대로예요.</p>
+<div class="tabs" id="kinds" role="group" aria-label="화면 종류">
+  <button class="h2-box" data-k="choice">뜻 고르기</button>
+  <button class="h2-box" data-k="kana">글자 고르기</button>
+  <button class="h2-box" data-k="wrong">틀렸을 때</button>
+  <button class="h2-box" data-k="order">순서 맞추기</button>
+  <button class="h2-box" data-k="result">결과 화면</button>
+</div>
+<div class="tabs" id="sizes" role="group" aria-label="폰 크기">
+  <button class="h2-box" data-z="360">작은 폰 360×740</button>
+  <button class="h2-box" data-z="390">일반 폰 390×844</button>
+</div>
+<p class="desc" id="desc"></p>
+<div class="row" id="row"></div>
+<script>
+  const SIZES = { 360: { w: 360, h: 740, sab: 24 }, 390: { w: 390, h: 844, sab: 34 } };
+  const DESC = {
+    choice: '지금: 보기가 화면 위쪽에 붙어 있고 칸 사이가 선 하나(0px). A안: 같은 목록을 아래로 내리고 8px씩 띄움. B안: 아래쪽 2칸 격자(원고지 칸처럼 네모).',
+    kana: '보기가 짧은 일본 글자일 때. B안은 글자를 크게 보여 줄 수 있어요.',
+    wrong: '틀린 답을 고른 뒤. 아래 설명 칸이 올라와도 고른 답과 정답이 보이는지 봐요. A·B안은 설명을 두 줄로 줄였어요("다음 수업에서 한 번 더 나와요"는 결과 화면에서 알려 줘요).',
+    order: '지금: 글자 타일 사이 6px, 화면 가운데. A안: 타일을 아래로 내리고 8px. B안: 3칸 격자, 칸 높이 64px.',
+    result: '결과 화면. 첫 화면에 도장·점수·다음 할 일. "여기까지 / 하루만 더"를 아래 고정 칸으로 옮기고, "다시 하기"는 아래쪽 글자 버튼으로. 2개를 다 한 날은 "진도판으로" 하나만.',
+  };
+  let kind = 'choice', size = '360';
+  const row = document.getElementById('row');
+  function frames() {
+    if (kind === 'result') return [['오늘 하나 더 가능', 'v=r&r=more'], ['오늘 2개 다 함', 'v=r&r=done']];
+    const kk = `k=${kind}`;
+    return [['지금 모습', `v=now&${kk}`], ['A안 · 목록 그대로 아래로', `v=a&${kk}`], ['B안 · 아래 2칸 격자', `v=b&${kk}`]];
+  }
+  function show() {
+    document.querySelectorAll('#kinds .h2-box').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.k === kind)));
+    document.querySelectorAll('#sizes .h2-box').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.z === size)));
+    document.getElementById('desc').textContent = DESC[kind];
+    history.replaceState(null, '', `?k=${kind}&z=${size}`);
+    row.textContent = '';
+    const s = SIZES[size];
+    for (const [name, qs] of frames()) {
+      const f = document.createElement('figure');
+      const fr = Object.assign(document.createElement('iframe'), { width: s.w, height: s.h, title: name });
+      const ul = Object.assign(document.createElement('ul'), { className: 'stat', textContent: '재는 중…' });
+      f.append(Object.assign(document.createElement('figcaption'), { textContent: name }), fr, ul);
+      row.append(f);
+      fr.addEventListener('load', async () => { await fr.contentDocument.fonts.ready; setTimeout(() => measure(fr, ul), 400); });
+      fr.src = `mobile-lesson-screen.html?${qs}&sab=${s.sab}`;
+    }
+  }
+  document.querySelectorAll('#kinds .h2-box').forEach((b) => b.addEventListener('click', () => { kind = b.dataset.k; show(); }));
+  document.querySelectorAll('#sizes .h2-box').forEach((b) => b.addEventListener('click', () => { size = b.dataset.z; show(); }));
+  const p = new URLSearchParams(location.search); kind = p.get('k') || kind; size = p.get('z') || size; show();
+
+  function measure(fr, ul) {
+    ul.textContent = '';
+    const d = fr.contentDocument, w = fr.contentWindow, vh = w.innerHeight;
+    w.scrollTo(0, 0);
+    const li = (t, bad) => { const l = document.createElement('li'); l.textContent = t; if (bad) l.className = 'no'; ul.append(l); };
+    const foot = d.querySelector('.footer'); const ft = foot ? foot.getBoundingClientRect().top : vh;
+    const ans = [...d.querySelectorAll('.options .opt, .pool .tile')];
+    if (ans.length) {
+      const top = Math.min(...ans.map((e) => e.getBoundingClientRect().top)), bot = Math.max(...ans.map((e) => e.getBoundingClientRect().bottom));
+      const lower = top >= vh / 2 - 40;
+      li(`${lower ? '✓' : '✗'} 답 고르는 곳 ${Math.round(top)}~${Math.round(bot)}px (화면 가운데 ${Math.round(vh / 2)}px)`, !lower);
+      li(`${bot <= ft + .5 ? '✓' : '✗'} 아래 고정 칸(${Math.round(ft)}px)에 가리지 않음`, bot > ft + .5);
+      const rs = ans.map((e) => e.getBoundingClientRect()); let mg = 999;
+      for (let i = 0; i < rs.length; i++) for (let j = i + 1; j < rs.length; j++) { const a = rs[i], b = rs[j]; mg = Math.min(mg, Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom)); }
+      li(`${mg >= 7.5 ? '✓' : '✗'} 답 칸 사이 가장 좁은 간격 ${Math.round(mg)}px`, mg < 7.5);
+      const mh = Math.min(...rs.map((r) => r.height)); li(`${mh >= 44 ? '✓' : '✗'} 답 칸 가장 낮은 높이 ${Math.round(mh)}px`, mh < 44);
+    } else {
+      const btns = [...d.querySelectorAll('.footer .btn')].map((b) => b.getBoundingClientRect());
+      const ok = btns.every((r) => r.bottom <= vh && r.height >= 52);
+      li(`${ok ? '✓' : '✗'} 아래 고정 버튼 ${btns.map((r) => `${Math.round(r.top)}~${Math.round(r.bottom)}(${Math.round(r.height)}px)`).join(', ')}`, !ok);
+      const st = d.querySelector('.res-stats').getBoundingClientRect(); const more = d.querySelector('.res-more').getBoundingClientRect();
+      li(`${st.bottom <= ft ? '✓' : '✗'} 점수 칸 ${Math.round(st.top)}~${Math.round(st.bottom)}px 첫 화면 안`, st.bottom > ft);
+      li(`${more.bottom <= ft ? '✓' : '✗'} 다음 할 일 안내 ${Math.round(more.top)}~${Math.round(more.bottom)}px 첫 화면 안`, more.bottom > ft);
+    }
+    li(`전체 길이 ${d.documentElement.scrollHeight}px (화면의 ${(d.documentElement.scrollHeight / vh).toFixed(1)}배)`);
+    const hs = d.documentElement.scrollWidth > w.innerWidth; li(hs ? '✗ 가로 스크롤 생김' : '✓ 가로 스크롤 없음', hs);
+    const small = []; for (const e of d.querySelectorAll('#app *')) { if (!e.offsetParent || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue; const fs = parseFloat(w.getComputedStyle(e).fontSize); if (fs < 13) small.push(`${e.textContent.trim().slice(0, 6)} ${fs}`); }
+    li(small.length ? `✗ 13px보다 작은 글자: ${small.slice(0, 3).join(', ')}` : '✓ 13px보다 작은 글자 없음', small.length);
+    const over = [...d.querySelectorAll('#app button, #app p, #app span, #app h1, #app h2, #app h3')].filter((e) => e.offsetParent && !e.matches('.res-title .num')).filter((e) => { const r = e.getBoundingClientRect(); const rg = d.createRange(); rg.selectNodeContents(e); const t = rg.getBoundingClientRect(); return t.width && (t.right > r.right + 3 || t.left < r.left - 3); }).map((e) => e.textContent.trim().slice(0, 8));
+    li(over.length ? `✗ 칸 밖으로 나간 글자: ${over.slice(0, 3).join(', ')}` : '✓ 칸 밖으로 나간 글자 없음', over.length);
+    const low = [...d.querySelectorAll('#app button:not(:disabled)')].filter((e) => e.offsetParent).map((e) => [e, e.getBoundingClientRect().height]).filter(([, hh]) => hh < 44).map(([e, hh]) => `${e.textContent.trim().slice(0, 6)} ${Math.round(hh)}`);
+    li(low.length ? `✗ 44px보다 낮은 버튼: ${low.slice(0, 3).join(', ')}` : '✓ 누를 곳 모두 44px 이상', low.length);
+  }
+</script>
+</body>
+</html>

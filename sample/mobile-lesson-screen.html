@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>수업 화면 샘플 (폰 화면 하나)</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  /* 샘플 전용. 앱(app.js·style.css)은 바꾸지 않는다. 실제 수업 화면과 같은 칸 이름(class)에 덧씌운다 */
+  body { word-break: keep-all; }
+  #app { padding-bottom: calc(16px + var(--sab, 0px)); }
+  .bar svg { width: 100%; height: 18px; display: block; }
+
+  /* ── A안: 목록은 그대로, 아래로 내리고 칸을 띄운다 ── */
+  .va .hint-wrap { order: 1; }
+  .va .options, .va .pool-wrap { order: 2; margin-top: auto; }
+  .va .options { border: 0; gap: 8px; }
+  .va .options .opt { border: 1.5px solid var(--ink); min-height: 54px; }
+  .va .options .opt:first-child { border-top: 1.5px solid var(--ink); }
+  .va .options .opt.kana { font-size: 1.35rem; }
+  .va .pool { gap: 8px; }
+  .va .pool .tile { min-height: 52px; min-width: 72px; }
+
+  /* ── B안: 아래쪽 2칸 격자 (원고지 칸처럼 네모, 칸 사이 8px) ── */
+  .vb .hint-wrap { order: 1; }
+  .vb .options, .vb .pool-wrap { order: 2; margin-top: auto; }
+  .vb .options { border: 0; gap: 8px; grid-template-columns: 1fr 1fr; }
+  .vb .options .opt { border: 1.5px solid var(--ink); min-height: 76px; padding: 8px 10px; text-align: center; justify-content: center; }
+  .vb .options .opt:first-child { border-top: 1.5px solid var(--ink); }
+  .vb .options .opt.kana { font-size: 1.9rem; padding: 4px; }
+  .vb .options .opt .seal-mark { left: calc(100% - 26px); width: 38px; height: 38px; }
+  .vb .options .opt .again-tag { font-size: 13px; }
+  .vb .pool { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+  .vb .pool .tile { min-height: 64px; border-radius: 0; white-space: nowrap; padding: 4px 2px; font-size: 1.25rem; }
+
+  /* B안: 뜻(한국어)처럼 긴 보기는 2칸에 들어가지 않아 A안처럼 한 줄씩 (짧은 글자 보기만 격자) */
+  .vb .options.long { grid-template-columns: 1fr; }
+  .vb .options.long .opt { min-height: 54px; }
+  .vb .options.long .opt .seal-mark { left: calc(100% - 34px); width: 46px; height: 46px; }
+
+  /* 피드백이 올라와도 고른 답은 보이게: 답 칸이 아래에 있으므로 피드백 칸을 짧게 */
+  .va .feedback p.small, .vb .feedback p.small { display: none; }
+
+  /* ── 결과 화면 샘플: 첫 화면은 도장·점수·다음 할 일 ── */
+  .vr .res-stats { margin-top: 10px; }
+  .vr .res-stats b { font-size: 28px; }
+  .vr .res-stats span { font-size: 13px; }
+  .vr .res-skip { margin: 8px 0 0; font-size: 14px; color: var(--ink-88); }
+  .vr .res-more { margin: 14px 0 0; padding-top: 10px; border-top: 1px solid var(--rule); }
+  .vr .res-more h2 { margin: 0; font-size: 17px; }
+  .vr .res-more p { margin: 4px 0 0; font-size: 14px; }
+  .vr .res-links { display: flex; gap: 8px; margin: 6px 0 4px; }
+  .vr .res-links .link-btn { min-height: 48px; padding: 0 4px; font-size: 15px; }
+  .vr .foot-row .btn { min-height: 60px; padding: 6px 8px; line-height: 1.25; }
+  .vr .foot-row .btn small { display: block; font-size: 13px; font-weight: 600; opacity: .9; white-space: nowrap; }
+</style>
+</head>
+<body>
+<main id="app"></main>
+<script>
+  const q = new URLSearchParams(location.search);
+  const v = q.get('v') || 'a', k = q.get('k') || 'choice', r = q.get('r') || 'more';
+  document.documentElement.style.setProperty('--sab', (q.get('sab') || 0) + 'px');
+  const app = document.getElementById('app');
+  app.className = { a: 'va', b: 'vb', now: 'vnow', r: 'vr' }[v];
+
+  const bar = (n, all) => `<div class="topbar"><button class="close home-btn" aria-label="수업 그만두고 홈으로">‹ 홈</button><div class="bar" role="progressbar" aria-valuenow="${n}" aria-valuemax="${all}"><svg viewBox="0 0 300 18" preserveAspectRatio="none" aria-hidden="true"><path d="M3 9 C 60 7, 140 8, 297 9" stroke="var(--rule)" stroke-width="5" fill="none"/><path d="M3 9 C 30 7, 60 8, ${Math.round(3 + 294 * n / all)} 9" stroke="var(--ink)" stroke-width="5" fill="none"/></svg></div><span class="count strong"><b>${n}</b><small> / ${all}</small></span></div>`;
+  const hint = `<div class="hint-wrap"><div class="hint-steps"></div><button class="hint-btn">힌트 보기</button></div>`;
+  const spk = `<button class="speaker small" aria-label="소리 듣기"><svg viewBox="0 0 24 24" aria-hidden="true" class="spk-ico"><path d="M4 9h4l5-4v14l-5-4H4z"></path><path d="M16 8.5c1.4 1 1.4 6 0 7M18.5 6c2.8 2.2 2.8 9.8 0 12"></path></svg></button>`;
+  const slash = `<svg class="slash-mark" viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="M8 90 C 30 66, 60 36, 92 10 L 95 14 C 64 42, 34 72, 12 94 Z"></path></svg>`;
+
+  let html = '';
+  if (v === 'r') {
+    const more = r === 'more';
+    html = `<div class="result">
+      <div class="res-head"><span class="res-k">2일차 · か행 かきくけこ</span><span class="res-t">12월 23일</span></div>
+      <h1 class="res-title"><span class="num" aria-hidden="true">2</span><span aria-hidden="true">일차 끝</span></h1>
+      <div class="res-stamp"><div class="res-cell" role="img" aria-label="12월 23일 도장"><span class="h2-seal stamp" aria-hidden="true" style="--t:translate(-50%,-50%) translate(2px,0px) rotate(-3deg);--op:.9;transform:var(--t);opacity:.9">23</span></div>
+        <div class="res-word"><span class="ja" lang="ja">がんばったね</span><span class="ko"><b>애썼어요</b>감밧타네</span></div></div>
+      <div class="res-stats"><div><b>5<small> / 6</small></b><span>글자·뜻 문제</span></div><div><b>2<small> / 2</small></b><span>짝 맞추기·순서</span></div><div><b>13<small>초</small></b><span>걸린 시간</span></div></div>
+      <p class="res-skip">틀린 문제 1개는 내일 복습에 나와요. 말하기 2개·쓰기 1개는 다음에 해 봐요.</p>
+      ${more
+        ? `<section class="res-more"><h2>오늘 하나 더 열 수 있어요</h2><p>하루 최대 2개예요. 쉬면 3일차는 내일 새벽 4시에 열려요.</p></section>`
+        : `<section class="res-more"><h2>오늘은 2개 다 했어요</h2><p>4일차는 내일 새벽 4시에 열려요.</p></section>`}
+      <section class="cando"><div class="small muted">오늘 할 수 있게 된 것</div><p class="cando-text">か행 5글자를 읽고, あ행과 구분할 수 있어요</p><div class="small">스스로 확인해 볼까요?</div>
+        <div class="checks" role="group"><button class="check-cell" aria-pressed="false"><span class="sq"></span>해낼 수 있어요</button><button class="check-cell" aria-pressed="false"><span class="sq"></span>조금 더 연습할래요</button></div></section>
+      <section class="res-wrong"><h2>틀린 문제가 1개 있어요 · 다시 볼 문제</h2><ul class="review"><li><div>「か」는 어떻게 읽나요?</div><div class="muted">정답: <b class="jp">카</b></div><div class="tags"><span class="tag">히라가나</span><span class="tag">か행</span></div></li></ul></section>
+      <section class="remind"><h2><i class="m-dot ring" aria-hidden="true"></i>내일 이 시간에 알려 줄까요?</h2><p class="small muted">매일 오후 4:58쯤 "오늘 수업 하나 해요" 알림이 와요. 언제든 끌 수 있어요.</p><div class="stage-btns"><button class="btn secondary">괜찮아요</button><button class="btn">좋아요</button></div></section>
+      <div class="res-links"><button class="link-btn">2일차 다시 하기</button></div>
+      <div class="footer"><div class="foot-row">${more
+        ? `<button class="btn secondary">여기까지<small>진도판으로</small></button><button class="btn">하루만 더<small>3일차 열기 ›</small></button>`
+        : `<button class="btn">진도판으로</button>`}</div></div>
+    </div>`;
+  } else {
+    const n = k === 'order' ? 9 : 4;
+    let body = '';
+    if (k === 'order') {
+      body = `<div class="step-meta small muted">12일차 · 자기소개</div><p class="prompt">'저는 학생입니다'가 되도록 놓으세요</p>
+        <div class="tiles slots" aria-label="내 답"><button class="tile jp">わたしは</button></div>
+        ${hint}<div class="pool-wrap"><div class="tiles pool"><button class="tile jp">です。</button><button class="tile jp" disabled>わたしは</button><button class="tile jp">がくせい</button></div></div>`;
+    } else if (k === 'kana') {
+      body = `<div class="step-meta small muted">2일차 · か행</div><p class="prompt">「키」 소리가 나는 글자는?</p>
+        <div class="options"><button class="opt kana jp">か</button><button class="opt kana jp">き</button><button class="opt kana jp">く</button><button class="opt kana jp">こ</button></div>${hint}`;
+    } else {
+      const wrong = k === 'wrong';
+      const o = wrong
+        ? `<button class="opt ok" disabled>처음 뵙겠습니다<span class="seal-mark" aria-hidden="true"></span></button><button class="opt bad" disabled>잘 부탁합니다${slash}<span class="again-tag" aria-hidden="true">다시 보기</span></button><button class="opt" disabled>안녕히 가세요</button><button class="opt" disabled>또 만나요</button>`
+        : `<button class="opt">처음 뵙겠습니다</button><button class="opt">잘 부탁합니다</button><button class="opt">안녕히 가세요</button><button class="opt">또 만나요</button>`;
+      body = `<div class="step-meta small muted">12일차 · 자기소개</div><p class="prompt">「はじめまして」는 무슨 뜻일까요?</p><button class="reading dim" aria-label="발음 힌트 보기">하지메마시테</button>
+        <div class="options long">${o}</div>${wrong ? '' : hint}`;
+    }
+    const foot = k === 'wrong'
+      ? `<div class="footer"><div><div class="feedback bad" role="status"><span class="fb-mark" aria-hidden="true"><span class="again-box">다시<br>보기</span></span><div><h3>아쉬워요</h3><p>정답: <b class="jp">처음 뵙겠습니다</b></p><p class="small muted">다음 수업에서 한 번 더 나와요.</p></div>${spk}</div></div><button class="btn">계속</button></div>`
+      : k === 'order' ? `<div class="footer"><div></div><button class="btn" disabled>확인</button></div>` : '';
+    html = bar(n, 13) + `<div class="step">${body}</div>` + foot;
+  }
+  app.innerHTML = html;
+  // 지금 모습(vnow)은 앱 스타일 그대로 둔다: 순서 바꾸지 않음
+</script>
+</body>
+</html>

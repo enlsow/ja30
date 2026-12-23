@@ -1324,7 +1324,7 @@ body .h2-board .h2-seal.wide { white-space: pre-line; font-size: 13px; line-heig
 button.reading { min-height: 44px; margin-top: -8px; margin-bottom: -4px; padding: 10px 0; }
 /* 3. 13px 미만 글자 올리기 */
 body .again-tag { font-size: 13px; padding: 1px 6px; }
-body .again-box { font-size: 13px; width: 52px; height: 52px; }
+body .again-box { font-size: 13px; } /* 칸 크기(48px)는 그대로: 도장 자리(fb-mark)와 같은 폭 */
 body .tp-k, body .tw-wait { font-size: 13px; }
 body .res-stats span { font-size: 13px; }
 body .tag, body .badge { font-size: 13px; }

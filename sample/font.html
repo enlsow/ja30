@@ -7,62 +7,67 @@
 <title>학습 글자 서체 비교 샘플</title>
 <link rel="stylesheet" href="motif.css">
 <style>
-  /* 후보 A: Klee One SemiBold (Fontworks, 교과서체·연필 손글씨 계열) / 후보 B: BIZ UDGothic Bold (Morisawa, UD 고딕 계열). 둘 다 가나만 잘라 담음 */
-  @font-face { font-family: "KanaA"; font-weight: 600; src: url("../fonts/klee-one-600.woff2") format("woff2"); font-display: block;
-    /* Klee One은 글자가 아래로 처지고 조금 작게 그려져서, 칸 가운데에 오도록 위아래 여백 값과 크기를 맞춘다 */
-    ascent-override: 100%; descent-override: 29%; size-adjust: 112%; }
-  @font-face { font-family: "KanaB"; font-weight: 700; src: url("../fonts/biz-udgothic-700.woff2") format("woff2"); font-display: block; }
-  .fa { font-family: "KanaA", serif; font-weight: 600; }
-  .fb { font-family: "KanaB", sans-serif; font-weight: 700; }
+  /* 후보 서체 6개 (모두 SIL OFL, 가나만 잘라 담음). 칸 가운데 맞춤은 아래 스크립트가 서체마다 재서 맞춘다 */
+  @font-face { font-family: "F1"; font-weight: 500; src: url("../fonts/noto-sans-jp-500.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "F2"; font-weight: 500; src: url("../fonts/zen-kaku-gothic-500.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "F3"; font-weight: 700; src: url("../fonts/biz-udgothic-700.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "F4"; font-weight: 400; src: url("../fonts/biz-udmincho-400.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "F5"; font-weight: 600; src: url("../fonts/noto-serif-jp-600.woff2") format("woff2"); font-display: block; }
+  @font-face { font-family: "F6"; font-weight: 600; src: url("../fonts/klee-one-600.woff2") format("woff2"); font-display: block; }
 
-  .switch { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px; border: 2px solid var(--ink); }
-  .switch button { min-height: 48px; border: 0; background: none; font-weight: 800; font-size: 15px; cursor: pointer; }
-  .switch button + button { border-left: 2px solid var(--ink); }
-  .switch button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  /* 학습 글자 한 자: 서체마다 잰 값(--sc 크기, --dy 높이)으로 칸 가운데에 같은 크기로 */
+  .g { display: inline-block; font-family: var(--fam); font-weight: var(--wt); font-size: calc(1em * var(--sc, 1)); line-height: 1; transform: translateY(var(--dy, 0)); }
+
+  .picks { display: grid; grid-template-columns: 1fr 1fr; margin-top: 10px; border: 2px solid var(--ink); }
+  .picks button { min-height: 48px; padding: 4px 8px; border: 0; border-top: 1px solid var(--ink-45); background: none; text-align: left; cursor: pointer; line-height: 1.25; }
+  .picks button:nth-child(-n+2) { border-top: 0; }
+  .picks button:nth-child(2n) { border-left: 2px solid var(--ink); }
+  .picks button b { display: block; font-size: 14px; }
+  .picks button small { font-size: 11.5px; color: var(--ink-90); }
+  .picks button[aria-pressed="true"] { background: var(--ink); color: var(--paper); }
+  .picks button[aria-pressed="true"] small { color: rgba(239, 229, 210, .85); }
   .cand { margin: 10px 0 0; font-size: 13.5px; line-height: 1.5; color: var(--ink-90); }
   .cand b { color: var(--ink); }
   h2 { margin: 18px 0 6px; font-size: 17px; }
   .hint { margin: 0 0 6px; font-size: 13px; color: var(--ink-90); }
+  .note { margin: 6px 0 0; font-size: 13px; color: var(--ink-90); }
 
-  /* 홈 큰 글자 칸: 홈과 같은 크기 비율(가로형 카드의 큰 칸) + 십자 보조선 + 아래 글자 띠 */
+  /* 한눈에 비교: 서체마다 한 줄, 헷갈리는 글자 쌍 */
+  .all { width: 100%; border-collapse: collapse; table-layout: fixed; border: 2px solid var(--seal); }
+  .all th { padding: 4px 2px; font-size: 12px; font-weight: 700; color: var(--ink-90); border-bottom: 1px solid var(--seal-55); }
+  .all td { height: 46px; text-align: center; font-size: 26px; border-top: 1px solid var(--seal-55); border-left: 1px solid var(--seal-55); overflow: hidden; }
+  .all td.lab { padding: 2px 5px; word-break: keep-all; overflow-wrap: anywhere; text-align: left; font-size: 11px; font-weight: 700; line-height: 1.25; border-left: 0; }
+  .all tr.on td { background: var(--seal-07); }
+  .all tr.now td:not(.lab) svg { width: 100%; height: 40px; display: block; }
+
+  /* 홈 큰 글자 칸 */
   .card { display: grid; grid-template-columns: min(48vw, 184px) minmax(0, 1fr); border: 2.5px solid var(--seal); }
-  .big { position: relative; aspect-ratio: 1; border-right: 2px solid var(--seal); display: grid; place-items: center; overflow: hidden; }
+  .big { position: relative; aspect-ratio: 1; border-right: 2px solid var(--seal); display: grid; place-items: center; overflow: hidden; font-size: calc(min(48vw, 184px) * .74); }
   .cross::before, .cross::after { content: ''; position: absolute; pointer-events: none; }
   .cross::before { left: 0; right: 0; top: 50%; height: 1.5px; margin-top: -.75px; background: repeating-linear-gradient(90deg, var(--seal-55) 0 6px, transparent 6px 11px); }
   .cross::after { top: 0; bottom: 0; left: 50%; width: 1.5px; margin-left: -.75px; background: repeating-linear-gradient(180deg, var(--seal-55) 0 6px, transparent 6px 11px); }
-  .big .ch { position: relative; z-index: 1; font-size: calc(min(48vw, 184px) * .74); line-height: 1; }
+  .big .g, .qcell .g, .over .g { position: relative; z-index: 1; }
   .big .read { position: absolute; left: 6px; bottom: 4px; z-index: 2; font-size: 12px; font-weight: 600; color: var(--ink-90); }
   .info { padding: 8px 10px; display: flex; flex-direction: column; gap: 3px; }
   .info .lbl { font-size: 12px; font-weight: 800; color: var(--seal); }
   .info .t { font-size: 18px; font-weight: 800; line-height: 1.25; }
-  .info .g { font-size: 13px; }
-  .strip { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(8, 1fr); height: 44px; border-top: 2px solid var(--seal); }
-  .strip span { display: grid; place-items: center; border-left: 1px solid var(--seal-55); font-size: 26px; line-height: 1; }
-  .strip span:first-child { border-left: 0; background: var(--seal); color: var(--paper); }
+  .info .gl { font-size: 13px; }
+  .strip { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(8, 1fr); height: 44px; border-top: 2px solid var(--seal); font-size: 26px; }
+  .strip span.c { display: grid; place-items: center; border-left: 1px solid var(--seal-55); }
+  .strip span.c:first-child { border-left: 0; background: var(--seal); color: var(--paper); }
 
-  /* 선택 문제: 문제 글자 칸 + 보기 4칸 (앱과 같은 배치) */
-  .qcell { position: relative; width: 132px; aspect-ratio: 1; margin: 4px auto 10px; border: 2px solid var(--seal); display: grid; place-items: center; }
-  .qcell .ch { position: relative; z-index: 1; font-size: 98px; line-height: 1; }
+  /* 선택 문제 */
+  .qcell { position: relative; width: 132px; aspect-ratio: 1; margin: 4px auto 10px; border: 2px solid var(--seal); display: grid; place-items: center; font-size: 98px; }
   .opts { display: grid; grid-template-columns: repeat(4, 1fr); border: 2px solid var(--seal); }
-  .opts button { position: relative; min-height: 76px; border: 0; border-left: 1px solid var(--seal-55); background: none; font-size: 40px; line-height: 1; cursor: pointer; display: grid; place-items: center; }
+  .opts button { position: relative; min-height: 76px; border: 0; border-left: 1px solid var(--seal-55); background: none; font-size: 40px; cursor: pointer; display: grid; place-items: center; }
   .opts button:first-child { border-left: 0; }
   .opts button.ok { box-shadow: inset 0 0 0 2.5px var(--ink); }
   .opts button.bad { background: var(--seal-07); }
 
-  /* 헷갈리는 글자 쌍: 지금(붓) / 후보 */
-  .pairs { width: 100%; border-collapse: collapse; border: 2px solid var(--seal); table-layout: fixed; }
-  .pairs th { font-size: 12px; font-weight: 700; padding: 4px 2px; border-bottom: 1px solid var(--seal-55); color: var(--ink-90); }
-  .pairs td { position: relative; height: 50px; border-left: 1px solid var(--seal-55); border-top: 1px solid var(--seal-55); text-align: center; font-size: 27px; line-height: 1; }
-  .pairs td.lab { width: 46px; font-size: 12px; font-weight: 700; line-height: 1.3; color: var(--ink-90); border-left: 0; }
-  .pairs td svg { position: absolute; inset: 5px; width: calc(100% - 10px); height: calc(100% - 10px); }
-  .pairs tr.now td:not(.lab) { background: var(--seal-07); }
-  .note { margin: 6px 0 0; font-size: 13px; color: var(--ink-90); }
-
-  /* 쓰기 본보기: 획순 데이터(KanjiVG)로 그린 선 위에 서체 글자를 겹쳐 모양이 맞는지 본다 */
+  /* 쓰기 본보기와 겹쳐 보기 */
   .over { display: grid; grid-template-columns: repeat(5, 1fr); border: 2px solid var(--seal); }
-  .over div { position: relative; aspect-ratio: 1; border-left: 1px solid var(--seal-55); display: grid; place-items: center; overflow: hidden; }
+  .over div { position: relative; aspect-ratio: 1; border-left: 1px solid var(--seal-55); display: grid; place-items: center; overflow: hidden; font-size: 52px; color: rgba(27, 23, 19, .82); }
   .over div:first-child { border-left: 0; }
-  .over .ch { position: relative; z-index: 1; font-size: 52px; line-height: 1; color: rgba(27, 23, 19, .82); }
   .over svg { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 2; }
 </style>
 </head>
@@ -70,28 +75,27 @@
 <div class="screen">
   <div class="sample-bar">디자인 샘플 · 학습 글자 서체 비교 (앱 화면은 그대로)</div>
   <h1 style="margin:10px 0 0;font-size:22px">학습 글자 서체 고르기</h1>
-  <div class="switch" role="group" aria-label="서체 후보">
-    <button id="bA" aria-pressed="true">A · Klee One</button>
-    <button id="bB" aria-pressed="false">B · BIZ UDゴシック</button>
-  </div>
-  <p class="cand" id="cand"></p>
 
-  <div class="body" id="body">
+  <div class="body">
+    <h2>한눈에 비교</h2>
+    <p class="hint">헷갈리기 쉬운 글자 쌍이에요. 맨 윗줄(지금 앱)과 비교해 보세요. 줄을 누르면 아래 화면이 그 서체로 바뀌어요.</p>
+    <table class="all" id="all"></table>
+
+    <h2>골라서 크게 보기</h2>
+    <div class="picks" id="picks" role="group" aria-label="서체 후보"></div>
+    <p class="cand" id="cand"></p>
+
     <h2>홈 큰 글자</h2>
     <div class="card">
-      <div class="big cross"><span class="ch k">や</span><span class="read">야</span></div>
-      <div class="info"><span class="lbl">6일차 · 오늘 배울 글자</span><span class="t">ま행·や행</span><span class="g">ま행·や행 8글자 읽기</span></div>
-      <div class="strip"><span class="k">ま</span><span class="k">み</span><span class="k">む</span><span class="k">め</span><span class="k">も</span><span class="k">や</span><span class="k">ゆ</span><span class="k">よ</span></div>
+      <div class="big cross"><span class="g">や</span><span class="read">야</span></div>
+      <div class="info"><span class="lbl">6일차 · 오늘 배울 글자</span><span class="t">ま행·や행</span><span class="gl">ま행·や행 8글자 읽기</span></div>
+      <div class="strip" id="strip"></div>
     </div>
 
     <h2>선택 문제</h2>
     <p class="hint">「ぬ」는 어떤 글자일까요? 보기를 눌러 보세요.</p>
-    <div class="qcell cross"><span class="ch k">ぬ</span></div>
+    <div class="qcell cross"><span class="g">ぬ</span></div>
     <div class="opts" id="opts"></div>
-
-    <h2>헷갈리기 쉬운 글자</h2>
-    <table class="pairs" id="pairs"></table>
-    <p class="note">윗줄(붉은 바탕)이 지금 앱의 붓글씨 모양이에요. 아랫줄이 고른 후보예요.</p>
 
     <h2>쓰기 본보기와 겹쳐 보기</h2>
     <div class="over" id="over"></div>
@@ -100,55 +104,88 @@
 </div>
 <script src="motif.js"></script>
 <script>
-  const CANDS = {
-    A: { cls: 'fa', text: '<b>A · Klee One SemiBold</b> (Fontworks): 교과서체에 가까운 연필 손글씨 모양이에요. 획의 시작·끝과 꺾임이 손으로 쓴 모양 그대로라 쓰기 연습 본보기와 가장 비슷해요.' },
-    B: { cls: 'fb', text: '<b>B · BIZ UDゴシック Bold</b> (Morisawa): 읽기 쉬움을 우선한 고딕이에요(UD = 누구나 읽기 쉽게). 획 굵기가 고르고 작은 크기에서도 또렷하지만, 손글씨와는 획 끝 모양이 달라요.' },
-  };
+  // 후보: 정석 고딕 3 · 정석 명조 2 · 교과서체(손글씨) 1
+  const FONTS = [
+    { id: 'F1', wt: 500, name: 'Noto Sans JP', kind: '정석 고딕', text: '<b>Noto Sans JP Medium</b> (Google·Adobe): 일본 앱·웹에서 가장 많이 쓰는 표준 고딕이에요. 글자 모양이 인쇄 글자의 정석이고, 획 굵기가 고르며 화면에서 또렷해요.' },
+    { id: 'F2', wt: 500, name: 'Zen Kaku Gothic New', kind: '정석 고딕', text: '<b>Zen Kaku Gothic New Medium</b>: 단정한 정석 고딕이에요. Noto보다 획이 조금 가늘고 글자 속 공간이 넓어서 가볍게 보여요.' },
+    { id: 'F3', wt: 700, name: 'BIZ UDゴシック', kind: 'UD 고딕', text: '<b>BIZ UDゴシック Bold</b> (Morisawa): 읽기 쉬움을 우선한 고딕이에요. 비슷한 글자의 차이를 크게 만들었지만 획이 굵고 납작해 보일 수 있어요.' },
+    { id: 'F4', wt: 400, name: 'BIZ UD明朝', kind: '정석 명조', text: '<b>BIZ UD明朝</b> (Morisawa): 책·교과서 본문에 쓰는 명조(붓으로 쓴 정석 모양을 인쇄용으로 다듬은 서체)를 읽기 쉽게 만든 것이에요. 획의 시작·끝·꺾임이 정석 그대로 보여서 손으로 쓸 때의 모양과 가까워요.' },
+    { id: 'F5', wt: 600, name: 'Noto Serif JP', kind: '정석 명조', text: '<b>Noto Serif JP SemiBold</b>: 표준 명조예요. 가로는 가늘고 세로는 굵어서 획이 어디서 시작하고 끝나는지 잘 보여요.' },
+    { id: 'F6', wt: 600, name: 'Klee One', kind: '교과서체 계열', text: '<b>Klee One SemiBold</b> (Fontworks): 연필로 쓴 교과서체 느낌이에요. 쓰기 본보기와 가장 비슷하지만 손글씨라 획이 조금 흔들려 보여요.' },
+  ];
   const PAIRS = [['あ', 'お'], ['め', 'ぬ'], ['き', 'さ'], ['は', 'ほ'], ['る', 'ろ']];
-  const OPTS = ['め', 'ぬ', 'あ', 'お'];
-  let curCand = 'A';
+  const SAMPLE = 'あおめぬきさはほるろやまみむもゆよ';
+  const cv = document.createElement('canvas').getContext('2d');
 
-  function setCand(c) {
-    curCand = c;
-    document.getElementById('bA').setAttribute('aria-pressed', String(c === 'A'));
-    document.getElementById('bB').setAttribute('aria-pressed', String(c === 'B'));
-    document.getElementById('cand').innerHTML = CANDS[c].text;
-    document.querySelectorAll('.k, .opts button, .pairs tr.cand td:not(.lab), .over .ch').forEach((e) => { e.classList.remove('fa', 'fb'); e.classList.add(CANDS[c].cls); });
+  // 서체마다 글자 잉크의 평균 높이·중심을 재서, 칸 안에서 같은 크기(글자 크기의 86%)로 가운데 오게 하는 값
+  function fit(f) {
+    let hs = 0, cs = 0;
+    for (const ch of SAMPLE) {
+      cv.font = `${f.wt} 100px ${f.id}`;
+      const m = cv.measureText(ch);
+      const base = (100 - (m.fontBoundingBoxAscent + m.fontBoundingBoxDescent)) / 2 + m.fontBoundingBoxAscent;
+      const top = base - m.actualBoundingBoxAscent, bot = base + m.actualBoundingBoxDescent;
+      hs += bot - top; cs += (top + bot) / 2 - 50;
+    }
+    const h = hs / SAMPLE.length / 100, c = cs / SAMPLE.length / 100;
+    return { sc: (0.86 / h).toFixed(3), dy: `${(-c).toFixed(3)}em` };
   }
-  document.getElementById('bA').onclick = () => setCand('A');
-  document.getElementById('bB').onclick = () => setCand('B');
+  const vars = (el, f) => { el.style.setProperty('--fam', `"${f.id}"`); el.style.setProperty('--wt', f.wt); el.style.setProperty('--sc', f.fit.sc); el.style.setProperty('--dy', f.fit.dy); };
+  const G = (ch) => `<span class="g">${ch}</span>`;
 
-  const opts = document.getElementById('opts');
-  OPTS.forEach((ch) => {
-    const b = document.createElement('button');
-    b.textContent = ch; b.setAttribute('aria-label', ch);
-    b.onclick = () => { opts.querySelectorAll('button').forEach((x) => x.classList.remove('ok', 'bad')); b.classList.add(ch === 'ぬ' ? 'ok' : 'bad'); };
-    opts.append(b);
-  });
+  let curFont = 'F1';
+  function pick(id) {
+    curFont = id;
+    const f = FONTS.find((x) => x.id === id);
+    vars(document.body, f);
+    document.querySelectorAll('#picks button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.id === id)));
+    document.querySelectorAll('#all tr[data-id]').forEach((r) => r.classList.toggle('on', r.dataset.id === id));
+    document.getElementById('cand').innerHTML = f.text;
+  }
 
-  strokesReady.then(() => {
-    const t = document.getElementById('pairs');
-    const head = document.createElement('tr');
-    head.innerHTML = '<th></th>' + PAIRS.map(([a, b]) => `<th colspan="2">${a} / ${b}</th>`).join('');
+  Promise.all([document.fonts.ready, strokesReady, ...FONTS.map((f) => document.fonts.load(`${f.wt} 20px ${f.id}`, SAMPLE))]).then(() => {
+    FONTS.forEach((f) => { f.fit = fit(f); });
+
+    // 한눈에 비교 표
+    const t = document.getElementById('all');
+    t.innerHTML = '<tr><th style="width:84px"></th>' + PAIRS.map(([a, b]) => `<th colspan="2">${a}/${b}</th>`).join('') + '</tr>';
     const now = document.createElement('tr'); now.className = 'now';
-    now.innerHTML = '<td class="lab">지금<br>앱</td>';
-    PAIRS.flat().forEach((ch) => { const td = document.createElement('td'); td.append(glyph(ch, { width: 9, fill: .8 })); now.append(td); }); // 지금 앱 홈의 글자 띠와 같은 굵은 붓 획
-    const cand = document.createElement('tr'); cand.className = 'cand';
-    cand.innerHTML = '<td class="lab">후보</td>' + PAIRS.flat().map((ch) => `<td>${ch}</td>`).join('');
-    t.append(head, now, cand);
+    now.innerHTML = '<td class="lab">지금 앱<br>(굵은 붓 획)</td>';
+    PAIRS.flat().forEach((ch) => { const td = document.createElement('td'); td.append(glyph(ch, { width: 9, fill: .8 })); now.append(td); });
+    t.append(now);
+    FONTS.forEach((f) => {
+      const tr = document.createElement('tr'); tr.dataset.id = f.id; tr.style.cursor = 'pointer';
+      tr.innerHTML = `<td class="lab">${f.name}<br><span style="font-weight:400">${f.kind}</span></td>` + PAIRS.flat().map((ch) => `<td>${G(ch)}</td>`).join('');
+      vars(tr, f);
+      tr.onclick = () => pick(f.id);
+      t.append(tr);
+    });
 
-    // 쓰기 본보기: KanjiVG 획(가는 인주 선)을 서체 글자 위에 겹친다
+    // 고르기 버튼
+    const picks = document.getElementById('picks');
+    FONTS.forEach((f) => {
+      const b = document.createElement('button'); b.dataset.id = f.id;
+      b.innerHTML = `<b>${f.name}</b><small>${f.kind}</small>`;
+      b.onclick = () => pick(f.id);
+      picks.append(b);
+    });
+
+    document.getElementById('strip').innerHTML = [...'まみむめもやゆよ'].map((c) => `<span class="c">${G(c)}</span>`).join('');
+    const opts = document.getElementById('opts');
+    ['め', 'ぬ', 'あ', 'お'].forEach((ch) => {
+      const b = document.createElement('button'); b.innerHTML = G(ch); b.setAttribute('aria-label', ch);
+      b.onclick = () => { opts.querySelectorAll('button').forEach((x) => x.classList.remove('ok', 'bad')); b.classList.add(ch === 'ぬ' ? 'ok' : 'bad'); };
+      opts.append(b);
+    });
     const over = document.getElementById('over');
     ['あ', 'き', 'ぬ', 'ほ', 'る'].forEach((ch) => {
-      const d = document.createElement('div'); d.className = 'cross';
+      const d = document.createElement('div'); d.className = 'cross'; d.innerHTML = G(ch);
       const s = document.createElementNS(NS, 'svg'); s.setAttribute('viewBox', '0 0 109 109'); s.setAttribute('aria-hidden', 'true');
       (STROKES[ch] || []).forEach((p) => { const e = document.createElementNS(NS, 'path'); e.setAttribute('d', p); e.setAttribute('style', 'fill:none;stroke:var(--seal);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round'); s.append(e); });
-      const sp = document.createElement('span'); sp.className = 'ch'; sp.textContent = ch;
-      d.append(sp, s); over.append(d);
+      d.append(s); over.append(d);
     });
-    setCand(curCand);
+    pick(curFont);
   });
-  setCand('A');
 </script>
 </body>
 </html>

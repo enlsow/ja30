@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v94';
+const APP_VERSION = 'v95';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1735,7 +1735,7 @@ function startDay(n, replace) {
     const warmup = dueEntries(n).slice(0, WARMUP_MAX).map((e) => ({ step: e.step, n: e.n, warmup: true, recheck: !!e.recheck }));
     items = [...warmup, ...day.steps.map((s) => ({ step: s, n }))];
   }
-  beginSession({ kind: 'day', day, items, writeStep: WSTEP && WSTEP_DAYS.includes(n) && day.type === 'lesson' && hasNote(n) ? { words: [todayLetter(day)], i: 0, done: 0, today: true, inLesson: true } : null }, replace);
+  beginSession({ kind: 'day', day, items, writeStep: day.type === 'lesson' && hasNote(n) ? { words: [todayLetter(day)], i: 0, done: 0, today: true, inLesson: true } : null }, replace);
 }
 
 // 복습일 (pairs가 있으면): 히라가나 단어 ↔ 뜻 짝 맞추기. per쌍씩 한 문제, repeat번 섞어서 반복.
@@ -2776,7 +2776,7 @@ function finishSession() {
       if (words.length >= WRITE_MAX) break;
     }
     // v93 (샘플 1 승인): 쓸 틀린 단어가 없으면 오늘 글자 중 가장 적게 써 본 것 1개 (같으면 앞 글자)
-    // (수업 안 쓰기 단계 샘플이 있는 수업은 이미 오늘 글자를 썼으므로 넣지 않는다)
+    // (수업 안 쓰기 단계가 있는 수업은 이미 오늘 글자를 썼으므로 넣지 않는다)
     let today = false;
     if (!words.length && !session.writeStep && session.day.type === 'lesson' && hasNote(session.day.n)) {
       words.push(todayLetter(session.day));
@@ -2790,10 +2790,16 @@ function finishSession() {
   renderResult();
 }
 
+// 한 글자면 '글자', 여러 글자면 '단어'
+const unitOf = (w) => ([...w].length > 1 ? '단어' : '글자');
 // 결과 화면 노트 버튼에 보일 글자 5개: 써 본 글자를 먼저 넣고 나머지를 채운 뒤, 원래 순서대로
+// 노트 버튼 이름: 보이는 것이 모두 한 글자면 '글자', 모두 단어면 '단어', 섞이면 '글자·단어'
+const noteUnit = (shown) => (shown.every((w) => [...w].length === 1) ? '글자' : shown.every((w) => [...w].length > 1) ? '단어' : '글자·단어');
 function noteShown(day) {
   const items = noteItems(day);
-  const pick = [...items.filter((w) => writeCount(w)), ...items.filter((w) => !writeCount(w))].slice(0, 5);
+  const order = [...items.filter((w) => writeCount(w)), ...items.filter((w) => !writeCount(w))];
+  let pick = order.slice(0, 5);
+  if (pick.some((w) => [...w].length > 1)) pick = order.slice(0, 3); // 단어가 섞이면 3개까지 (버튼이 넘치지 않게)
   return items.filter((w) => pick.includes(w));
 }
 // 오늘 글자 1개: 그날 글자(한 글자) 중 가장 적게 써 본 것, 같으면 앞 글자. 한 글자가 없는 날은 짧은 단어 중에서
@@ -2804,11 +2810,9 @@ function todayLetter(day) {
   return pool.reduce((a, w) => (writeCount(w) < writeCount(a) ? w : a), pool[0]);
 }
 
-// ───────── 수업 안 쓰기 단계 샘플 (2026-12-23, 테스트 사이트·로컬에서 ?ws 일 때만, 1·3일차) ─────────
+// ───────── 수업 안 쓰기 단계 (v95, 2026-12-23 샘플 승인 → 30일 수업일 전체, 복습일 제외) ─────────
 // 수업 마지막 문제 뒤·맛보기 앞에 오늘 글자 1개 쓰기 (획순 보기 → 따라 쓰기 → 혼자 쓰기, 쓰기 노트와 같은 화면)
 // 점수·복습 목록에는 넣지 않는다. 진행 숫자에는 한 단계로 센다. 건너뛰면 '건너뜀'으로만 센다
-const WSTEP = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('ws');
-const WSTEP_DAYS = [1, 3];
 const stepTotal = () => session.items.length + (session.writeStep ? 1 : 0);
 function afterSteps() {
   const ws = session.writeStep;
@@ -3131,8 +3135,8 @@ function renderWriting(note) {
       : h('div', { class: 'topbar' },
         h('div', { class: 'write-title' }, wr.today ? '오늘 글자 하나 써 봐요' : `틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
         h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
-    h('div', { class: wr && wr.inLesson ? 'step write-step' : 'step' },
-      wr && wr.inLesson ? h('div', { class: 'step-meta small muted write-meta' }, h('span', {}, `${session.day.n}일차 · 오늘 글자 쓰기`), h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')) : null,
+    h('div', { class: 'step write-step' }, // v95: 쓰기 화면은 모두 칸을 아래 버튼 바로 위로
+      wr && wr.inLesson ? h('div', { class: 'step-meta small muted write-meta' }, h('span', {}, `${session.day.n}일차 · 오늘 ${unitOf(wr.words[0])} 쓰기`), h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')) : null,
       pageEl, phaseEl, noteEl, modelBox, pad, (gateMsg = h('p', { class: 'small muted write-gate', role: 'status' }))),
     h('div', { class: 'footer' }, btns));
   page1();
@@ -3306,7 +3310,7 @@ function activityLines() {
   const ws = session.writeStep && session.writeStep.log;
   if (ws && ws.length) {
     const did = ws.filter((x) => x.status === 'match' || x.status === 'self').length;
-    out.push(h('p', { class: 'muted small' }, did ? `오늘 글자 「${ws[0].word}」를 직접 썼어요 · 쓰기 노트에 '씀'으로 남았어요` : `오늘 글자 「${ws[0].word}」 쓰기는 건너뛰었어요`));
+    out.push(h('p', { class: 'muted small' }, did ? `오늘 ${unitOf(ws[0].word)} 「${ws[0].word}」를 직접 썼어요 · 쓰기 노트에 '씀'으로 남았어요` : `오늘 ${unitOf(ws[0].word)} 「${ws[0].word}」 쓰기는 건너뛰었어요`));
   }
   const wl = session.writing && session.writing.log;
   if (wl && wl.length) {
@@ -3400,9 +3404,11 @@ function renderResult() {
   // v90 B안: 아래 고정 칸엔 지금 고를 것만 (하루 더 / 다음 일차 / 재시험 / 진도판). "다시 하기"는 본문 끝 글자 버튼
   const back = (label = '진도판으로') => h('button', { class: 'btn secondary', onclick: () => history.back() }, label);
   // v93: [오늘 글자 쓰기 노트] — 결과 화면을 노트로 바꾸므로 노트에서 '‹'를 누르면 진도판(홈)으로 간다
-  const noteBtn = kind === 'day' && hasNote(day.n)
-    ? h('button', { class: 'btn secondary note-go', onclick: () => { replaceScreen({ screen: 'note', n: day.n }); renderNote(day.n, true); } },
-      h('b', {}, '오늘 글자 쓰기 노트 ›'), h('small', { class: 'jp', lang: 'ja', 'aria-label': `써 본 글자 ${noteItems(day).filter((w) => writeCount(w)).join(' ') || '없음'}` }, noteShown(day).map((w) => h('span', { class: writeCount(w) ? 'w-done' : null }, w))))
+  const shown = kind === 'day' && hasNote(day.n) ? noteShown(day) : [];
+  const multi = shown.some((w) => [...w].length > 1);
+  const noteBtn = shown.length
+    ? h('button', { class: `btn secondary note-go${multi ? ' words' : ''}`, onclick: () => { replaceScreen({ screen: 'note', n: day.n }); renderNote(day.n, true); } },
+      h('b', {}, `오늘 ${noteUnit(shown)} 쓰기 노트 ›`), h('small', { class: 'jp', lang: 'ja', 'aria-label': `써 본 ${noteUnit(shown)} ${noteItems(day).filter((w) => writeCount(w)).join(' ') || '없음'}` }, shown.map((w) => h('span', { class: writeCount(w) ? 'w-done' : null }, w))))
     : null;
   const actions = h('div', { class: 'footer' }, h('div', { class: 'foot-row' },
     moreAct ? moreAct

@@ -1184,3 +1184,57 @@ input::placeholder, textarea::placeholder { color: rgba(27, 23, 19, .62); opacit
 body .options .opt:disabled:not(.ok):not(.bad) { opacity: 1; }
 body .options .opt.dropped { opacity: 1; color: rgba(27, 23, 19, .75); background: rgba(27, 23, 19, .07); }
 body .link-btn, body .hint-btn { min-height: 48px; } /* 앞선 body .link-btn(44px) 규칙보다 우선 */
+
+/* ── 모바일 홈 B안 (2026-12-23 사용자 선택, sample/mobile.html) ──
+   기준 화면 390×844, 360×740. 첫 화면: 제목 한 줄 · 스트릭·복습 한 줄 · 오늘 수업 칸 · 아래 고정 [복습][시작].
+   글자 13px 이상, 누를 곳 44px 이상·사이 8px 이상, 가로 스크롤 없음 */
+html, body { overflow-x: clip; } /* hidden이면 아래 고정(sticky)이 풀린다 */
+/* 줄바꿈 규칙 (홈): 한글은 낱말 단위로 끊고, 칸보다 긴 낱말만 아무 데서나 끊는다. 말줄임(…)으로 자르지 않는다. 일본어는 글자 단위 그대로 */
+body.home2 #app { word-break: keep-all; overflow-wrap: anywhere; }
+body.home2 #app [lang="ja"] { word-break: normal; }
+
+/* 제목 한 줄 + 단계 버튼 */
+.h2-head.m-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.m-top .h2-head-main { min-width: 0; }
+.m-top .h2-title { font-size: clamp(22px, 7vw, 30px); white-space: nowrap; }
+.m-top > .h2-box { flex: none; min-height: 44px; padding: 0 12px; font-size: 14px; }
+
+/* 스트릭·복습 한 줄 (보기만) */
+.h2-status { display: flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; border-bottom: 1px solid var(--rule); }
+.h2-status b { font-size: 17px; }
+.h2-status .fire { width: 12px; height: 12px; border-radius: 50%; background: var(--red); flex: none; }
+.h2-status .fire.off { background: none; border: 1.5px solid var(--ink); }
+.h2-status .sep { width: 1px; align-self: stretch; margin: 10px 2px; background: var(--rule); }
+
+/* 오늘 수업 칸: 큰 글자 칸을 조금 줄여 작은 폰에서도 첫 화면에 */
+.h2-card { grid-template-columns: 26px min(42vw, 160px) minmax(0, 1fr); }
+.h2-big .read { font-size: 14px; }
+.h2-label { font-size: 13px; }
+.h2-goal { font-size: 14px; }
+
+/* 칸 아래 (스크롤하면 보이는 곳) */
+.h2-phrase { margin-top: 12px; }
+.h2-phrase .k { font-size: 13px; }
+.h2-phrase .ko { font-size: 14px; }
+.h2-stage-line { margin: 6px 0 0; font-size: 14px; }
+.h2-promise { font-size: 14px; }
+.h2-c .tg, .h2-c .weak { font-size: 13px; }
+.h2-day .later { font-size: 13px; }
+.h2-key { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 0; font-size: 14px; }
+.h2-key span { display: inline-flex; align-items: center; gap: 6px; }
+.h2-key i { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--rule); }
+.h2-key i.k-done { border: 2px solid var(--red); border-radius: 50%; }
+.h2-key i.k-open { border: 2.5px solid var(--red); }
+.h2-key i.k-lock { background: rgba(27, 23, 19, .075); }
+.h2-key .k-weak { color: var(--red); }
+.h2-credit .cr + .cr { margin-top: 8px; } /* 출처 링크 누르는 영역 사이 8px */
+
+/* 아래 고정 칸: [복습] [시작] 나란히, 56px. 홈 표시줄(안전 영역)만큼 아래 여백은 .h2-dock에 이미 있음 */
+.h2-dock-row.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); gap: 8px; }
+.h2-rv { width: 100%; min-height: 56px; padding: 0 10px; font-size: 16px; flex-direction: column; gap: 0; line-height: 1.2; }
+.h2-rv small { font-size: 13px; font-weight: 400; }
+.h2-dock-row.two .h2-start { padding: 0 12px; }
+/* 시작 버튼 문구가 길면(예: "30일 왕초보 탈출 통과 테스트") 칸 밖으로 넘치지 않고 두 줄로 */
+.h2-start { white-space: normal; text-align: left; line-height: 1.2; }
+.h2-start small { flex: none; white-space: nowrap; }
+.h2-dock-row.two .h2-start { padding: 6px 12px; }

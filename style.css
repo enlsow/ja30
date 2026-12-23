@@ -1161,3 +1161,26 @@ input::placeholder, textarea::placeholder { color: rgba(27, 23, 19, .62); opacit
 .h2-credit .cr { display: block; min-height: 44px; line-height: 44px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .h2-credit a { padding: 0; margin: 0; display: inline; }
 .h2-credit a::after { height: 44px; }
+/* 순서 문제: 이미 고른 타일(아래 은행) — 예전 규칙(.pool .tile:disabled { opacity: .18 })이 이기고 있어서 여기서 덮는다.
+   고른 칸은 옅은 먹 칠 + 점선 테두리로 구분, 글자는 먹 80%로 읽힌다 (v85) */
+.pool .tile:disabled { opacity: 1; color: rgba(27, 23, 19, .8); background: rgba(27, 23, 19, .07); border-style: dashed; }
+/* 힌트로 지운 보기: 같은 기준 (옅은 칠 + 글자 먹 75%) */
+.opt.dropped, .options .opt.dropped:disabled { opacity: 1; color: rgba(27, 23, 19, .75); background: rgba(27, 23, 19, .07); }
+/* 완료 화면 제목: 붓글씨 숫자(1.5배)가 줄 높이 .7이라 위로 삐져나가 윗줄·도장에 가려 보였다.
+   줄 높이를 글자보다 넉넉히 + 위 여백, 제목을 도장보다 위 층에 (도장이 크게 찍혀 내려오는 동안에도 가리지 않게) (v85) */
+.res-title { position: relative; z-index: 3; margin-top: 8px; line-height: 1.3; padding-top: 4px; }
+.res-title .num { line-height: 1; vertical-align: -.06em; }
+@keyframes thump {
+  0% { transform: var(--t) scale(1.5); }
+  55% { transform: var(--t) scale(.94); }
+  75% { transform: var(--t) scale(1.03); }
+  100% { transform: var(--t); }
+}
+/* 작은 링크 누르는 높이: 44px 기준에 여유를 두어 48px (v85) */
+.h2-credit .cr { min-height: 48px; line-height: 48px; }
+.h2-credit a::after { height: 48px; }
+.link-btn, .hint-btn { min-height: 48px; }
+/* 위 두 규칙보다 앞선 "body .options .opt:disabled… { opacity: .55 }"가 이기고 있어서 같은 무게로 덮는다 (v85) */
+body .options .opt:disabled:not(.ok):not(.bad) { opacity: 1; }
+body .options .opt.dropped { opacity: 1; color: rgba(27, 23, 19, .75); background: rgba(27, 23, 19, .07); }
+body .link-btn, body .hint-btn { min-height: 48px; } /* 앞선 body .link-btn(44px) 규칙보다 우선 */

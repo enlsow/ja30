@@ -1357,3 +1357,34 @@ body .step > .step > .pool { display: flex; flex-wrap: wrap; justify-content: ce
 body .pool .tile { flex: 1 1 auto; min-width: 96px; max-width: 100%; font-size: 1.25rem; padding: 4px 10px; white-space: normal; overflow-wrap: anywhere; }
 body .step > .options, body .step > .listen-q > .options, body .step > .step > .pool { margin-bottom: 8px; } /* 아래 고정 칸 선에 붙지 않게 */
 .remind .link-btn.small { margin-top: 8px; min-height: 44px; } /* 알림 카드 "다시 묻지 않기": 위 버튼과 8px */
+
+/* ── v91 수업 화면 마감 (2026-12-23) ── */
+/* 1. 순서 타일: 같은 너비 칸 격자 (남는 칸은 비워 둔다 → 마지막 타일도 같은 크기) */
+body .step > .step > .pool { display: grid; gap: 8px; }
+body .step > .step > .pool.c3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+body .step > .step > .pool.c2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+body .step > .step > .pool.c1 { grid-template-columns: minmax(0, 1fr); }
+body .pool .tile { flex: none; min-width: 0; max-width: none; padding: 4px 6px; }
+/* 2. 짝 맞추기: 아래쪽으로, 칸 사이 8px, 칸마다 먹 테두리 */
+.step:has(> .match) > .hint-wrap { order: 1; }
+.step > .match { order: 2; margin-top: auto; margin-bottom: 8px; }
+body .match { gap: 8px; border: 0; }
+body .match .col { gap: 8px; }
+body .match .col + .col { border-left: 0; }
+body .match .opt, body .match .opt:first-child { border: 1.5px solid var(--ink); height: 60px; }
+/* 4. 보기 문제 채점 설명: 보기 위 빈자리 (힌트 자리). 아래 고정 칸은 계속 버튼만 */
+.step > .fb-in { order: 1; }
+.step > .fb-in:empty { display: none; }
+.fb-in .feedback { margin: 0; padding: 0 0 8px; }
+#app:has(.fb-in .feedback) .hint-wrap { display: none; }
+/* 5. 스스로 확인 두 칸: 8px 띄운 두 칸 */
+body .checks { border: 0; gap: 8px; }
+body .check-cell, body .check-cell + .check-cell { border: 1.5px solid var(--ink); }
+/* 5. 받아쓰기 글자 판: 칸마다 테두리, 사이 8px (자판처럼 눌러 쓰는 칸이라 붙여 두지 않는다) */
+body .kana-pad { gap: 8px; border: 0; }
+body .kana-pad .tile, body .kana-pad .tile:nth-child(5n) { border: 1.5px solid var(--seal-55); min-height: 44px; }
+/* 4. 답하기 전 숨겨 둔 "계속" 버튼도 자리는 차지한다 → 답한 뒤 버튼이 나타나도 아래 고정 칸 높이가 그대로라 보기가 움직이지 않는다 */
+.footer > .btn[hidden] { display: block !important; visibility: hidden; }
+.step:has(.kana-pad), .step:has(.kana-pad) .input-q { gap: 8px; } /* 글자 판이 5줄인 받아쓰기(3일차)도 작은 폰 한 화면에 */
+body .step > .step > .pool.c1 .tile { min-height: 52px; } /* 긴 문장 타일은 한 줄에 하나: 칸이 많아도(7개) 한 화면에 들어오게 52px */
+body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /* 긴 문장 6~7개(지금 콘텐츠엔 없음)도 한 화면에 */

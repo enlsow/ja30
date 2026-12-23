@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v90';
+const APP_VERSION = 'v91';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -156,6 +156,9 @@ function toast(msg) {
     document.body.append(el);
   }
   el.textContent = msg;
+  // v91: 아래 고정 칸(홈 시작 버튼·수업 계속 버튼)이 보이면 그 위 12px에 띄운다 (겹치지 않게)
+  const bars = [...document.querySelectorAll('.h2-dock, .footer')].map((b) => b.getBoundingClientRect()).filter((r) => r.height && r.bottom >= innerHeight - 2 && r.top < innerHeight);
+  el.style.bottom = bars.length ? `${Math.round(innerHeight - Math.min(...bars.map((r) => r.top)) + 12)}px` : '';
   el.classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => el.classList.remove('show'), 2600);
@@ -1903,7 +1906,9 @@ function renderStep() {
   const isLast = session.i === session.items.length - 1;
 
   const action = h('button', { class: 'btn' }, isLast ? '결과 보기' : '계속');
-  const feedbackSlot = h('div');
+  // v91: 보기 문제(고르기·듣고 고르기)는 채점 설명을 보기 위 빈자리(힌트 자리)에 띄운다 → 아래 고정 칸이 커지지 않아 보기가 움직이지 않는다
+  const fbInStep = step.type === 'choice' || step.type === 'listen';
+  const feedbackSlot = h('div', fbInStep ? { class: 'fb-in' } : {});
   let hintEl = null;
   let hinted = false; // 이 문제에서 힌트를 봤는지
   let hintLevel = 0; // P1-5: 몇 단계 힌트까지 봤는지 (0-3)
@@ -2055,8 +2060,9 @@ function renderStep() {
       h('p', { class: 'prompt' }, step.prompt),
       readingEl(item),
       content,
-      hintEl),
-    h('div', { class: 'footer' }, feedbackSlot, action));
+      hintEl,
+      fbInStep ? feedbackSlot : null),
+    h('div', { class: 'footer' }, fbInStep ? h('div') : feedbackSlot, action));
 
   if (step.type === 'listen' || step.type === 'info' || step.type === 'speak' || step.mode === 'dictation') {
     if (step.audio) setTimeout(() => { if (session && session.items[session.i] === item) play(stepSound(step), true); }, 250);
@@ -2475,7 +2481,10 @@ function renderOrder(step, api) {
     api.done(ok, right.join(' '));
   };
   draw();
-  return h('div', { class: 'step' }, slots, h('div', { class: 'tiles pool' }, poolBtns));
+  // v91: 타일은 같은 너비 칸 격자로. 가장 긴 타일 글자 수로 칸 수를 정한다 (4글자 이하 3칸, 7글자 이하 2칸, 그 이상 1칸). 남는 칸은 빈칸
+  const longest = Math.max(...step.items.map((t) => [...t].length));
+  const cols = longest <= 4 ? 3 : longest <= 7 ? 2 : 1;
+  return h('div', { class: 'step' }, slots, h('div', { class: `tiles pool c${cols}` }, poolBtns));
 }
 
 function renderMatch(step, api) {

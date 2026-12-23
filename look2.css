@@ -87,3 +87,62 @@ body.look2 .more-btns .btn { min-height: 48px; margin: 0; font-size: 15px; }
 body.look2 .h2-c.review { background: rgba(27, 23, 19, .045); } /* 복습 줄: 인주 대신 옅은 먹 */
 /* 맞힘 도장(보기 칸): 진하게, 가장자리만 살짝 번지게 */
 body.look2 .seal-mark { opacity: calc(.9 + var(--op, 1) * .1) !important; filter: url(#h2-inkc) !important; border-width: 3.5px; }
+
+/* ───────── 2차 샘플 (2026-12-23): 빨강은 세 곳(도장·오늘 칸·시작 버튼)에만, 누를 곳 위계 ─────────
+   방법: 샘플 화면에서는 --seal(인주)을 먹으로 바꿔 두고, 세 곳에서만 --seal을 진짜 인주로 되돌린다.
+   그래서 제목 밑줄·진행 막대·라벨·틀림 사선·포커스선처럼 인주를 구조 색으로 쓰던 곳은 저절로 먹이 된다. */
+body.look2 {
+  --red: #c9241a;
+  --seal: var(--ink);
+  --seal-07: rgba(27, 23, 19, .05);
+  --ink-88: rgba(27, 23, 19, .94);  /* 날짜·안내·출처 같은 작은 글: 먹에 가깝게 */
+  --muted: rgba(27, 23, 19, .88);
+}
+/* ① 도장 (진도판·완료·맞힘·이번 주 공부한 날 점) */
+body.look2 .h2-seal, body.look2 .seal-mark, body.look2 .h2-dot { --seal: var(--red); }
+/* ② 오늘 칸 (이번 주의 오늘, 진도판에서 오늘 할 수 있는 칸) */
+body.look2 .h2-day.now, body.look2 .h2-c.open { --seal: var(--red); }
+/* ③ 시작 버튼 (홈 시작, 완료 화면의 다음 일차 시작) */
+body.look2 .h2-start:not(:disabled),
+body.look2 .result .footer > .btn:first-child:not(.secondary) { --seal: var(--red); color: #fff; }
+body.look2 .h2-start:not(:disabled)::before,
+body.look2 .result .footer > .btn:first-child:not(.secondary)::before { background: var(--red); border-color: var(--red); }
+body.look2 .result .footer > .btn:first-child:not(.secondary)::after { border-color: rgba(255, 255, 255, .45); }
+body.look2 .h2-start:not(:disabled) { font-weight: 800; }
+
+/* 오늘 글자 띠 첫 칸: 빨강 채움 → 채우지 않음 (누르는 곳이 아니고, 시작 버튼과 겹쳐 보이지 않게). 오늘 첫 글자는 굵은 먹 밑줄로만 */
+body.look2 .h2-strip > span:first-child { background: none; box-shadow: inset 0 -3px 0 var(--ink); }
+body.look2 .h2-strip > span:first-child .kana-glyph { color: var(--ink) !important; }
+
+/* 도장: 진도판 작은 도장도 날짜가 한눈에 (진하기 100%, 숫자 34px) */
+body.look2 .h2-seal { opacity: 1 !important; font-size: 34px; border-width: 4px; }
+body.look2 .h2-big .h2-seal { font-size: 62px; }
+body.look2 .res-cell .h2-seal { font-size: 66px; border-width: 6.5px; }
+body.look2 .seal-mark { opacity: 1 !important; }
+
+/* 진도판 칸 상태: 누르기 전에 구분
+   잠김 = 옅은 먹을 칠한 칸 (아직 쓸 수 없는 원고지 칸), 숫자 흐리게, 누르는 모양 아님
+   내일·쉬는 중 = 종이색 그대로 + 안쪽 먹 점선 테두리 + "내일"/"쉬는 중" 글 (곧 열리는 칸)
+   오늘 = 인주 테두리, 끝낸 칸 = 도장 */
+body.look2 .h2-c.review { background: none; }
+body.look2 .h2-c.locked { background: rgba(27, 23, 19, .075); cursor: default; }
+body.look2 .h2-c.locked .n { color: rgba(27, 23, 19, .68); font-weight: 600; }
+body.look2 .h2-c.locked .tg { color: rgba(27, 23, 19, .6); }
+body.look2 .h2-c.tomorrow::after, body.look2 .h2-c.rest::after { content: ''; position: absolute; inset: 4px; border: 1.5px dashed rgba(27, 23, 19, .55); pointer-events: none; }
+body.look2 .h2-c.tomorrow .tg, body.look2 .h2-c.rest .tg { color: var(--ink); font-weight: 800; }
+body.look2 .h2-c.open::after { border-width: 3px; }
+
+/* 입력·포커스: 빨강 대신 먹 (포커스는 굵은 먹 테두리) */
+body.look2 input.fill { border: 1.5px solid var(--rule); }
+body.look2 input.fill:focus { border-color: var(--ink); box-shadow: inset 0 0 0 1.5px var(--ink); }
+body.look2 .btn:focus-visible, body.look2 .opt:focus-visible, body.look2 .h2-box:focus-visible, body.look2 .h2-c:focus-visible, body.look2 .check-cell:focus-visible { outline: 3px solid var(--ink); }
+
+/* 맞힘: 보기 칸 테두리는 먹, 동그라미 도장만 인주. 틀림: 먹 사선 + 먹 "다시 보기" */
+body.look2 .opt.ok { box-shadow: inset 0 0 0 2.5px var(--ink); }
+body.look2 .again-tag { background: var(--ink); color: var(--paper); }
+
+/* 누르는 것과 안 누르는 것: 링크는 먹 밑줄 글 + 44px 높이, 안 눌리는 큰 글자·글자 띠는 테두리 버튼 모양이 아님 */
+body.look2 .link-btn, body.look2 .hint-btn { color: var(--ink); font-weight: 700; display: inline-flex; align-items: center; min-height: 44px; }
+body.look2 .h2-credit a { padding: 12px 0; }
+body.look2 .h2-login .h2-dot { --seal: var(--ink); } /* 로그인 줄 점은 도장이 아니므로 먹 */
+body.look2 .slash-mark { opacity: .5; } /* 틀린 글자 위 먹 사선: 글자가 가려지지 않게 옅게 */

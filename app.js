@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v93';
+const APP_VERSION = 'v94';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1688,7 +1688,7 @@ function renderNote(n, fromPop) {
     onclick: () => openNoteWrite(n, i),
   },
   h('span', { class: 'jp' }, w),
-  h('span', { class: 'small muted' }, writeCount(w) ? `${writeCount(w)}번` : '아직 안 씀'));
+  h('span', { class: 'small muted' }, writeCount(w) ? `${writeCount(w)}번 씀` : '아직 안 씀'));
   const letters = items.filter((w) => [...w].length === 1);
   const words = items.filter((w) => [...w].length > 1);
   render(
@@ -1735,7 +1735,7 @@ function startDay(n, replace) {
     const warmup = dueEntries(n).slice(0, WARMUP_MAX).map((e) => ({ step: e.step, n: e.n, warmup: true, recheck: !!e.recheck }));
     items = [...warmup, ...day.steps.map((s) => ({ step: s, n }))];
   }
-  beginSession({ kind: 'day', day, items }, replace);
+  beginSession({ kind: 'day', day, items, writeStep: WSTEP && WSTEP_DAYS.includes(n) && day.type === 'lesson' && hasNote(n) ? { words: [todayLetter(day)], i: 0, done: 0, today: true, inLesson: true } : null }, replace);
 }
 
 // 복습일 (pairs가 있으면): 히라가나 단어 ↔ 뜻 짝 맞추기. per쌍씩 한 문제, repeat번 섞어서 반복.
@@ -1903,7 +1903,7 @@ function renderStep() {
   stopAudio();
   const item = session.items[session.i];
   const { step } = item;
-  const isLast = session.i === session.items.length - 1;
+  const isLast = session.i === stepTotal() - 1;
 
   const action = h('button', { class: 'btn' }, isLast ? '결과 보기' : '계속');
   // v91: 보기 문제(고르기·듣고 고르기)는 채점 설명을 보기 위 빈자리(힌트 자리)에 띄운다 → 아래 고정 칸이 커지지 않아 보기가 움직이지 않는다
@@ -1917,7 +1917,7 @@ function renderStep() {
 
   const next = () => {
     session.i++;
-    if (session.i >= session.items.length) finishSession();
+    if (session.i >= session.items.length) afterSteps();
     else renderStep();
   };
   action.onclick = next;
@@ -1967,7 +1967,7 @@ function renderStep() {
     const go = (to) => {
       if (to < 0) return;
       session.i = to;
-      if (to >= session.items.length) finishSession();
+      if (to >= session.items.length) afterSteps();
       else renderStep();
     };
     const ans = answerText(step);
@@ -2043,14 +2043,14 @@ function renderStep() {
     : session.kind === 'practice' ? (session.area ? `${session.area.title} 영역 복습` : '틀린 문제 복습')
       : `${session.day.n}일차 · ${session.day.title}`;
   // 2차 테스트 반영 (2026-12-20): 막대도 숫자와 같은 기준(지금 몇 번째 단계 / 전체) — 마지막 단계에서 가득 찬다
-  const pct = ((session.i + 1) / session.items.length) * 100;
+  const pct = ((session.i + 1) / stepTotal()) * 100;
   render(
     h('div', { class: 'topbar' },
       h('button', { class: 'close home-btn', 'aria-label': session.kind === 'gate' ? '테스트 그만두고 홈으로' : '수업 그만두고 홈으로', onclick: quitLesson }, '‹ 홈'),
-      h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': session.items.length, 'aria-valuenow': session.i + 1 },
+      h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': stepTotal(), 'aria-valuenow': session.i + 1 },
         brushStroke(pct)),
       // 진행 숫자. 전체 수 = 시작할 때 정해진 문제 수 (틀려도 늘지 않음 — 틀린 문제는 다음 복습으로)
-      h('span', { class: 'count strong', 'aria-label': `${session.i + 1}번째 문제, 전체 ${session.items.length}개` }, h('b', {}, String(session.i + 1)), h('small', {}, ` / ${session.items.length}`))),
+      h('span', { class: 'count strong', 'aria-label': `${session.i + 1}번째 문제, 전체 ${stepTotal()}개` }, h('b', {}, String(session.i + 1)), h('small', {}, ` / ${stepTotal()}`))),
     adminBar,
     h('div', { class: 'step' },
       h('div', { class: 'step-meta small muted' },
@@ -2776,10 +2776,10 @@ function finishSession() {
       if (words.length >= WRITE_MAX) break;
     }
     // v93 (샘플 1 승인): 쓸 틀린 단어가 없으면 오늘 글자 중 가장 적게 써 본 것 1개 (같으면 앞 글자)
+    // (수업 안 쓰기 단계 샘플이 있는 수업은 이미 오늘 글자를 썼으므로 넣지 않는다)
     let today = false;
-    if (!words.length && session.day.type === 'lesson' && hasNote(session.day.n)) {
-      const items = noteItems(session.day);
-      words.push(items.reduce((a, w) => (writeCount(w) < writeCount(a) ? w : a), items[0]));
+    if (!words.length && !session.writeStep && session.day.type === 'lesson' && hasNote(session.day.n)) {
+      words.push(todayLetter(session.day));
       today = true;
     }
     if (words.length) {
@@ -2788,6 +2788,32 @@ function finishSession() {
     }
   }
   renderResult();
+}
+
+// 결과 화면 노트 버튼에 보일 글자 5개: 써 본 글자를 먼저 넣고 나머지를 채운 뒤, 원래 순서대로
+function noteShown(day) {
+  const items = noteItems(day);
+  const pick = [...items.filter((w) => writeCount(w)), ...items.filter((w) => !writeCount(w))].slice(0, 5);
+  return items.filter((w) => pick.includes(w));
+}
+// 오늘 글자 1개: 그날 글자(한 글자) 중 가장 적게 써 본 것, 같으면 앞 글자. 한 글자가 없는 날은 짧은 단어 중에서
+function todayLetter(day) {
+  const items = noteItems(day);
+  const singles = items.filter((w) => [...w].length === 1);
+  const pool = singles.length ? singles : items;
+  return pool.reduce((a, w) => (writeCount(w) < writeCount(a) ? w : a), pool[0]);
+}
+
+// ───────── 수업 안 쓰기 단계 샘플 (2026-12-23, 테스트 사이트·로컬에서 ?ws 일 때만, 1·3일차) ─────────
+// 수업 마지막 문제 뒤·맛보기 앞에 오늘 글자 1개 쓰기 (획순 보기 → 따라 쓰기 → 혼자 쓰기, 쓰기 노트와 같은 화면)
+// 점수·복습 목록에는 넣지 않는다. 진행 숫자에는 한 단계로 센다. 건너뛰면 '건너뜀'으로만 센다
+const WSTEP = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('ws');
+const WSTEP_DAYS = [1, 3];
+const stepTotal = () => session.items.length + (session.writeStep ? 1 : 0);
+function afterSteps() {
+  const ws = session.writeStep;
+  if (ws && !ws.shown) { ws.shown = true; session.writing = ws; return renderWriting(); }
+  finishSession();
 }
 
 function svgEl(tag, attrs) {
@@ -3031,11 +3057,11 @@ function renderWriting(note) {
     (wr.log = wr.log || []).push({ word, status });
     logEvent('write_result', { word, status });
     if (status !== 'empty') wr.done++;
-    // v93: 오늘 글자 쓰기는 쓰기 노트 횟수에도 더한다
-    if (wr.today && status !== 'empty') { progress.writes = progress.writes || {}; progress.writes[word] = { count: writeCount(word) + 1, at: new Date().toISOString() }; saveProgress(); }
+    // 수업에서 쓴 글자(오늘 글자·틀린 단어)도 쓰기 노트와 같은 기록(progress.writes)에 더한다 → 노트에 'N번 씀'
+    if (status !== 'empty') { progress.writes = progress.writes || {}; progress.writes[word] = { count: writeCount(word) + 1, at: new Date().toISOString() }; saveProgress(); }
     wr.i++;
     if (wr.i < wr.words.length) renderWriting();
-    else { window.removeEventListener('resize', padResize); padResize = null; renderResult(); }
+    else leave();
   };
   const page1 = () => {
     gateBtn = null; if (gateMsg) gateMsg.textContent = '';
@@ -3082,18 +3108,32 @@ function renderWriting(note) {
       note.next ? btn('다음 글자 ›', '', note.next) : btn('노트로', 'secondary', () => history.back()));
   };
 
+  // 쓰기를 마치거나 건너뛰면: 수업 안 쓰기 단계는 수업 끝 처리(틀린 단어 쓰기 → 맛보기 → 결과)로, 수업 뒤 쓰기는 결과로
+  function leave() {
+    if (padResize) window.removeEventListener('resize', padResize); padResize = null;
+    if (wr.inLesson) { session.writing = null; return finishSession(); }
+    renderResult();
+  }
   const skip = () => {
     for (const w of wr.words.slice(wr.i)) { (wr.log = wr.log || []).push({ word: w, status: 'skipped' }); logEvent('write_result', { word: w, status: 'skipped' }); }
-    if (padResize) window.removeEventListener('resize', padResize); padResize = null; renderResult(); };
+    leave(); };
   render(
     note
       ? h('div', { class: 'topbar' },
         h('button', { class: 'close', 'aria-label': '쓰기 노트로', onclick: () => history.back() }, '‹'),
         h('div', { class: 'write-title' }, note.title))
+      : wr.inLesson
+        // 수업 안 쓰기 단계: 수업과 같은 위 칸 (‹ 홈 · 진행 막대 · 숫자). 건너뛰기는 아래 제목 줄 오른쪽
+        ? h('div', { class: 'topbar' },
+          h('button', { class: 'close home-btn', 'aria-label': '수업 그만두고 홈으로', onclick: quitLesson }, '‹ 홈'),
+          h('div', { class: 'bar', role: 'progressbar', 'aria-label': '진행도', 'aria-valuemin': 0, 'aria-valuemax': stepTotal(), 'aria-valuenow': stepTotal() }, brushStroke(100)),
+          h('span', { class: 'count strong', 'aria-label': `${stepTotal()}번째 단계, 전체 ${stepTotal()}개` }, h('b', {}, String(stepTotal())), h('small', {}, ` / ${stepTotal()}`)))
       : h('div', { class: 'topbar' },
         h('div', { class: 'write-title' }, wr.today ? '오늘 글자 하나 써 봐요' : `틀린 단어 따라 쓰기 · ${wr.i + 1}/${wr.words.length}`),
         h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')),
-    h('div', { class: 'step' }, pageEl, phaseEl, noteEl, modelBox, pad, (gateMsg = h('p', { class: 'small muted write-gate', role: 'status' }))),
+    h('div', { class: wr && wr.inLesson ? 'step write-step' : 'step' },
+      wr && wr.inLesson ? h('div', { class: 'step-meta small muted write-meta' }, h('span', {}, `${session.day.n}일차 · 오늘 글자 쓰기`), h('button', { class: 'link-btn small', onclick: skip }, '건너뛰기 ›')) : null,
+      pageEl, phaseEl, noteEl, modelBox, pad, (gateMsg = h('p', { class: 'small muted write-gate', role: 'status' }))),
     h('div', { class: 'footer' }, btns));
   page1();
 }
@@ -3243,7 +3283,9 @@ function skippedCounts() {
   const wl = (session.writing && !session.writing.today && session.writing.log) || []; // v93: 덤으로 쓰는 오늘 글자는 건너뛰어도 '다음에 해 봐요'에 넣지 않는다
   const sl = session.speakLog || [];
   return {
-    write: wl.filter((x) => x.status === 'skipped' || x.status === 'empty').length,
+    // 건너뛴 수업 안 쓰기 단계도 '쓰기 N개는 다음에 해 봐요'에 센다 (수업 단계이므로 한 것처럼 보이지 않게)
+    write: wl.filter((x) => x.status === 'skipped' || x.status === 'empty').length
+      + ((session.writeStep && session.writeStep.log) || []).filter((x) => x.status === 'skipped' || x.status === 'empty').length,
     speak: sl.filter((x) => x.status === 'skipped' || x.status === 'nomic').length,
   };
 }
@@ -3261,6 +3303,11 @@ function headline(wrongCount) {
 function activityLines() {
   const parts = (pairs) => pairs.filter(([, n]) => n).map(([t, n]) => `${t} ${n}`).join(' · ');
   const out = [];
+  const ws = session.writeStep && session.writeStep.log;
+  if (ws && ws.length) {
+    const did = ws.filter((x) => x.status === 'match' || x.status === 'self').length;
+    out.push(h('p', { class: 'muted small' }, did ? `오늘 글자 「${ws[0].word}」를 직접 썼어요 · 쓰기 노트에 '씀'으로 남았어요` : `오늘 글자 「${ws[0].word}」 쓰기는 건너뛰었어요`));
+  }
   const wl = session.writing && session.writing.log;
   if (wl && wl.length) {
     const c = (s) => wl.filter((x) => x.status === s).length;
@@ -3355,7 +3402,7 @@ function renderResult() {
   // v93: [오늘 글자 쓰기 노트] — 결과 화면을 노트로 바꾸므로 노트에서 '‹'를 누르면 진도판(홈)으로 간다
   const noteBtn = kind === 'day' && hasNote(day.n)
     ? h('button', { class: 'btn secondary note-go', onclick: () => { replaceScreen({ screen: 'note', n: day.n }); renderNote(day.n, true); } },
-      h('b', {}, '오늘 글자 쓰기 노트 ›'), h('small', { class: 'jp', lang: 'ja' }, noteItems(day).slice(0, 5).join(' ')))
+      h('b', {}, '오늘 글자 쓰기 노트 ›'), h('small', { class: 'jp', lang: 'ja', 'aria-label': `써 본 글자 ${noteItems(day).filter((w) => writeCount(w)).join(' ') || '없음'}` }, noteShown(day).map((w) => h('span', { class: writeCount(w) ? 'w-done' : null }, w))))
     : null;
   const actions = h('div', { class: 'footer' }, h('div', { class: 'foot-row' },
     moreAct ? moreAct

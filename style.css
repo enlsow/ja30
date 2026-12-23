@@ -1393,3 +1393,15 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .result .note-go { display: flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; margin: 8px 0; padding: 8px 14px; min-height: 56px; border: 1.5px solid var(--ink); text-align: left; }
 .result .note-go b { font-size: 16px; }
 .result .note-go small { font-size: 18px; font-weight: 600; letter-spacing: .12em; white-space: nowrap; }
+
+/* 수업 안 쓰기 단계 샘플 (2026-12-23, ?ws · 1·3일차)
+   - 제목 줄 오른쪽에 건너뛰기
+   - 본보기·쓰기 칸을 아래 버튼 바로 위로 내려 칸과 버튼 사이 빈 공간을 없앤다 (보기 문제와 같은 '답은 아래' 배치) */
+.write-step .write-meta { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.write-step .write-meta .link-btn { min-height: 44px; padding: 0 2px; }
+.write-step > .write-model:not([hidden]), .write-step > .write-pad:not([hidden]) { margin-top: auto; }
+.write-step > .write-gate { margin: 0; min-height: 1.4em; }
+/* 결과 화면 쓰기 노트 버튼: 써 본 글자는 먹 + 인주 밑줄, 아직 안 쓴 글자는 흐린 먹 */
+.result .note-go small span { color: var(--ink-45); }
+.result .note-go small span.w-done { color: var(--ink); text-decoration: underline 2px var(--seal); text-underline-offset: 5px; }
+.result .note-go small span + span { margin-left: .3em; }

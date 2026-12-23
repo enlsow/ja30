@@ -8,5 +8,7 @@ OFL 전문: https://openfontlicense.org/open-font-license-official-text/
 | `nanum-brush.woff2` | Nanum Brush Script | Copyright (c) 2010 NAVER Corporation | 홈 제목 붓글씨 |
 | `yuji-boku.woff2` | Yuji Boku | Copyright 2021 The Yuji Project Authors | 일본어 한마디, 세로 날짜, 획 데이터가 없는 글자 |
 | `shippori-800.woff2` | Shippori Mincho (ExtraBold) | Copyright 2020 The Shippori Mincho Project Authors | 숫자(명조) |
+| `klee-one-600.woff2` | Klee One (SemiBold) | Copyright 2020 The Klee Project Authors (Fontworks) | 학습 글자 서체 후보 A (샘플, 가나만) |
+| `biz-udgothic-700.woff2` | BIZ UDGothic (Bold) | Copyright 2022 The BIZ UDGothic Project Authors (Morisawa) | 학습 글자 서체 후보 B (샘플, 가나만) |
 
 받은 곳: Google Fonts (`text=` 로 필요한 글자만 받음). 글자를 더 쓰게 되면 같은 방법으로 다시 받는다.

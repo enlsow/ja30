@@ -17,7 +17,7 @@
   figure { margin: 0; }
   figcaption { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
   /* 폰 테두리: 화면 크기 그대로(축소 없음). 첫 화면 경계를 먹선으로 */
-  iframe { display: block; border: 1.5px solid var(--ink); background: var(--paper); }
+  iframe { box-sizing: content-box; display: block; border: 1.5px solid var(--ink); background: var(--paper); }
   .stat { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; max-width: 390px; }
   .stat li { padding: 2px 0; }
   .stat .no { color: var(--red); font-weight: 700; }

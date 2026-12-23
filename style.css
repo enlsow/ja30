@@ -1238,3 +1238,81 @@ body.home2 #app [lang="ja"] { word-break: normal; }
 .h2-start { white-space: normal; text-align: left; line-height: 1.2; }
 .h2-start small { flex: none; white-space: nowrap; }
 .h2-dock-row.two .h2-start { padding: 6px 12px; }
+
+/* ── 홈 샘플 2차 적용 (2026-12-23 사용자 승인, sample/mobile2.html) ──
+   수업 카드가 주인공: 일차·약 N분(18px) → 주제(26~32px, 가장 큼) → 작은 원고지 칸 + 목표 → 오늘 글자 띠 */
+.m-top > .h2-box { min-height: 48px; min-width: 64px; font-size: 15px; }
+.h2-status { margin-top: 4px; border-top: 1px solid var(--rule); }
+.h2-lc { position: relative; margin-top: 12px; border: 1.5px solid var(--ink); }
+.h2-lc .meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 12px 0; }
+.h2-lc .day { font-size: 18px; font-weight: 800; }
+.h2-lc .num { font-family: var(--mincho); font-size: 26px; margin-right: 1px; }
+.h2-lc .min { font-size: 18px; font-weight: 800; white-space: nowrap; }
+.h2-lc .topic { margin: 2px 12px 0; font-size: clamp(26px, 8.4vw, 32px); font-weight: 800; line-height: 1.2; letter-spacing: -.5px; }
+.h2-lc .row { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px 12px; }
+.h2-lc .row.no-cell { grid-template-columns: 1fr; }
+.h2-lc .cell { position: relative; width: 60px; height: 60px; border: 1px solid var(--rule); display: grid; place-items: center; }
+.h2-lc .cell::before, .h2-lc .cell::after { content: ''; position: absolute; }
+.h2-lc .cell::before { left: 0; right: 0; top: 50%; border-top: 1px dashed var(--hair); }
+.h2-lc .cell::after { top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--hair); }
+.h2-lc .cell span { position: relative; z-index: 1; font-family: "LearnKana", "JaKana", serif; font-weight: 700; font-size: 42px; line-height: 1; }
+.h2-lc .goal { margin: 0; font-size: 15px; line-height: 1.45; }
+.h2-lc .goal .rd { display: block; font-size: 14px; }
+.h2-lc .strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 48px; border-top: 1px solid var(--rule); }
+.h2-lc .strip span { display: grid; place-items: center; min-width: 0; border-left: 1px solid var(--hair); font-family: "LearnKana", "JaKana", serif; font-weight: 700; font-size: 26px; }
+.h2-lc .strip span.word { font-size: 15px; }
+.h2-lc .strip span:first-child { border-left: 0; }
+
+/* 오늘 완료 카드: 큰 '오늘 끝' 도장 + 끝낸 일차·주제가 주인공, 다음 예고는 아래 작게 */
+.h2-lc.today-done .done-row { display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 12px; align-items: center; padding: 12px; }
+.h2-lc .done-seal { position: relative; width: 104px; height: 104px; }
+.h2-lc .done-seal .h2-seal { width: 100%; font-size: 52px; border-width: 6px; animation: thump .55s .15s cubic-bezier(.2, .9, .3, 1.2) both; }
+.h2-lc .done-seal .h2-seal::before { inset: 6px; border-width: 2px; }
+.h2-lc .kicker { margin: 0; font-size: 18px; font-weight: 800; color: var(--red); }
+.h2-lc.today-done .topic { margin: 2px 0 0; font-size: clamp(24px, 7.6vw, 30px); }
+.h2-lc.today-done .topic .num { font-size: 1.05em; }
+.h2-lc .when { margin: 4px 0 0; font-size: 14px; }
+.h2-lc .next { margin: 0; padding: 10px 12px; border-top: 1px solid var(--rule); font-size: 15px; line-height: 1.4; }
+@media (prefers-reduced-motion: reduce) { .h2-lc .done-seal .h2-seal { animation: none; } }
+
+/* 한마디: 작게 한 줄 */
+.h2-phrase { flex-wrap: nowrap; overflow: hidden; margin-top: 10px; white-space: nowrap; }
+.h2-phrase .ja { font-size: 17px; }
+
+/* 아래 고정 칸: 오늘 완료면 [다음 일차(작게)] [복습 N개 풀기(먹색, 넓게)] */
+.h2-later { width: 100%; min-height: 56px; flex-direction: column; gap: 0; padding: 0 8px; font-size: 16px; line-height: 1.2; }
+.h2-later small { font-size: 13px; font-weight: 400; }
+.h2-later.wait { color: rgba(27, 23, 19, .75); cursor: default; }
+.h2-later.wait::before { border: 1.5px dashed var(--rule); filter: none; }
+.h2-rv-main { width: 100%; min-height: 56px; justify-content: space-between; padding: 6px 14px; font-size: 18px; font-weight: 800; white-space: normal; text-align: left; line-height: 1.2; }
+.h2-rv-main small { flex: none; font-size: 14px; font-weight: 400; }
+.h2-dock-row:not(.two) .h2-later { flex-direction: row; gap: 8px; font-size: 17px; }
+.h2-dock-row:not(.two) .h2-later small { font-size: 15px; }
+
+/* 진도판 칸: 번호(왼쪽 위) · 도장(오른쪽 위, 날짜) · 주제(아래, 14px) */
+.h2-c .tp { position: absolute; left: 5px; right: 4px; bottom: 4px; z-index: 2; font-size: 14px; font-weight: 700; line-height: 1.15; text-align: left; color: var(--ink); overflow-wrap: anywhere; }
+body .h2-c.locked .tp { color: rgba(27, 23, 19, .72); font-weight: 600; }
+.h2-c.open .tp { color: var(--red); }
+.h2-c .tg { left: auto; right: 4px; top: 3px; bottom: auto; font-size: 13px; }
+.h2-c .weak { right: auto; left: 26px; top: 3px; font-size: 13px; }
+.h2-c .self { top: 24px; bottom: auto; font-size: 14px; }
+.h2-c .self.more { top: 28px; bottom: auto; }
+body .h2-board .h2-seal { left: calc(100% - 22px); top: 22px; width: 38px; font-size: 18px; border-width: 2.5px; }
+body .h2-board .h2-seal::before { inset: 2.5px; border-width: 1px; }
+body .h2-board .h2-seal.wide { font-size: 13px; letter-spacing: -.5px; }
+/* 내일 열릴 칸 (오늘 칸 다음 / 쉬는 중 / 오늘 다 함): 모두 같은 점선 */
+body .h2-c.next-up::after { content: ''; position: absolute; inset: 4px; border: 1.5px dashed rgba(27, 23, 19, .55); pointer-events: none; }
+body .h2-c.next-up { background: none; }
+body .h2-c.next-up .tp { color: var(--ink); font-weight: 700; }
+.h2-key i.k-tmr { border: 1.5px dashed rgba(27, 23, 19, .55); }
+
+/* 로그인 칸: 버튼 48px */
+.h2-login .h2-box { min-height: 48px; }
+.h2-login p { font-size: 15px; }
+.h2-login p small { font-size: 14px; }
+/* 진도판 주제는 한 줄로 (도장과 겹치지 않게): 칸 안쪽 폭을 넓히고 자간만 살짝 좁힘. 도장은 36px */
+.h2-c .tp { left: 4px; right: 2px; letter-spacing: -.6px; white-space: nowrap; }
+body .h2-board .h2-seal { left: calc(100% - 21px); top: 21px; width: 36px; font-size: 17px; }
+body .h2-board .h2-seal { left: calc(100% - 20px); top: 20px; width: 34px; font-size: 17px; } .h2-c .tp { bottom: 3px; line-height: 1.1; }
+body .h2-board .h2-seal.wide { white-space: pre-line; font-size: 13px; line-height: 1; letter-spacing: -.5px; } /* 달이 바뀌는 첫 도장: "12월" 위, 날짜 아래 두 줄 */
+.done-panel .done-date { font-size: 14px; font-weight: 400; }

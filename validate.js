@@ -36,7 +36,7 @@ const FIELDS = {
   course: ['id', 'title', 'version', 'rules', 'days'],
   rules: ['dailyNewDays', 'dayStartsAt'],
   dayRef: ['n', 'file'],
-  day: ['n', 'title', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'taster', 'steps', 'review'],
+  day: ['n', 'title', 'topic', 'goal', 'canDo', 'canDoReview', 'type', 'access', 'status', 'hint', 'estMinutes', 'words', 'taster', 'steps', 'review'],
   taster: ['words', 'greeting', 'situation'],
   review: ['from', 'to', 'count', 'pairs', 'per', 'repeat'],
   step: ['id', 'type', 'mode', 'write', 'prompt', 'reading', 'items', 'answer', 'romaji', 'pad', 'say', 'audio', 'audioMode', 'hint', 'explanation', 'tags', 'extra'],
@@ -258,6 +258,8 @@ function validateDay(day, opts, report) {
   if (!isInt(day.n) || day.n < 1) r.err(`${base}.n`, 'n은 1 이상의 정수여야 합니다');
   else if (opts.expectN && day.n !== opts.expectN) r.err(`${base}.n`, `n이 ${opts.expectN}이어야 합니다 (목차 순서와 다름, 현재 ${day.n})`);
   if (!isStr(day.title)) r.err(`${base}.title`, 'title이 비어 있습니다');
+  // topic: 홈 진도판 칸에 보이는 짧은 주제 (2026-12-23). 칸 폭에 맞게 6글자까지
+  if (day.topic !== undefined) { if (!isStr(day.topic)) r.err(`${base}.topic`, 'topic은 비어 있지 않은 글자여야 합니다'); else if ([...day.topic].length > 6) r.warn(`${base}.topic`, `topic이 깁니다 (${[...day.topic].length}글자, 6글자까지 칸에 들어가요)`); }
   if (!isStr(day.goal)) r.err(`${base}.goal`, 'goal이 비어 있습니다');
   // 오늘 할 수 있게 된 것 (일차 끝 완료 화면에 크게 보여 줌). 한 줄 한국어. canDoReview: 일본어 표현이 있어 검수가 필요함
   if (day.canDo === undefined) r.warn(`${base}.canDo`, "canDo(오늘 할 수 있게 된 것)가 없습니다 — 완료 화면에 '할 수 있게 된 것'이 안 보입니다");

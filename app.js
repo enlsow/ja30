@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v86';
+const APP_VERSION = 'v87';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1299,14 +1299,14 @@ function dayFocus(day) {
 }
 
 // 도장 하나: 날짜(일)만. n으로 기울기·위치·진하기·번짐을 정해 칸마다 다르게 (같은 칸은 늘 같은 모양)
-function sealEl(ds, n, extraClass) {
+function sealEl(ds, n, extraClass, label) { // label: 글자를 바꿀 때 (진도판에서 달이 바뀌는 첫 도장 "12·20")
   const tilt = [-9, 5, -3, 11, -6, 2, -12, 7][n % 8];
   const ink = [.97, .8, .9, .74, .93, .85][n % 6];
   const d = ymdDate(ds);
   return h('span', {
     class: `h2-seal${extraClass ? ` ${extraClass}` : ''}`, 'aria-hidden': 'true',
     style: `--t:translate(-50%,-50%) translate(${(n * 7) % 5 - 2}px,${(n * 3) % 5 - 2}px) rotate(${tilt}deg);--op:${ink};transform:var(--t);opacity:${ink};filter:url(#h2-ink${(n % 3) + 1})`,
-  }, d.getDate());
+  }, label || d.getDate());
 }
 
 function renderHome() {
@@ -1336,7 +1336,6 @@ function renderHome() {
       h('svg', {})),
     h('button', { class: 'h2-box', 'aria-label': `${stageLabel} · 단계 보기`, onclick: () => renderStages() }, '단계 ›'));
   const phrase = h('p', { class: 'h2-phrase' }, h('span', { class: 'k' }, '한마디'), h('span', { class: 'ja', lang: 'ja' }, pja), h('span', { class: 'ko' }, pko));
-  const stageLine = h('p', { class: 'h2-stage-line' }, stageLabel);
   // 제목 붓 밑줄 (h()는 SVG를 못 만들어서 따로)
   const line = document.createElementNS(NS_SVG, 'svg');
   line.setAttribute('class', 'h2-brush-line'); line.setAttribute('viewBox', '0 0 300 14'); line.setAttribute('preserveAspectRatio', 'none'); line.setAttribute('aria-hidden', 'true');
@@ -1347,6 +1346,7 @@ function renderHome() {
   let hero;
   let mainBtn = null;
   let mainIsPractice = false; // 다 끝낸 뒤 시작 버튼이 곧 복습이면 복습 버튼을 따로 두지 않는다
+  let laterBtn = null; // 오늘 완료일 때 다음 일차 버튼 (rest: 지금 열기 / tomorrow: 내일 열려요, 비활성)
   if (!nextN) {
     // 다 끝냄: 큰 칸에 마지막 일차를 끝낸 날짜 도장
     const lastDs = studyDate(progress.completed[days.length].firstAt || progress.completed[days.length].at);
@@ -1371,24 +1371,15 @@ function renderHome() {
             h('p', { class: 'h2-goal' }, '이 일차를 불러오지 못했어요. 다시 시도해 주세요.'))));
       mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: () => retryDay(nextN) }, '다시 불러오기', h('small', {}, '›'));
     } else {
-      const f = dayFocus(day);
-      const kind = f ? f.label : '오늘의 수업';
-      const info = (labelTxt, goal) => h('div', { class: 'h2-info' },
-        h('div', { class: 'h2-label' }, labelTxt),
-        h('p', { class: 'h2-lesson' }, day.title),
-        day.type === 'review' ? h('p', { class: 'h2-tagline' }, '복습일') : null,
-        h('p', { class: 'h2-goal' }, goal));
+      // 홈 샘플 2차 (2026-12-23 사용자 승인): 일차·주제·약 N분이 주인공, 큰 글자는 작은 원고지 칸
       if (status === 'open') {
-        hero = h('section', {}, letterCard(day, f, info(`${nextN}일차 · ${kind}`, day.goal)));
-        mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: () => startDay(nextN) }, `${nextN}일차 시작하기`, h('small', {}, `${day.estMinutes}분쯤 ›`));
-      } else if (status === 'rest') {
-        hero = h('section', {},
-          letterCard(day, f, info(`다음 수업 · ${nextN}일차`, `오늘 하루도 성공이에요. ${nextN}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`), { dim: true }));
-        mainBtn = h('button', { class: 'h2-box h2-start', onclick: () => askOneMore(nextN) }, `${nextN}일차 지금 열기`, h('small', {}, '›'));
+        hero = lessonCard(day);
+        mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: () => startDay(nextN) }, `${nextN}일차 시작하기`, h('small', {}, `약 ${day.estMinutes}분 ›`));
       } else {
-        hero = h('section', {},
-          letterCard(day, f, info(`다음 수업 · ${nextN}일차`, `오늘은 ${rules().dailyNewDays}개를 다 했어요. 내일 새벽 ${rules().dayStartsAt}시에 열려요.`), { dim: true }));
-        mainBtn = h('button', { class: 'h2-box solid h2-start', disabled: true }, '내일 열려요');
+        // 오늘 완료 (rest: 하루 더 열 수 있음 / tomorrow: 오늘 최대 개수를 채움): '오늘 끝' 도장이 주인공, 내일 예고는 아래 작게
+        hero = doneTodayCard(day);
+        if (status === 'rest') { laterBtn = h('button', { class: 'h2-box h2-later', onclick: () => askOneMore(nextN) }, `${nextN}일차`, h('small', {}, '지금 열기 ›')); }
+        else laterBtn = h('button', { class: 'h2-box h2-later wait', disabled: true }, `${nextN}일차`, h('small', {}, '내일 열려요'));
       }
     }
   }
@@ -1422,26 +1413,34 @@ function renderHome() {
     h('span', { 'aria-hidden': 'true' }, suggest ? ['복습 먼저 해볼까요? ', h('b', {}, String(reviewCount)), '개']
       : reviewCount ? ['복습 ', h('b', {}, String(reviewCount)), '개 남았어요'] : '복습할 문제 없어요'));
   // 정답률이 낮아 복습을 권할 때는 복습 버튼을 먹색으로 채워 눈에 띄게 (시작 버튼은 인주 빨강 그대로)
+  // 오늘 완료면 복습이 주 행동(먹색 채움, 넓게), 아니면 시작 버튼 옆에 작게
   const reviewBtn = reviewCount && !mainIsPractice
-    ? h('button', { class: `h2-box h2-rv${suggest ? ' solid' : ''}`, 'aria-label': `복습 ${reviewCount}개 풀기`, onclick: startPractice }, '복습', h('small', {}, `${reviewCount}개`)) : null;
+    ? (laterBtn
+      ? h('button', { class: 'h2-box solid h2-rv-main', onclick: startPractice }, `복습 ${reviewCount}개 풀기`, h('small', {}, '›'))
+      : h('button', { class: `h2-box h2-rv${suggest ? ' solid' : ''}`, 'aria-label': `복습 ${reviewCount}개 풀기`, onclick: startPractice }, '복습', h('small', {}, `${reviewCount}개`))) : null;
+  const dockKids = laterBtn ? [laterBtn, reviewBtn] : [reviewBtn, mainBtn];
 
   // ── 30일 진도판 ──
   const weak = weakByDay();
+  // 도장 글자는 날짜(일)만 (달은 되풀이하지 않는다). 전체 날짜는 칸의 음성 안내 이름과 끝낸 일차 칸을 눌렀을 때 나온다
   const cells = days.map((d) => {
     const st = dayStatus(d.n);
+    // 하루 하나씩이면 내일 열릴 칸 (오늘 칸 바로 다음): 잠긴 칸과 구분해 점선으로. 누르면 잠긴 칸과 같이 동작
+    const nextUp = st === 'locked' && status === 'open' && d.n === nextN + 1;
     const wk = (weak.get(d.n) || 0) >= WEAK_MIN ? weak.get(d.n) : 0;
     const rec = progress.completed[d.n];
     const label = { done: '완료', open: '오늘 가능', rest: '쉬는 중 (누르면 하루 더)', tomorrow: '내일 열림', locked: '잠김', unavailable: '준비 중 (눌러서 다시 불러오기)' }[st];
     const doneDs = st === 'done' && rec ? studyDate(rec.firstAt || rec.at) : null; // 그 일차를 처음 끝낸 날
-    const tag = { open: '오늘', rest: '쉬는 중', tomorrow: '내일', unavailable: '다시' }[st] || (d.type === 'review' ? '복습' : null);
+    const tag = nextUp ? '내일' : { open: '오늘', rest: '내일', tomorrow: '내일', unavailable: '다시' }[st] || null;
     return h('button', {
-      class: `h2-c ${st}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
-      'aria-label': `${d.n}일차 ${d.title} · ${label}${doneDs ? ` · ${ymdDate(doneDs).getMonth() + 1}월 ${ymdDate(doneDs).getDate()}일` : ''}${st === 'done' && rec.self ? (rec.self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 복습할 문제 ${wk}개` : ''}`,
+      class: `h2-c ${st}${nextUp ? ' next-up' : ''}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
+      'aria-label': `${d.n}일차 ${d.title} · ${nextUp ? '내일 열림 (오늘 수업을 끝내면)' : label}${doneDs ? ` · ${ymdDate(doneDs).getMonth() + 1}월 ${ymdDate(doneDs).getDate()}일` : ''}${st === 'done' && rec.self ? (rec.self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 복습할 문제 ${wk}개` : ''}`,
       onclick: () => onCellClick(d.n, st),
     },
     h('span', { class: 'n' }, d.n),
     doneDs ? sealEl(doneDs, d.n) : null,
-    tag ? h('span', { class: 'tg' }, tag) : null,
+    tag ? h('span', { class: 'tg', 'aria-hidden': 'true' }, tag) : null,
+    h('span', { class: 'tp', 'aria-hidden': 'true' }, d.topic || d.title),
     wk ? h('span', { class: 'weak', 'aria-hidden': 'true' }, `•${wk}`) : null,
     st === 'done' && rec.self === 'can' ? h('span', { class: 'self', 'aria-hidden': 'true' }, '✓') : null,
     st === 'done' && rec.self === 'more' ? h('span', { class: 'self more', 'aria-hidden': 'true' }) : null);
@@ -1452,8 +1451,6 @@ function renderHome() {
     statusLine,
     hero,
     phrase,
-    stageLine,
-    h('p', { class: 'h2-promise' }, PROMISE),
     h('div', { class: 'h2-rule' }),
     weekSec,
     h('div', { class: 'h2-board-head' }, h('h2', {}, `${days.length}일 진도판`), h('span', { class: 'h2-count', 'aria-label': `${days.length}일 중 ${doneCount}일 완료` }, h('b', {}, String(doneCount)), ` / ${days.length}`)),
@@ -1461,14 +1458,15 @@ function renderHome() {
     donePanel(),
     // 진도판 보는 법: 긴 설명문 대신 작은 견본 + 짧은 이름표 (14px 먹색)
     h('p', { class: 'h2-key' },
-      h('span', {}, h('i', { class: 'k-done' }), '끝낸 날짜 도장'),
+      h('span', {}, h('i', { class: 'k-done' }), '끝낸 날 도장 (숫자는 날짜)'),
       h('span', {}, h('i', { class: 'k-open' }), '오늘'),
+      h('span', {}, h('i', { class: 'k-tmr' }), '내일'),
       h('span', {}, h('i', { class: 'k-lock' }), '아직'),
-      h('span', {}, '다섯째 줄은 복습'),
       [...weak.values()].some((c) => c >= WEAK_MIN) ? h('span', {}, h('b', { class: 'k-weak' }, '•숫자'), ' 복습할 문제 수') : null),
     ACCOUNT_ON ? h('div', { class: 'h2-login' },
       h('i', { class: 'h2-dot', style: 'filter:url(#h2-ink2);opacity:.9' }),
-      h('p', {}, auth ? '진도를 계정에 저장하는 중' : '진도를 계정에 저장해 두기', h('small', {}, '휴대폰을 바꿔도 이어서 할 수 있어요')),
+      auth ? h('p', {}, '진도를 계정에 저장하는 중', h('small', {}, '휴대폰을 바꿔도 이어서 할 수 있어요'))
+        : h('p', {}, '로그인 없이도 공부할 수 있어요', h('small', {}, '로그인하면 휴대폰을 바꿔도 진도가 이어져요')),
       h('button', { class: 'h2-box', onclick: () => renderAccount() }, auth ? '계정 보기 ›' : '로그인 ›')) : null,
     P21 || testerOn() ? h('div', { class: 'h2-extra' }, h('button', { class: 'h2-box', onclick: () => openSendLog('home') }, '테스트 기록 보내기')) : null,
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
@@ -1484,7 +1482,7 @@ function renderHome() {
         ')'),
       h('span', { class: 'cr' }, `앱 버전 ${APP_VERSION}${testerOn() ? ` · 테스트 참가 ${tester.code}` : ''}`)),
     // 시작 버튼: 화면 맨 아래 고정 (수업 화면의 계속 버튼과 같은 방식). 스크롤해도 늘 눌린다
-    mainBtn || reviewBtn ? h('div', { class: 'h2-dock' }, h('div', { class: `h2-dock-row${mainBtn && reviewBtn ? ' two' : ''}` }, reviewBtn, mainBtn)) : null);
+    dockKids.some(Boolean) ? h('div', { class: 'h2-dock' }, h('div', { class: `h2-dock-row${dockKids.filter(Boolean).length > 1 ? ' two' : ''}` }, dockKids)) : null);
   document.body.classList.add('home2');
   atHome = true;
 }
@@ -1502,6 +1500,38 @@ function jdateEl() {
 }
 
 // 가로형 원고지 카드: 왼쪽 큰 글자 칸(십자 중심선) + 오른쪽 수업 정보, 아래에 오늘 글자 가로 띠
+// 홈 오늘 수업 카드 (홈 샘플 2차, 2026-12-23 승인): 일차·약 N분 → 주제(가장 큼) → 작은 원고지 칸 + 목표 → 오늘 글자 띠(48px, 보기만)
+function lessonCard(day) {
+  const f = dayFocus(day);
+  const strip = f && f.strip.length >= 2 ? f.strip : null;
+  return h('section', { class: 'h2-lc', 'aria-label': `${day.n}일차 ${day.title}, 약 ${day.estMinutes}분` },
+    h('div', { class: 'meta' }, h('span', { class: 'day' }, h('span', { class: 'num' }, String(day.n)), '일차'), h('span', { class: 'min' }, `약 ${day.estMinutes}분`)),
+    h('h2', { class: 'topic' }, day.title),
+    h('div', { class: `row${f ? '' : ' no-cell'}` },
+      f ? h('div', { class: 'cell', role: 'img', 'aria-label': `${f.big} (${f.read})` }, h('span', { lang: 'ja' }, f.big)) : null,
+      h('p', { class: 'goal' }, day.goal, f ? h('span', { class: 'rd', lang: 'ja' }, f.read) : null)),
+    strip ? h('div', { class: 'strip', 'aria-label': `오늘 글자: ${strip.join(' ')}` },
+      strip.map((ch) => h('span', { lang: 'ja', class: [...ch].length > 1 ? 'word' : null }, ch))) : null);
+}
+
+// 오늘 완료 카드: 오늘 끝낸 일차와 '오늘 끝' 도장이 주인공, 다음 일차 예고는 아래 작게.
+// 오늘 2개를 끝냈으면 마지막 것을 보여 주고 "오늘 2개 끝"으로 적는다
+function doneTodayCard(next) {
+  const today = studyDate();
+  const doneToday = days.filter((d) => { const r = progress.completed[d.n]; return r && r.firstAt && studyDate(r.firstAt) === today; });
+  const last = doneToday[doneToday.length - 1];
+  if (!last) return lessonCard(next);
+  const t = ymdDate(today);
+  return h('section', { class: 'h2-lc today-done', 'aria-label': `오늘 ${last.n}일차 ${last.title}을 끝냈어요. 다음 ${next.n}일차 ${next.title}` },
+    h('div', { class: 'done-row' },
+      h('div', { class: 'done-seal', 'aria-hidden': 'true' }, sealEl(today, last.n)),
+      h('div', {},
+        h('p', { class: 'kicker' }, doneToday.length > 1 ? `오늘 ${doneToday.length}개 끝` : '오늘 끝'),
+        h('h2', { class: 'topic' }, h('span', { class: 'num' }, String(last.n)), '일차 ', last.title),
+        h('p', { class: 'when' }, `${t.getMonth() + 1}월 ${t.getDate()}일 도장`))),
+    h('p', { class: 'next' }, h('b', {}, `다음 ${next.n}일차`), ` ${next.title} · 내일 새벽 ${rules().dayStartsAt}시에 열려요`));
+}
+
 function letterCard(day, f, info, { dim } = {}) {
   if (!f) return h('div', { class: 'h2-card' }, jdateEl(), info && (info.classList.add('wide'), info));
   const strip = f.strip.length >= 2 ? f.strip : null;
@@ -1564,7 +1594,7 @@ function donePanel() {
   const hasWords = dayWords(day).length > 0;
   return h('section', { class: 'card done-panel' },
     h('div', { class: 'stage-head' },
-      h('b', {}, `${n}일차 · ${day.title}`),
+      h('b', {}, `${n}일차 · ${day.title}`, (() => { const r = progress.completed[n]; const dd = r && ymdDate(studyDate(r.firstAt || r.at)); return dd ? h('small', { class: 'done-date' }, ` · ${dd.getMonth() + 1}월 ${dd.getDate()}일 도장`) : null; })()),
       h('button', { class: 'link-btn small', onclick: () => onCellClick(n, 'done') }, '닫기')),
     h('div', { class: 'stage-btns' },
       h('button', { class: 'btn secondary', onclick: () => { cellPanelFor = null; startDay(n); } }, '다시 시작'),

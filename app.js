@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v95';
+const APP_VERSION = 'v96';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -2111,7 +2111,50 @@ const SPEAK_MIN_MS = 3000;
 const SPEAK_MAX_MS = 10000;
 const SPEAK_FAIL = '이 기기에서는 녹음을 쓸 수 없어요. 듣기만 계속해요';
 const SPEAK_NOTICE = '내 목소리는 이 기기 안에서만 쓰이고 저장되거나 전송되지 않아요.';
-let speakState = null; // { stream, rec, timer, url, tick }
+let speakState = null; // { stream, rec, timer, url, tick, sr }
+
+// ── 말하기 검증 샘플 (2026-12-23, 테스트 사이트·로컬에서 ?sp 일 때만, 1·3일차 수업의 따라 말하기) ──
+// - 글자 확인(브라우저 음성 인식)은 동의한 사람만. 브라우저 인식은 소리를 브라우저 회사(Google·Apple 등) 서버로 보내 글자로 바꾸므로
+//   켜기 전에 안내 창으로 묻는다. 동의하지 않으면 지금처럼 어디로도 보내지 않고 녹음 비교만 한다.
+// - 인식 결과는 참고용: 점수·복습과 무관하고, '비슷해요 / 다시 해볼래요'는 그대로 내가 고른다 (한자로 적힐 수도 있어서)
+// - 설정: ja:asr = { on: true | false, hide: 안내 창 다시 보지 않기, at }. 이 기기 안에만 둔다
+const SPS = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('sp');
+const SPS_DAYS = [1, 3];
+const ASR_KEY = STORE_PREFIX + 'ja:asr';
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
+const asrSupported = () => !!SpeechRec;
+const asrPref = () => { try { return JSON.parse(localStorage.getItem(ASR_KEY)) || {}; } catch (_) { return {}; } };
+const setAsrPref = (p) => localStorage.setItem(ASR_KEY, JSON.stringify(Object.assign(asrPref(), p, { at: new Date().toISOString() })));
+const asrOn = () => asrSupported() && asrPref().on === true;
+const SPEAK_NOTICE_LOCAL = '녹음은 이 화면에서만 들을 수 있고, 저장되거나 어디로도 보내지지 않아요.';
+const SPEAK_NOTICE_ASR = '녹음 파일은 저장하지 않아요. 글자 확인이 켜져 있어서, 말하는 동안 소리가 글자로 바꾸기 위해 브라우저 회사(Google·Apple 등) 서버로 보내져요.';
+// 비교용: 문장부호·띄어쓰기를 빼고 가타카나는 히라가나로
+const kanaNorm = (s) => String(s || '').replace(/[\s、。，,.!！?？・ー〜~]/g, '').replace(/[ァ-ヶ]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
+
+// 글자 확인 안내 창. 동의 → on, '끄고 계속' → off. '다시 보지 않기'를 고르면 수업에서 다시 띄우지 않는다 (말하기 화면의 '글자 확인 켜기'로는 언제든 다시 열 수 있다)
+function asrPopup(onDone) {
+  const prev = document.activeElement;
+  const hide = h('input', { type: 'checkbox', id: 'asr-hide' });
+  const close = (on) => {
+    box.remove(); window.removeEventListener('popstate', onPop);
+    setAsrPref({ on, hide: hide.checked || on });
+    logEvent('asr_choice', { on, hide: hide.checked });
+    if (prev && prev.focus) prev.focus({ preventScroll: true });
+    if (onDone) onDone(on);
+  };
+  const onPop = () => close(false);
+  const okBtn = h('button', { class: 'btn', onclick: () => close(true) }, '켜기 — 서버로 보내는 것에 동의해요');
+  const box = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'asr-t' },
+    h('div', { class: 'card modal asr-modal' },
+      h('p', { class: 'modal-msg', id: 'asr-t' }, '말한 것을 글자로 확인해 볼까요?\n켜면 녹음하는 동안 내 목소리가 글자로 바꾸기 위해 브라우저 회사(Google·Apple 등) 서버로 보내져요. 앱은 녹음 파일을 저장하지 않아요.\n끄면 소리는 어디로도 보내지 않고, 원음과 내 목소리를 비교만 해요.'),
+      h('label', { class: 'asr-hide', for: 'asr-hide' }, hide, '다시 보지 않기'),
+      h('div', { class: 'stage-btns' },
+        h('button', { class: 'btn secondary', onclick: () => close(false) }, '끄고 계속'),
+        okBtn)));
+  document.body.appendChild(box);
+  window.addEventListener('popstate', onPop);
+  okBtn.focus({ preventScroll: true });
+}
 
 function cleanupSpeak() {
   const s = speakState;
@@ -2120,6 +2163,7 @@ function cleanupSpeak() {
   clearTimeout(s.timer);
   clearInterval(s.tick);
   try { if (s.rec && s.rec.state !== 'inactive') { s.rec.onstop = null; s.rec.stop(); } } catch (_) { /* 이미 멈춤 */ }
+  try { if (s.sr) { s.sr.onresult = s.sr.onerror = s.sr.onend = null; s.sr.abort(); } } catch (_) { /* 이미 멈춤 */ }
   if (s.stream) s.stream.getTracks().forEach((t) => t.stop());
   if (s.url) URL.revokeObjectURL(s.url);
   if (currentAudio && currentAudio.dataset && currentAudio.dataset.mine) stopAudio();
@@ -2153,7 +2197,42 @@ function speakPanel(opts) {
   const say = h('div', { class: `big-kana jp${len > 9 ? ' longer' : len > 4 ? ' long' : ''}` }, opts.say);
   const status = h('p', { class: 'small muted center' });
   const controls = h('div', { class: 'speak-controls' });
-  const box = h('div', { class: 'speak' }, say, controls, status);
+  // 말하기 검증 샘플: 글자 확인 결과 줄 + 늘 보이는 저장·전송 안내 (켜기·끄기 링크 포함)
+  const heardEl = h('p', { class: 'speak-heard', role: 'status' });
+  const noticeEl = h('p', { class: 'speak-privacy small muted' });
+  const drawNotice = () => {
+    if (!opts.asr) return;
+    setKids(noticeEl, asrOn() ? SPEAK_NOTICE_ASR : SPEAK_NOTICE_LOCAL,
+      asrSupported() ? h('button', { class: 'link-btn small', onclick: () => {
+        if (asrOn()) { setAsrPref({ on: false }); logEvent('asr_choice', { on: false, from: 'link' }); drawNotice(); }
+        else asrPopup(drawNotice);
+      } }, asrOn() ? '글자 확인 끄기' : '글자 확인 켜기') : null);
+  };
+  drawNotice();
+  noticeEl.addEventListener('redraw', drawNotice); // 안내 창에서 고른 뒤 다시 그린다
+  const box = h('div', { class: 'speak' }, say, opts.asr ? heardEl : null, controls, status, opts.asr ? noticeEl : null);
+  // 인식 결과 보여 주기. list: 인식 후보들(최대 5개), err: 오류 이름
+  const showHeard = (list, err) => {
+    if (!opts.asr) return;
+    if (err || !list || !list.length) {
+      heardEl.className = 'speak-heard';
+      heardEl.textContent = err === 'not-allowed' || err === 'service-not-allowed' ? '글자 확인을 쓸 수 없는 환경이에요. 두 소리를 들어 보고 골라 보세요.' : '글자로 바꾸지 못했어요. 두 소리를 들어 보고 골라 보세요.';
+      if (opts.onHeard) opts.onHeard('none', '', err);
+      return;
+    }
+    const target = kanaNorm(opts.say);
+    const hit = list.find((t) => kanaNorm(t) === target);
+    const shown = hit || list[0];
+    if (hit) {
+      heardEl.className = 'speak-heard ok';
+      setKids(heardEl, h('b', { class: 'jp', lang: 'ja' }, `「${shown}」`), ' 그대로 들렸어요');
+    } else {
+      heardEl.className = 'speak-heard diff';
+      const kanji = /[\u4e00-\u9fff]/.test(shown);
+      setKids(heardEl, h('b', { class: 'jp', lang: 'ja' }, `「${shown}」`), kanji ? '로 들렸어요. 한자로 적혔을 수도 있어요 — 두 소리를 들어 보고 골라 보세요' : '로 들렸어요. 원음을 한 번 더 듣고 다시 말해 볼까요?');
+    }
+    if (opts.onHeard) opts.onHeard(hit ? 'match' : 'diff', shown);
+  };
   const listenBtn = () => h('button', { class: 'btn secondary', onclick: () => play(opts.audio) }, '원음 듣기');
 
   // 왜 안 되는지 한 줄 (확인·문의용). 권한 거부·마이크 없음 등은 고친 뒤 '다시 시도'할 수 있게
@@ -2238,7 +2317,9 @@ function speakPanel(opts) {
       if (speakState !== my) return;
       if (my.url) URL.revokeObjectURL(my.url);
       my.url = chunks.length ? URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })) : null;
+      if (my.sr && !my.srDone) { try { my.sr.stop(); } catch (_) { /* 이미 멈춤 */ } } // 인식은 끝나면 onend에서 결과를 보여 준다
       if (!my.url) return showStart('녹음된 소리가 없어요. 다시 해 볼까요?');
+      if (my.sr && my.srDone) showHeard(my.heard, my.heard ? null : my.heardErr || 'no-speech');
       tries += 1;
       opts.onAttempt(tries, Date.now() - startedAt);
       showCompare();
@@ -2249,6 +2330,21 @@ function speakPanel(opts) {
     const limit = Math.min(SPEAK_MAX_MS, Math.max(SPEAK_MIN_MS, span ? span.end * 1000 + SPEAK_EXTRA_MS : 4000));
     if (speakState !== my) return;
     rec.start();
+    // 글자 확인(동의한 경우만): 녹음과 함께 듣고, 녹음이 끝나면 멈춘다. 안 되면 조용히 녹음 비교만
+    heardEl.textContent = ''; heardEl.className = 'speak-heard';
+    my.heard = undefined;
+    if (opts.asr && asrOn()) {
+      try {
+        const sr = new SpeechRec();
+        sr.lang = 'ja-JP'; sr.interimResults = false; sr.maxAlternatives = 5; sr.continuous = false;
+        sr.onresult = (ev) => { const r = ev.results[0]; my.heard = r ? [...r].map((a) => a.transcript) : []; };
+        sr.onerror = (ev) => { my.heardErr = ev.error; };
+        sr.onend = () => { my.srDone = true; if (speakState === my && my.url) showHeard(my.heard, my.heard ? null : my.heardErr || 'no-speech'); };
+        my.sr = sr; my.srDone = false; my.heardErr = null;
+        sr.start();
+        heardEl.textContent = '글자 확인 중…';
+      } catch (_) { my.sr = null; }
+    }
     my.timer = setTimeout(() => { if (rec.state === 'recording') rec.stop(); }, limit);
     const left = () => Math.max(0, Math.ceil((limit - (Date.now() - startedAt)) / 1000));
     const stopBtn = h('button', { class: 'btn', onclick: () => { if (rec.state === 'recording') rec.stop(); } }, `⏹ 녹음 멈추기 (${left()}초)`);
@@ -2260,7 +2356,7 @@ function speakPanel(opts) {
   // 처음 마이크를 쓰기 전에 한 번만 안내한다 (progress.micNoticeAt)
   const tryRecord = () => {
     if (!canRecord()) { mic = 'unsupported'; return failMsg(); }
-    if (progress.micNoticeAt || ADMIN) return startRec();
+    if (progress.micNoticeAt || ADMIN || opts.asr) return startRec(); // 샘플은 안내가 화면에 늘 보인다
     setKids(controls, 
       h('div', { class: 'card speak-notice' },
         h('p', {}, SPEAK_NOTICE),
@@ -2298,19 +2394,29 @@ function renderSpeak(step, api) {
   };
   let micState = { tries: 0, mic: 'ok' };
   let said = false; // '비슷해요'를 눌렀는지
+  let heard = null; // 말하기 검증 샘플: 마지막 글자 확인 결과 'match' | 'diff' | 'none'
+  // 말하기 노트와 같은 기록(progress.says)에 더한다: 녹음하면 tries, '비슷해요'면 count. 'あ、い、う'처럼 나열이면 글자마다
+  const sayParts = String(step.say || '').split(/[、,\s]+/).filter(Boolean);
+  const credit = (field) => { for (const w of sayParts) { const r = sayRecord(w); r[field] += 1; r.at = new Date().toISOString(); } };
+  const asr = SPS && session.kind === 'day' && SPS_DAYS.includes(session.day.n);
   api.action.onclick = () => {
     if (!decided) { decided = true; save('skip', micState); }
     // said: 녹음하고 '비슷해요' · recorded: 녹음만 하고 넘어감 · nomic: 마이크를 못 써서 넘어감 · skipped: 녹음 없이 건너뜀
     const status = said ? 'said' : micState.tries > 0 ? 'recorded' : micState.mic !== 'ok' ? 'nomic' : 'skipped';
-    (session.speakLog = session.speakLog || []).push({ step: step.id, status });
+    (session.speakLog = session.speakLog || []).push({ step: step.id, status, say: step.say, heard: micState.tries > 0 ? heard : null });
     goNext();
   };
+  // 글자 확인을 고르지 않은 사람에게는 말하기 문제가 나올 때 안내 창 (다시 보지 않기를 고르면 그만)
+  if (asr && asrSupported() && asrPref().on !== true && !asrPref().hide) setTimeout(() => { if (session && session.items[session.i] && session.items[session.i].step === step) asrPopup(() => { const p = document.querySelector('.speak-privacy'); if (p) p.dispatchEvent(new Event('redraw')); }); }, 400);
   return speakPanel({
     audio: step.audio,
     say: step.say,
+    asr,
+    onHeard: (r, text, err) => { heard = r; logEvent('speak_heard', Object.assign(sessionInfo(), { step: step.id, result: r, err: err || undefined })); },
     onAttempt: (n, ms) => {
       micState.tries = n;
       speakRecord(step).tries += 1;
+      credit('tries');
       saveProgress();
       logEvent('speak_attempt', Object.assign(sessionInfo(), { step: step.id, attempt: n, ms })); // 몇 번째 녹음 = attempt (n은 기록 순번 칸)
     },
@@ -2320,6 +2426,7 @@ function renderSpeak(step, api) {
       if (decided) return;
       decided = true;
       said = true;
+      credit('count');
       save('similar', micState);
       toContinue();
       api.action.focus({ preventScroll: true });
@@ -2338,6 +2445,8 @@ function sayItems(day) {
 }
 const hasSayNote = (n) => sayItems(days[n - 1]).length > 0;
 const sayCount = (w) => (progress.says && progress.says[w] ? progress.says[w].count : 0);
+// 녹음 횟수 (수업의 따라 말하기에서 녹음한 것도 더해진다) — '비슷해요'는 안 눌렀어도 '녹음함'으로 보인다
+const sayTries = (w) => (progress.says && progress.says[w] ? progress.says[w].tries || 0 : 0);
 function sayRecord(w) {
   progress.says = progress.says || {};
   const r = progress.says[w] || { count: 0, tries: 0 };
@@ -2353,12 +2462,12 @@ function renderSayNote(n, fromPop) {
   const items = sayItems(day);
   const card = ([w, r], i) => h('button', {
     class: `word-letter note-card${[...w].length > 6 ? ' full' : [...w].length > 3 ? ' wider' : [...w].length > 1 ? ' wide' : ''}`,
-    'aria-label': `${w} 말하기${sayCount(w) ? ` · ${sayCount(w)}번 말함` : ''}`,
+    'aria-label': `${w} 말하기${sayCount(w) ? ` · ${sayCount(w)}번 말함` : sayTries(w) ? ' · 녹음함' : ''}`,
     onclick: () => openSayNote(n, i),
   },
   h('span', { class: 'jp' }, w),
   h('span', { class: 'small muted' }, r || ''),
-  h('span', { class: 'small muted' }, sayCount(w) ? `${sayCount(w)}번` : '아직 안 함'));
+  h('span', { class: 'small muted' }, sayCount(w) ? `${sayCount(w)}번 말함` : sayTries(w) ? '녹음함' : '아직 안 함'));
   const letters = items.filter((x) => x.length === 2);  // [글자, 읽기]
   const words = items.filter((x) => x.length !== 2);    // [단어, 읽기, 뜻]
   render(
@@ -3323,6 +3432,15 @@ function activityLines() {
     did && c('skipped') + c('empty') ? ` · 건너뜀 ${c('skipped') + c('empty')}개` : ''));
   }
   const sl = session.speakLog;
+  // 말하기 검증 샘플: 항목마다 한 줄 — 한 것과 건너뛴 것을 그대로 (글자 확인은 켠 경우만 덧붙임)
+  if (sl && sl.length && SPS && session.kind === 'day' && SPS_DAYS.includes(session.day.n)) {
+    const what = { said: '녹음했어요 · 비슷해요', recorded: '녹음했어요', skipped: '건너뜀', nomic: '마이크를 못 써서 넘어감' };
+    const heardTxt = { match: ' · 글자 확인: 그대로 들렸어요', diff: ' · 글자 확인: 다르게 들렸어요', none: ' · 글자 확인: 못 알아들음' };
+    out.push(h('ul', { class: 'speak-done small' }, sl.map((x) =>
+      h('li', { class: x.status === 'said' || x.status === 'recorded' ? 'did' : 'not' },
+        '말하기 ', h('b', { class: 'jp', lang: 'ja' }, x.say || ''), ` — ${what[x.status] || ''}${x.heard ? heardTxt[x.heard] : ''}`))));
+    return out;
+  }
   if (sl && sl.length) {
     const c = (s) => sl.filter((x) => x.status === s).length;
     const did = c('said') + c('recorded');
@@ -3841,7 +3959,7 @@ function startAreaPractice(stageId, areaId) {
 
 // ───────── 기록 보기 / 내보내기 (숨은 화면: 주소 끝에 #log) ─────────
 const EVENT_NAMES = ['app_open', 'day_return', 'course_start', 'lesson_start', 'step_answer', 'lesson_complete', 'lesson_exit',
-  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer', 'remind_calendar', 'account_sample', 'account'];
+  'review_start', 'review_complete', 'course_complete', 'gate_start', 'gate_complete', 'speak_attempt', 'speak_selfcheck', 'more_today', 'load_error', 'taster', 'write_check', 'write_result', 'send_log', 'feedback', 'remind_offer', 'remind_calendar', 'account_sample', 'account', 'asr_choice', 'speak_heard'];
 
 function downloadText(name, text, type) {
   const url = URL.createObjectURL(new Blob([text], { type }));

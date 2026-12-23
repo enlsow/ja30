@@ -1411,3 +1411,20 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .result .note-go.words { flex-direction: column; align-items: flex-start; justify-content: center; gap: 4px; }
 .result .note-go.words small { font-size: 16px; letter-spacing: .04em; white-space: normal; line-height: 1.6; }
 .result .note-go.words small span + span { margin-left: .8em; }
+
+/* 말하기 검증 샘플 (2026-12-23, ?sp · 1·3일차)
+   - 글자 확인 결과 줄: 그대로 들렸으면 먹, 다르면 인주 (3색 안)
+   - 저장·전송 안내는 화면 아래 작은 글씨로 늘 보이게, 켜기·끄기 링크 44px
+   - 안내 창의 '다시 보지 않기'는 누르기 쉬운 44px 줄 */
+.speak-heard { min-height: 1.5em; margin: 0; font-size: 15px; text-align: center; }
+.speak-heard:empty { display: none; }
+.speak-heard.ok { color: var(--ink); }
+.speak-heard.diff { color: var(--seal); }
+.speak-heard b { font-size: 18px; }
+.speak-privacy { margin: 0; font-size: 13px; line-height: 1.5; }
+.speak-privacy .link-btn { display: block; min-height: 44px; margin: 0; padding: 0 2px; }
+.asr-modal .asr-hide { display: flex; align-items: center; gap: 10px; min-height: 44px; margin: 0 0 8px; font-size: 15px; }
+.asr-modal .asr-hide input { width: 22px; height: 22px; accent-color: var(--ink); margin: 0; }
+.result .speak-done { list-style: none; margin: 4px 0; padding: 0; }
+.result .speak-done li { padding: 4px 0; }
+.result .speak-done li.not { color: var(--ink-45); }

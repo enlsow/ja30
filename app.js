@@ -61,19 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v82';
-// 색감·서체 샘플 (2026-12-23, 앱 제작 규칙 1번): 주소에 ?look=2 를 붙이면 켜지고 ?look=0 이면 꺼진다 (이 기기에만 기억).
-// 켜져 있으면 look2.css를 불러오고, 샘플 화면 3곳(홈·선택 문제·완료)에서만 body에 look2를 붙인다. 승인 뒤 전체 적용하면 지운다
-const LOOK2 = (() => {
-  try {
-    const q = new URLSearchParams(location.search).get('look');
-    if (q === '2') localStorage.setItem('ja:look', '2');
-    if (q === '0') localStorage.removeItem('ja:look');
-    return localStorage.getItem('ja:look') === '2';
-  } catch { return false; }
-})();
-if (LOOK2) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'look2.css' }));
-let look2Here = false; // 이번에 그리는 화면이 샘플 화면인지 (render가 읽고 되돌린다)
+const APP_VERSION = 'v83';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -128,7 +116,6 @@ let updateWaiting = false; // 수업 중에 새 버전이 들어왔으면 홈으
 function render(...nodes) {
   atHome = false; // renderHome이 다시 true로
   document.body.classList.remove('home2'); // 홈 전용 배치는 홈에서만 (renderHome이 다시 붙인다)
-  document.body.classList.toggle('look2', LOOK2 && look2Here); look2Here = false;
   ensureHomeDefs(); // 붓 테두리·도장 번짐 필터 (모든 화면 공통)
   // 따라 말하기 화면을 벗어나면 녹음을 지우고 마이크를 끈다 (방금 만든 따라 말하기 화면을 처음 그릴 때는 제외)
   if (speakState && speakState.fresh) speakState.fresh = false;
@@ -1324,7 +1311,6 @@ function sealEl(ds, n, extraClass) {
 
 function renderHome() {
   if (updateWaiting) { location.reload(); return; }
-  look2Here = true;
   session = null;
   stopAudio();
   progress.lastVisit = new Date().toISOString();
@@ -1476,7 +1462,7 @@ function renderHome() {
     donePanel(),
     h('p', { class: 'h2-legend' },
       '도장에는 그 일차를 처음 끝낸 날짜가 찍혀요. 하루에 두 일차를 끝낸 날은 같은 날짜 도장이 두 개예요. 다섯 번째 세로줄은 복습일이에요.',
-      [...weak.values()].some((c) => c >= WEAK_MIN) ? ' 빨간 •숫자는 그 일차에서 복습할 문제 수예요.' : ''),
+      [...weak.values()].some((c) => c >= WEAK_MIN) ? ' 칸 오른쪽 위의 •숫자는 그 일차에서 복습할 문제 수예요.' : ''),
     ACCOUNT_ON ? h('div', { class: 'h2-login' },
       h('i', { class: 'h2-dot', style: 'filter:url(#h2-ink2);opacity:.9' }),
       h('p', {}, auth ? '진도를 계정에 저장하는 중' : '진도를 계정에 저장해 두기', h('small', {}, '휴대폰을 바꿔도 이어서 할 수 있어요')),
@@ -2392,7 +2378,6 @@ function openSayNote(n, i, fromPop, replace) {
 
 
 function renderChoice(step, api) {
-  look2Here = true;
   api.action.hidden = true;
   const buttons = step.items.map((item, idx) =>
     h('button', {
@@ -2486,7 +2471,8 @@ function renderMatch(step, api) {
     selected = null;
     a.btn.classList.remove('sel');
     if (a.idx === idx) {
-      [a.btn, btn].forEach((b) => { b.classList.add('ok'); b.disabled = true; });
+      // 맞힌 짝: 두 칸 모두 옅게 칠하고 작은 도장 (2026-12-23, 남은 짝과 구분)
+      [a.btn, btn].forEach((b) => { b.classList.add('ok'); b.disabled = true; b.append(sealMark(b.textContent.length + 3, 26)); });
       if (hasKana(pairs[idx][0])) play(`tts:${pairs[idx][0]}`, true);
       matched++;
       if (matched === pairs.length) api.done(mistakes === 0, null, mistakes ? `${mistakes}번 틀렸어요. 다음엔 한 번에!` : null, missed);
@@ -2684,7 +2670,7 @@ const WRITE_MAX = 3;              // 한 수업에 쓰는 단어 수 (5분 수�
 const CELL = 109;
 // 획은 먹, 획 번호는 인주 동그라미 (3색 규칙, v79). 획 구분은 번호와 그려지는 순서로 한다
 const STROKE_COLORS = ['#1b1713'];
-const STROKE_MARK = '#c9241a';
+const STROKE_MARK = '#f8f4ec'; // 획 번호 동그라미: 종이색 바탕 + 먹 테두리·먹 숫자 (빨강은 도장·오늘·시작 버튼에만, 2026-12-23)
 const SVG_NS = 'http://www.w3.org/2000/svg';
 let strokeData = {};
 
@@ -2789,8 +2775,8 @@ function drawStrokes(svg, word, { width, faint, grid }) {
       // 획이 시작하는 곳에 번호
       const m = d.match(/^M\s*(-?[\d.]+)[ ,]*(-?[\d.]+)/);
       if (m) {
-        marks.push(svgEl('circle', { cx: +m[1], cy: +m[2], r: 6.5, fill: STROKE_MARK, opacity: faint ? 0.6 : 1 }));
-        const t = svgEl('text', { x: +m[1], y: +m[2] + 3.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#efe5d2', 'font-family': 'system-ui, sans-serif' });
+        marks.push(svgEl('circle', { cx: +m[1], cy: +m[2], r: 6.5, fill: STROKE_MARK, stroke: '#1b1713', 'stroke-width': 1.4, opacity: faint ? 0.6 : 1 }));
+        const t = svgEl('text', { x: +m[1], y: +m[2] + 3.5, 'text-anchor': 'middle', 'font-size': 9.5, 'font-weight': 700, fill: '#1b1713', 'font-family': 'system-ui, sans-serif' });
         t.textContent = si + 1;
         marks.push(t);
       }
@@ -3245,7 +3231,6 @@ function renderResult() {
   stopAudio();
   // 맛보기 전용 페이지: 완료 기록과 상관없이 나온다 (문제를 안 풀고 결과로 가도). 완료 기록은 finishSession에서 이미 저장됐다(0/0이면 저장 안 함). 한 번 보면 다시 거치지 않는다
   if (session.kind === 'day' && tasterPaged(session.day) && !session.tasterSeen) return renderTasterPage();
-  look2Here = true;
   const { kind, day, results, startedAt } = session;
   const total = results.length;
   const correct = results.filter((r) => r.correct).length;
@@ -3254,7 +3239,7 @@ function renderResult() {
   const reviewLeft = Object.keys(progress.review).length;
 
   let nextMsg = null;
-  let moreBox = null; // 색감 샘플: 하루 하나 더 고르는 칸 (통계 바로 아래)
+  let moreBox = null; // 하루 하나 더 고르는 칸 (통계 바로 아래)
   if (kind === 'practice' && progress.lastResult) {
     progress.lastResult.reviewedAt = new Date().toISOString();
     saveProgress();
@@ -3270,8 +3255,8 @@ function renderResult() {
       else if (st === 'rest') nextMsg = h('p', { class: 'next-msg' }, `오늘 하루도 성공! ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요. 오늘 하나 더 하고 싶으면 진도판에서 열 수 있어요 (하루 최대 ${rules().dailyNewDays}개)`);
       else if (st === 'tomorrow') nextMsg = h('p', { class: 'next-msg' }, `오늘 ${rules().dailyNewDays}개를 다 했어요. ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요`);
       // 오늘 처음 하나를 끝냈으면 한 번만 고르게 한다: 오늘 하루도 성공!(잠금 유지) / 하루만 더 해볼까?(다음 일차 열기)
-      // 색감 샘플(?look=2): 창(모달) 대신 결과 화면 안의 고르는 칸으로. 통계·자가 점검을 가리지 않는다. 고르는 일(직접 골라야 열림)은 같다
-      if (st === 'rest' && !session.moreAsked && LOOK2) {
+      // 창(모달) 대신 결과 화면 안의 고르는 칸으로 (2026-12-23). 통계·자가 점검을 가리지 않는다. 직접 골라야 열리는 규칙은 같다
+      if (st === 'rest' && !session.moreAsked) {
         const s = session;
         const restMsg = `오늘 하루도 성공! ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`;
         const box = h('section', { class: 'more-choice' },
@@ -3288,19 +3273,6 @@ function renderResult() {
               const y = window.scrollY; renderResult(); window.scrollTo(0, y);
             } }, '하루만 더 해볼까?')));
         moreBox = box;
-      } else if (st === 'rest' && !session.moreAsked) {
-        session.moreAsked = true;
-        const s = session;
-        setTimeout(async () => {
-          const ok = await askConfirm(`${day.n}일차 완료!\n오늘 하나 더 열 수 있어요 (하루 최대 ${rules().dailyNewDays}개).\n쉬면 ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`,
-            '하루만 더 해볼까?', '오늘 하루도 성공!');
-          if (session !== s) return; // 그사이 다른 화면으로 갔으면 아무것도 하지 않는다
-          if (!ok) { logEvent('more_today', { choice: 'rest', from: 'result' }); return; }
-          openOneMore('result');
-          const y = window.scrollY;
-          renderResult(); // 결과 화면을 다시 그려 "🔓 N일차가 열렸어요"와 "N일차 시작" 버튼을 보여 준다
-          window.scrollTo(0, y);
-        }, 400);
       }
     }
   }
@@ -3893,7 +3865,7 @@ async function boot() {
   takeAuthFromUrl(); // 로그인하고 돌아온 주소면 토큰을 읽고 주소에서 지운다
   await waitForNewVersion();
 
-  render(h('p', { class: 'muted center' }, '불러오는 중…'));
+  render(h('p', { class: 'muted center boot-load' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), ' 불러오는 중…'));
   try {
     stagesCfg = await fetchJson('content/stages.json');
   } catch (e) {

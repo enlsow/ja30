@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v96';
+const APP_VERSION = 'v97';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -2113,13 +2113,11 @@ const SPEAK_FAIL = '이 기기에서는 녹음을 쓸 수 없어요. 듣기만 �
 const SPEAK_NOTICE = '내 목소리는 이 기기 안에서만 쓰이고 저장되거나 전송되지 않아요.';
 let speakState = null; // { stream, rec, timer, url, tick, sr }
 
-// ── 말하기 검증 샘플 (2026-12-23, 테스트 사이트·로컬에서 ?sp 일 때만, 1·3일차 수업의 따라 말하기) ──
+// ── 말하기 검증 (v97, 2026-12-23 샘플 승인 → 30일 전체 수업의 따라 말하기) ──
 // - 글자 확인(브라우저 음성 인식)은 동의한 사람만. 브라우저 인식은 소리를 브라우저 회사(Google·Apple 등) 서버로 보내 글자로 바꾸므로
 //   켜기 전에 안내 창으로 묻는다. 동의하지 않으면 지금처럼 어디로도 보내지 않고 녹음 비교만 한다.
 // - 인식 결과는 참고용: 점수·복습과 무관하고, '비슷해요 / 다시 해볼래요'는 그대로 내가 고른다 (한자로 적힐 수도 있어서)
 // - 설정: ja:asr = { on: true | false, hide: 안내 창 다시 보지 않기, at }. 이 기기 안에만 둔다
-const SPS = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('sp');
-const SPS_DAYS = [1, 3];
 const ASR_KEY = STORE_PREFIX + 'ja:asr';
 const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 const asrSupported = () => !!SpeechRec;
@@ -2197,7 +2195,7 @@ function speakPanel(opts) {
   const say = h('div', { class: `big-kana jp${len > 9 ? ' longer' : len > 4 ? ' long' : ''}` }, opts.say);
   const status = h('p', { class: 'small muted center' });
   const controls = h('div', { class: 'speak-controls' });
-  // 말하기 검증 샘플: 글자 확인 결과 줄 + 늘 보이는 저장·전송 안내 (켜기·끄기 링크 포함)
+  // 말하기 검증: 글자 확인 결과 줄 + 늘 보이는 저장·전송 안내 (켜기·끄기 링크 포함)
   const heardEl = h('p', { class: 'speak-heard', role: 'status' });
   const noticeEl = h('p', { class: 'speak-privacy small muted' });
   const drawNotice = () => {
@@ -2318,7 +2316,7 @@ function speakPanel(opts) {
       if (my.url) URL.revokeObjectURL(my.url);
       my.url = chunks.length ? URL.createObjectURL(new Blob(chunks, { type: rec.mimeType || type || 'audio/webm' })) : null;
       if (my.sr && !my.srDone) { try { my.sr.stop(); } catch (_) { /* 이미 멈춤 */ } } // 인식은 끝나면 onend에서 결과를 보여 준다
-      if (!my.url) return showStart('녹음된 소리가 없어요. 다시 해 볼까요?');
+      if (!my.url) { heardEl.textContent = ''; heardEl.className = 'speak-heard'; return showStart('녹음된 소리가 없어요. 다시 해 볼까요?'); }
       if (my.sr && my.srDone) showHeard(my.heard, my.heard ? null : my.heardErr || 'no-speech');
       tries += 1;
       opts.onAttempt(tries, Date.now() - startedAt);
@@ -2394,11 +2392,11 @@ function renderSpeak(step, api) {
   };
   let micState = { tries: 0, mic: 'ok' };
   let said = false; // '비슷해요'를 눌렀는지
-  let heard = null; // 말하기 검증 샘플: 마지막 글자 확인 결과 'match' | 'diff' | 'none'
+  let heard = null; // 말하기 검증: 마지막 글자 확인 결과 'match' | 'diff' | 'none'
   // 말하기 노트와 같은 기록(progress.says)에 더한다: 녹음하면 tries, '비슷해요'면 count. 'あ、い、う'처럼 나열이면 글자마다
   const sayParts = String(step.say || '').split(/[、,\s]+/).filter(Boolean);
   const credit = (field) => { for (const w of sayParts) { const r = sayRecord(w); r[field] += 1; r.at = new Date().toISOString(); } };
-  const asr = SPS && session.kind === 'day' && SPS_DAYS.includes(session.day.n);
+  const asr = session.kind === 'day'; // 일차 수업의 따라 말하기 전체 (복습 풀기는 제외)
   api.action.onclick = () => {
     if (!decided) { decided = true; save('skip', micState); }
     // said: 녹음하고 '비슷해요' · recorded: 녹음만 하고 넘어감 · nomic: 마이크를 못 써서 넘어감 · skipped: 녹음 없이 건너뜀
@@ -3432,8 +3430,8 @@ function activityLines() {
     did && c('skipped') + c('empty') ? ` · 건너뜀 ${c('skipped') + c('empty')}개` : ''));
   }
   const sl = session.speakLog;
-  // 말하기 검증 샘플: 항목마다 한 줄 — 한 것과 건너뛴 것을 그대로 (글자 확인은 켠 경우만 덧붙임)
-  if (sl && sl.length && SPS && session.kind === 'day' && SPS_DAYS.includes(session.day.n)) {
+  // 말하기 검증: 항목마다 한 줄 — 한 것과 건너뛴 것을 그대로 (글자 확인은 켠 경우만 덧붙임)
+  if (sl && sl.length && session.kind === 'day') {
     const what = { said: '녹음했어요 · 비슷해요', recorded: '녹음했어요', skipped: '건너뜀', nomic: '마이크를 못 써서 넘어감' };
     const heardTxt = { match: ' · 글자 확인: 그대로 들렸어요', diff: ' · 글자 확인: 다르게 들렸어요', none: ' · 글자 확인: 못 알아들음' };
     out.push(h('ul', { class: 'speak-done small' }, sl.map((x) =>

@@ -1412,7 +1412,7 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .result .note-go.words small { font-size: 16px; letter-spacing: .04em; white-space: normal; line-height: 1.6; }
 .result .note-go.words small span + span { margin-left: .8em; }
 
-/* 말하기 검증 샘플 (2026-12-23, ?sp · 1·3일차)
+/* 말하기 검증 (v97, 2026-12-23 샘플 승인 → 30일 전체)
    - 글자 확인 결과 줄: 그대로 들렸으면 먹, 다르면 인주 (3색 안)
    - 저장·전송 안내는 화면 아래 작은 글씨로 늘 보이게, 켜기·끄기 링크 44px
    - 안내 창의 '다시 보지 않기'는 누르기 쉬운 44px 줄 */
@@ -1428,3 +1428,5 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .result .speak-done { list-style: none; margin: 4px 0; padding: 0; }
 .result .speak-done li { padding: 4px 0; }
 .result .speak-done li.not { color: var(--ink-45); }
+/* v97: 글자 확인 결과 줄이 생기면 말하기 칸 사이를 8px로 (긴 문장 + 결과 줄도 작은 폰 한 화면에) */
+.speak:has(> .speak-heard:not(:empty)), .speak:has(> .speak-heard:not(:empty)) > .speak-controls { gap: 8px; }

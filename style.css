@@ -1316,3 +1316,15 @@ body .h2-board .h2-seal { left: calc(100% - 21px); top: 21px; width: 36px; font-
 body .h2-board .h2-seal { left: calc(100% - 20px); top: 20px; width: 34px; font-size: 17px; } .h2-c .tp { bottom: 3px; line-height: 1.1; }
 body .h2-board .h2-seal.wide { white-space: pre-line; font-size: 13px; line-height: 1; letter-spacing: -.5px; } /* 달이 바뀌는 첫 도장: "12월" 위, 날짜 아래 두 줄 */
 .done-panel .done-date { font-size: 14px; font-weight: 400; }
+
+/* ── v88 수업 화면 모바일 점검 (1·2·3번) ── */
+/* 1. 두 글자 이상(きゃ·いち·これ)은 칸 폭에 맞춰 글자를 줄인다: 한 글자 폭 ≈ 1em, 칸 폭의 90% 안에 */
+.kana-glyph.multi { font-size: min(calc(var(--fill, .8) * 116cqmin), calc(90cqi / var(--len, 2))); }
+/* 2. 발음 힌트(흐린 한글 발음) 버튼: 누르는 범위 44px (보이는 글자 위치는 그대로) */
+button.reading { min-height: 44px; margin-top: -8px; margin-bottom: -4px; padding: 10px 0; }
+/* 3. 13px 미만 글자 올리기 */
+body .again-tag { font-size: 13px; padding: 1px 6px; }
+body .again-box { font-size: 13px; width: 52px; height: 52px; }
+body .tp-k, body .tw-wait { font-size: 13px; }
+body .res-stats span { font-size: 13px; }
+body .tag, body .badge { font-size: 13px; }

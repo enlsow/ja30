@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v87';
+const APP_VERSION = 'v88';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1281,7 +1281,8 @@ function ensureHomeDefs() {
 // fill = 칸 크기에 대한 글자(잉크) 크기 비율. 칸(부모)은 CSS에서 container-type: size 로 크기를 알려 준다
 const NS_SVG = 'http://www.w3.org/2000/svg';
 function glyphEl(ch, { fill = .8, color } = {}) {
-  return h('span', { class: 'kana-glyph', 'aria-hidden': 'true', style: `--fill:${fill}${color ? `;color:${color}` : ''}` }, ch);
+  const len = [...String(ch)].length;
+  return h('span', { class: len > 1 ? 'kana-glyph multi' : 'kana-glyph', 'aria-hidden': 'true', style: `--fill:${fill};--len:${len}${color ? `;color:${color}` : ''}` }, ch);
 }
 
 // 오늘 수업의 글자: 글자 일차는 그날 글자들, 낱말 일차는 첫 낱말을 세로로

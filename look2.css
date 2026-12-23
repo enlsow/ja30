@@ -1,0 +1,89 @@
+/* ───────── 색감 샘플 (2026-12-23, 앱 제작 규칙 1번): ?look=2 일 때만 불러온다 ─────────
+   샘플 화면 3곳(홈·수업 선택 문제·완료)에서만 body.look2 가 붙는다. 승인되면 style.css에 합치고 이 파일은 지운다.
+   3색은 그대로: 먹 #1b1713(그대로) · 종이 #efe5d2 → #f8f4ec(밝게) · 인주 #c9241a(그대로).
+   바꾼 것은 쓰는 비율: 테두리·칸선은 옅은 먹, 인주는 도장·오늘·시작 버튼·맞힘/틀림 표시에만. */
+body.look2 {
+  --paper: #f8f4ec;
+  --rule: rgba(27, 23, 19, .42);   /* 상자 바깥선 (옅은 먹) */
+  --hair: rgba(27, 23, 19, .16);   /* 칸 안쪽 선·원고지 십자 */
+  --ink-45: rgba(27, 23, 19, .62); /* 잠긴 일차·미래 요일·흐린 글자 (전 .45 → 대비 4.5:1 이상) */
+  --muted: rgba(27, 23, 19, .8);
+  --seal-55: var(--hair);          /* 옛 인주 칸선 자리를 옅은 먹으로 */
+  --line: var(--hair);
+  background-color: var(--paper);
+  /* 종이 결: 큰 얼룩은 빼고 고운 잡티만 아주 옅게 */
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' seed='7'/%3E%3CfeColorMatrix values='0 0 0 0 .1 0 0 0 0 .08 0 0 0 0 .06 0 0 0 .045 0'/%3E%3C/filter%3E%3Crect width='180' height='180' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* ── 홈 ── */
+body.look2 .h2-rule { border-top: 1.5px solid var(--ink); border-bottom: 1px solid var(--rule); }
+body.look2 .h2-card { border: 1.5px solid var(--ink); }
+body.look2 .h2-big { border-right: 1px solid var(--rule); }
+body.look2 .h2-big::before { background: repeating-linear-gradient(90deg, var(--hair) 0 6px, transparent 6px 11px); }
+body.look2 .h2-big::after { background: repeating-linear-gradient(180deg, var(--hair) 0 6px, transparent 6px 11px); }
+body.look2 .h2-big.dim > .kana-glyph { opacity: 1; } /* 다음 글자도 먹색 그대로 또렷하게 ("내일 열려요"는 옆 글로 알린다) */
+body.look2 .h2-strip { border-top: 1px solid var(--rule); }
+body.look2 .h2-strip > span:first-child { background: var(--seal); } /* 오늘 첫 글자: 인주 (그대로) */
+body.look2 .h2-dock { background: var(--paper); border-top: 1px solid var(--rule); }
+/* 시작 버튼: 화면에서 유일한 인주 채움 → 가장 먼저 보인다 */
+body.look2 .h2-start.solid:not(:disabled) { color: var(--paper); }
+body.look2 .h2-start.solid:not(:disabled)::before { background: var(--seal); border-color: var(--seal); }
+body.look2 .h2-start.solid:disabled { color: rgba(27, 23, 19, .7); }
+body.look2 .h2-start.solid:disabled::before { background: none; border: 1.5px dashed var(--rule); }
+body.look2 .h2-streak { border: 1.5px solid var(--ink); }
+body.look2 .h2-streak > .cnt { border-right: 1px solid var(--rule); }
+body.look2 .h2-day.now { background: rgba(201, 36, 26, .1); box-shadow: inset 0 0 0 2px var(--seal); }
+body.look2 .h2-review { border: 1.5px solid var(--ink); }
+body.look2 .h2-review .cnt { border-right: 1px solid var(--rule); }
+body.look2 .h2-board { border: 1.5px solid var(--ink); }
+body.look2 .h2-c.locked .n { color: var(--ink-45); }
+body.look2 .h2-login { border-top: 1px solid var(--rule); border-bottom: 1px solid var(--hair); }
+body.look2.home2 .done-panel { border: 1.5px solid var(--ink); }
+body.look2 .h2-box::before { border-width: 1.5px; }
+
+/* 도장: 더 크고 진하게, 날짜가 한눈에. 칸마다 기울기는 그대로 다르고(손으로 찍은 느낌), 번짐은 가장자리만 살짝 */
+body.look2 .h2-seal { width: 84%; font-size: 32px; border-width: 3.5px; opacity: calc(.9 + var(--op, 1) * .1) !important; filter: url(#h2-inkc) !important; }
+body.look2 .h2-seal::before { inset: 3.5px; border-width: 1px; }
+body.look2 .h2-big .h2-seal { width: 66%; font-size: 60px; border-width: 6px; }
+
+/* ── 수업: 선택 문제 ── */
+body.look2 .topbar { border-bottom: 1px solid var(--hair); }
+body.look2 .options { border: 1.5px solid var(--ink); }
+body.look2 .opt.sel { background: rgba(27, 23, 19, .05); }
+body.look2 .options .opt:disabled:not(.ok):not(.bad) { opacity: .55; }
+body.look2 .footer { border-top: 1px solid var(--rule); background: var(--paper); }
+
+/* ── 완료 화면 ── */
+body.look2 .res-stamp { grid-template-columns: 168px 1fr; border: 1.5px solid var(--ink); }
+body.look2 .res-cell { border-right: 1px solid var(--rule); overflow: visible; }
+body.look2 .res-cell::before { background: repeating-linear-gradient(90deg, var(--hair) 0 6px, transparent 6px 11px); }
+body.look2 .res-cell::after { background: repeating-linear-gradient(180deg, var(--hair) 0 6px, transparent 6px 11px); }
+body.look2 .res-cell .h2-seal { width: 80%; font-size: 64px; border-width: 6px; animation: thump .55s .2s cubic-bezier(.2, .9, .3, 1.2) both; }
+body.look2 .res-cell .h2-seal::before { inset: 7px; border-width: 2px; }
+/* 찍는 순간 인주가 종이에 한 번 퍼지는 테 (한 번만, 보상 신호) */
+body.look2 .res-cell .h2-seal::after { content: ''; position: absolute; inset: -6px; border: 2px solid var(--seal); border-radius: 50%; opacity: 0; animation: spread .7s .55s ease-out both; }
+@keyframes thump {
+  0% { transform: var(--t) scale(1.9); }
+  55% { transform: var(--t) scale(.92); }
+  75% { transform: var(--t) scale(1.04); }
+  100% { transform: var(--t); }
+}
+@keyframes spread { 0% { opacity: .55; transform: scale(.95); } 100% { opacity: 0; transform: scale(1.35); } }
+@media (prefers-reduced-motion: reduce) { body.look2 .res-cell .h2-seal, body.look2 .res-cell .h2-seal::after { animation: none; } }
+body.look2 .res-title .num { color: var(--ink); }
+body.look2 .res-stats { border: 1.5px solid var(--ink); }
+body.look2 .next-msg { border-color: var(--hair); }
+body.look2 .cando { border-top: 1px solid var(--rule); }
+body.look2 .checks { border: 1.5px solid var(--ink); }
+body.look2 .res-wrong { border-top: 1px solid var(--rule); }
+body.look2 .remind { border: 1.5px solid var(--ink); }
+body.look2 .banner, body.look2 .card { border: 1.5px solid var(--ink); }
+/* 하루 하나 더: 창 대신 화면 안의 고르는 칸 */
+body.look2 .more-choice { margin: 12px 0; padding: 12px; border: 2px solid var(--seal); }
+body.look2 .more-choice p { margin: 0 0 10px; font-size: 15px; line-height: 1.45; }
+body.look2 .more-choice p small { display: block; font-size: 13px; color: var(--muted); }
+body.look2 .more-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+body.look2 .more-btns .btn { min-height: 48px; margin: 0; font-size: 15px; }
+body.look2 .h2-c.review { background: rgba(27, 23, 19, .045); } /* 복습 줄: 인주 대신 옅은 먹 */
+/* 맞힘 도장(보기 칸): 진하게, 가장자리만 살짝 번지게 */
+body.look2 .seal-mark { opacity: calc(.9 + var(--op, 1) * .1) !important; filter: url(#h2-inkc) !important; border-width: 3.5px; }

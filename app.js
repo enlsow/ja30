@@ -61,7 +61,19 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v80';
+const APP_VERSION = 'v81';
+// 색감·서체 샘플 (2026-12-23, 앱 제작 규칙 1번): 주소에 ?look=2 를 붙이면 켜지고 ?look=0 이면 꺼진다 (이 기기에만 기억).
+// 켜져 있으면 look2.css를 불러오고, 샘플 화면 3곳(홈·선택 문제·완료)에서만 body에 look2를 붙인다. 승인 뒤 전체 적용하면 지운다
+const LOOK2 = (() => {
+  try {
+    const q = new URLSearchParams(location.search).get('look');
+    if (q === '2') localStorage.setItem('ja:look', '2');
+    if (q === '0') localStorage.removeItem('ja:look');
+    return localStorage.getItem('ja:look') === '2';
+  } catch { return false; }
+})();
+if (LOOK2) document.head.append(Object.assign(document.createElement('link'), { rel: 'stylesheet', href: 'look2.css' }));
+let look2Here = false; // 이번에 그리는 화면이 샘플 화면인지 (render가 읽고 되돌린다)
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -116,6 +128,7 @@ let updateWaiting = false; // 수업 중에 새 버전이 들어왔으면 홈으
 function render(...nodes) {
   atHome = false; // renderHome이 다시 true로
   document.body.classList.remove('home2'); // 홈 전용 배치는 홈에서만 (renderHome이 다시 붙인다)
+  document.body.classList.toggle('look2', LOOK2 && look2Here); look2Here = false;
   ensureHomeDefs(); // 붓 테두리·도장 번짐 필터 (모든 화면 공통)
   // 따라 말하기 화면을 벗어나면 녹음을 지우고 마이크를 끈다 (방금 만든 따라 말하기 화면을 처음 그릴 때는 제외)
   if (speakState && speakState.fresh) speakState.fresh = false;
@@ -1271,6 +1284,7 @@ function ensureHomeDefs() {
   <filter id="h2-edge" x="-3%" y="-10%" width="106%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".03 .25" numOctaves="1" seed="3" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="1.1" xChannelSelector="R" yChannelSelector="G"/></filter>
   <filter id="h2-ink1" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="2" seed="2" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="3" xChannelSelector="R" yChannelSelector="G" result="d"/><feTurbulence type="fractalNoise" baseFrequency="1.3" seed="5" result="s"/><feColorMatrix in="s" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.9 1.15" result="m"/><feComposite in="d" in2="m" operator="in" result="c"/><feGaussianBlur in="c" stdDeviation=".35"/></filter>
   <filter id="h2-ink2" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".6" numOctaves="2" seed="8" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="4" xChannelSelector="G" yChannelSelector="R" result="d"/><feTurbulence type="fractalNoise" baseFrequency=".9 1.8" seed="13" result="s"/><feColorMatrix in="s" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -1.3 1.25" result="m"/><feComposite in="d" in2="m" operator="in" result="c"/><feGaussianBlur in="c" stdDeviation=".6"/></filter>
+  <filter id="h2-inkc" x="-10%" y="-10%" width="120%" height="120%"><feTurbulence type="fractalNoise" baseFrequency=".8" numOctaves="2" seed="4" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="1.6" xChannelSelector="R" yChannelSelector="G"/></filter>
   <filter id="h2-ink3" x="-15%" y="-15%" width="130%" height="130%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="3" seed="21" result="t"/><feDisplacementMap in="SourceGraphic" in2="t" scale="2.4" xChannelSelector="R" yChannelSelector="B" result="d"/><feTurbulence type="fractalNoise" baseFrequency="2.2" seed="17" result="s"/><feColorMatrix in="s" values="0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -.6 1.05" result="m"/><feComposite in="d" in2="m" operator="in" result="c"/><feGaussianBlur in="c" stdDeviation=".25"/></filter>
 </svg>`;
   document.body.append(tmp.firstChild);
@@ -1310,6 +1324,7 @@ function sealEl(ds, n, extraClass) {
 
 function renderHome() {
   if (updateWaiting) { location.reload(); return; }
+  look2Here = true;
   session = null;
   stopAudio();
   progress.lastVisit = new Date().toISOString();
@@ -1469,10 +1484,12 @@ function renderHome() {
     P21 || testerOn() ? h('div', { class: 'h2-extra' }, h('button', { class: 'h2-box', onclick: () => openSendLog('home') }, '테스트 기록 보내기')) : null,
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
     h('p', { class: 'h2-credit' },
-      '글자 모양·획순: ',
+      '획순: ',
       h('a', { href: 'https://kanjivg.tagaini.net', target: '_blank', rel: 'noopener' }, 'KanjiVG'),
       ' (Ulrich Apel, ',
       h('a', { href: 'https://creativecommons.org/licenses/by-sa/3.0/', target: '_blank', rel: 'noopener' }, 'CC BY-SA 3.0'),
+      ') · 학습 글자 서체: BIZ UD明朝 (Morisawa, ',
+      h('a', { href: 'https://openfontlicense.org', target: '_blank', rel: 'noopener' }, 'SIL OFL 1.1'),
       `) · 앱 버전 ${APP_VERSION}${testerOn() ? ` · 테스트 참가 ${tester.code}` : ''}`),
     // 시작 버튼: 화면 맨 아래 고정 (수업 화면의 계속 버튼과 같은 방식). 스크롤해도 늘 눌린다
     mainBtn ? h('div', { class: 'h2-dock' }, mainBtn) : null);
@@ -2375,6 +2392,7 @@ function openSayNote(n, i, fromPop, replace) {
 
 
 function renderChoice(step, api) {
+  look2Here = true;
   api.action.hidden = true;
   const buttons = step.items.map((item, idx) =>
     h('button', {
@@ -3227,6 +3245,7 @@ function renderResult() {
   stopAudio();
   // 맛보기 전용 페이지: 완료 기록과 상관없이 나온다 (문제를 안 풀고 결과로 가도). 완료 기록은 finishSession에서 이미 저장됐다(0/0이면 저장 안 함). 한 번 보면 다시 거치지 않는다
   if (session.kind === 'day' && tasterPaged(session.day) && !session.tasterSeen) return renderTasterPage();
+  look2Here = true;
   const { kind, day, results, startedAt } = session;
   const total = results.length;
   const correct = results.filter((r) => r.correct).length;
@@ -3235,6 +3254,7 @@ function renderResult() {
   const reviewLeft = Object.keys(progress.review).length;
 
   let nextMsg = null;
+  let moreBox = null; // 색감 샘플: 하루 하나 더 고르는 칸 (통계 바로 아래)
   if (kind === 'practice' && progress.lastResult) {
     progress.lastResult.reviewedAt = new Date().toISOString();
     saveProgress();
@@ -3250,7 +3270,25 @@ function renderResult() {
       else if (st === 'rest') nextMsg = h('p', { class: 'next-msg' }, `오늘 하루도 성공! ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요. 오늘 하나 더 하고 싶으면 진도판에서 열 수 있어요 (하루 최대 ${rules().dailyNewDays}개)`);
       else if (st === 'tomorrow') nextMsg = h('p', { class: 'next-msg' }, `오늘 ${rules().dailyNewDays}개를 다 했어요. ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요`);
       // 오늘 처음 하나를 끝냈으면 한 번만 고르게 한다: 오늘 하루도 성공!(잠금 유지) / 하루만 더 해볼까?(다음 일차 열기)
-      if (st === 'rest' && !session.moreAsked) {
+      // 색감 샘플(?look=2): 창(모달) 대신 결과 화면 안의 고르는 칸으로. 통계·자가 점검을 가리지 않는다. 고르는 일(직접 골라야 열림)은 같다
+      if (st === 'rest' && !session.moreAsked && LOOK2) {
+        const s = session;
+        const restMsg = `오늘 하루도 성공! ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`;
+        const box = h('section', { class: 'more-choice' },
+          h('p', {}, h('b', {}, '오늘 하나 더 열 수 있어요'), h('small', {}, `하루 최대 ${rules().dailyNewDays}개. 쉬면 ${day.n + 1}일차는 내일 새벽 ${rules().dayStartsAt}시에 열려요.`)),
+          h('div', { class: 'more-btns' },
+            h('button', { class: 'btn secondary', onclick: () => {
+              if (session !== s) return;
+              session.moreAsked = true; logEvent('more_today', { choice: 'rest', from: 'result' });
+              box.replaceWith(h('p', { class: 'next-msg' }, restMsg));
+            } }, '오늘 하루도 성공!'),
+            h('button', { class: 'btn', onclick: () => {
+              if (session !== s) return;
+              session.moreAsked = true; openOneMore('result');
+              const y = window.scrollY; renderResult(); window.scrollTo(0, y);
+            } }, '하루만 더 해볼까?')));
+        moreBox = box;
+      } else if (st === 'rest' && !session.moreAsked) {
         session.moreAsked = true;
         const s = session;
         setTimeout(async () => {
@@ -3304,6 +3342,7 @@ function renderResult() {
     stamp,
     h('p', { class: 'headline' }, headline(wrong.length)),
     resultStats(results, secs),
+    moreBox,
     ...activityLines(),
     kind === 'day' ? canDoBox(day, results) : null,
     nextMsg,

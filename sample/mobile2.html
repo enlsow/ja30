@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>홈 샘플 2차 · 상태 3개 · 폰 화면 그대로</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  body { margin: 0; padding: 20px; background: var(--paper); color: var(--ink); word-break: keep-all; }
+  h1 { margin: 0; font-size: 22px; }
+  .lead { margin: 6px 0 0; font-size: 15px; max-width: 780px; }
+  .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+  .tabs .h2-box { min-height: 48px; font-size: 15px; }
+  .tabs .h2-box[aria-pressed="true"] { color: var(--paper); }
+  .tabs .h2-box[aria-pressed="true"]::before { background: var(--ink); }
+  .desc { margin: 10px 0 0; font-size: 15px; max-width: 780px; }
+  .row { display: flex; flex-wrap: wrap; gap: 28px; margin-top: 14px; align-items: flex-start; }
+  figure { margin: 0; }
+  figcaption { font-size: 14px; font-weight: 700; margin-bottom: 6px; }
+  iframe { box-sizing: content-box; display: block; border: 1.5px solid var(--ink); background: var(--paper); }
+  .stat { margin: 6px 0 0; padding: 0; list-style: none; font-size: 14px; max-width: 390px; }
+  .stat li { padding: 2px 0; }
+  .stat .no { color: var(--red); font-weight: 700; }
+</style>
+</head>
+<body>
+<h1>홈 샘플 2차 — 수업 카드가 주인공</h1>
+<p class="lead">틀은 실제 폰 화면 크기(축소 없음)예요. 아래 버튼으로 상태를 바꾸면 두 틀이 함께 바뀌고, 틀 아래 숫자를 다시 재요. 주소 끝 <b>?s=1</b>, <b>?s=2</b>, <b>?s=3</b>으로 바로 열 수도 있어요.</p>
+<div class="tabs" role="group" aria-label="상태">
+  <button class="h2-box" data-s="1">① 첫 방문</button>
+  <button class="h2-box" data-s="2">② 중간 진도</button>
+  <button class="h2-box" data-s="3">③ 오늘 완료</button>
+</div>
+<p class="desc" id="desc"></p>
+<div class="row" id="row"></div>
+<script>
+  const DESC = {
+    1: '0/30. 1일차를 바로 시작할 수 있어요. 복습할 문제가 없어 시작 버튼만 넓게.',
+    2: '11/30, 4일째 이어서, 복습 3개. 12일차 시작 버튼(빨강)이 주 행동, 복습은 옆에.',
+    3: '12일차를 오늘 끝냄(도장). 13일차는 내일 열려서 점선 비활성. 복습 3개가 주 행동(먹색 채움).',
+  };
+  const sizes = [{ w: 390, h: 844, sab: 34, name: '일반 폰 390×844' }, { w: 360, h: 740, sab: 24, name: '작은 폰 360×740' }];
+  const row = document.getElementById('row');
+  const frames = sizes.map((s) => {
+    const f = document.createElement('figure');
+    const fr = Object.assign(document.createElement('iframe'), { width: s.w, height: s.h, title: s.name });
+    const ul = Object.assign(document.createElement('ul'), { className: 'stat' });
+    f.append(Object.assign(document.createElement('figcaption'), { textContent: `${s.name} (홈 표시줄 ${s.sab}px)` }), fr, ul);
+    row.append(f);
+    fr.addEventListener('load', async () => { await fr.contentDocument.fonts.ready; setTimeout(() => measure(fr, ul), 500); });
+    return { s, fr, ul };
+  });
+  function show(st) {
+    document.querySelectorAll('.tabs .h2-box').forEach((b) => b.setAttribute('aria-pressed', b.dataset.s === st ? 'true' : 'false'));
+    document.getElementById('desc').textContent = DESC[st];
+    for (const { s, fr, ul } of frames) { ul.textContent = '재는 중…'; fr.src = `mobile-home2.html?s=${st}&sab=${s.sab}`; }
+    history.replaceState(null, '', `?s=${st}`);
+  }
+  document.querySelectorAll('.tabs .h2-box').forEach((b) => b.addEventListener('click', () => show(b.dataset.s)));
+  show(new URLSearchParams(location.search).get('s') || '1');
+
+  function measure(fr, ul) {
+    ul.textContent = '';
+    const d = fr.contentDocument, w = fr.contentWindow, vh = w.innerHeight;
+    w.scrollTo(0, 0);
+    const dock = d.querySelector('.h2-dock').getBoundingClientRect();
+    const li = (t, bad) => { const l = document.createElement('li'); l.textContent = t; if (bad) l.className = 'no'; ul.append(l); };
+    const items = [['제목 한 줄', '.t-top'], ['스트릭·복습 한 줄', '.t-status'], ['오늘 수업 카드', '.t-card'], ['시작(주 행동) 버튼', '.t-row .solid']];
+    for (const [name, sel] of items) {
+      const e = d.querySelector(sel); const r = e.getBoundingClientRect();
+      const ok = e.closest('.h2-dock') ? r.bottom <= vh : r.bottom <= dock.top + 0.5;
+      li(`${ok ? '✓' : '✗'} ${name}: ${Math.round(r.top)}~${Math.round(r.bottom)}px`, !ok);
+    }
+    const mb = d.querySelector('.t-row .solid').getBoundingClientRect();
+    li(`주 행동 버튼 높이 ${Math.round(mb.height)}px · 아래끝~화면 끝 ${Math.round(vh - mb.bottom)}px`);
+    li(`고정 칸 위 화면 ${Math.round(dock.top)}px · 전체 스크롤 길이 ${d.documentElement.scrollHeight}px (화면의 ${(d.documentElement.scrollHeight / vh).toFixed(1)}배)`);
+    const hs = d.documentElement.scrollWidth > w.innerWidth; li(hs ? '✗ 가로 스크롤 생김' : '✓ 가로 스크롤 없음', hs);
+    const small = []; for (const e of d.querySelectorAll('#app *')) { if (!e.offsetParent || ![...e.childNodes].some((n) => n.nodeType === 3 && n.textContent.trim())) continue; const fs = parseFloat(w.getComputedStyle(e).fontSize); if (fs < 13) small.push(`${e.textContent.trim().slice(0, 6)} ${fs}`); }
+    li(small.length ? `✗ 13px보다 작은 글자: ${small.slice(0, 4).join(', ')}` : '✓ 13px보다 작은 글자 없음', small.length);
+    const over = [...d.querySelectorAll('#app button, #app p, #app span, #app h1, #app h2')].filter((e) => e.offsetParent).filter((e) => { const r = e.getBoundingClientRect(); const rg = d.createRange(); rg.selectNodeContents(e); const t = rg.getBoundingClientRect(); return t.width && (t.right > r.right + 3 || t.left < r.left - 3); }).map((e) => e.textContent.trim().slice(0, 8)); // 3px: 줄 끝 빈칸(보이지 않음)은 넘침으로 치지 않음
+    li(over.length ? `✗ 칸 밖으로 나간 글자: ${over.slice(0, 4).join(', ')}` : '✓ 칸 밖으로 나간 글자 없음', over.length);
+    // 누르는 높이: 실제로 그 자리를 누르면 그 버튼이 눌리는 세로 범위
+    const low = []; let minH = 999;
+    for (const e of d.querySelectorAll('#app button:not(:disabled), #app a')) {
+      if (!e.offsetParent) continue; e.scrollIntoView({ block: 'center' }); const r = e.getBoundingClientRect(); let hh = 0;
+      for (let k = -40; k <= 40; k++) { const t = d.elementFromPoint(r.left + Math.min(r.width / 2, 20), r.top + r.height / 2 + k); if (t && t.closest('button, a') === e) hh++; }
+      minH = Math.min(minH, hh); if (hh < 44) low.push(`${e.textContent.trim().slice(0, 6)} ${hh}`);
+    }
+    w.scrollTo(0, 0);
+    li(low.length ? `✗ 44px보다 낮은 누를 곳: ${low.slice(0, 4).join(', ')}` : `✓ 누를 곳 모두 44px 이상 (가장 낮은 곳 ${minH}px)`, low.length);
+    const strip = d.querySelector('.t-strip span').getBoundingClientRect(); li(`오늘 글자 띠 칸 ${Math.round(strip.width)}×${Math.round(strip.height)}px`);
+    const bs = [...d.querySelectorAll('#app button, #app a')].filter((e) => e.offsetParent && !e.closest('.h2-board')).map((e) => [e, e.getBoundingClientRect()]);
+    let mg = 999, pr = '';
+    for (let i = 0; i < bs.length; i++) for (let j = i + 1; j < bs.length; j++) { if (!!bs[i][0].closest('.h2-dock') !== !!bs[j][0].closest('.h2-dock')) continue; const a = bs[i][1], b = bs[j][1]; const g = Math.max(b.left - a.right, a.left - b.right, b.top - a.bottom, a.top - b.bottom); if (g < mg) { mg = g; pr = `${bs[i][0].textContent.trim().slice(0, 5)} ↔ ${bs[j][0].textContent.trim().slice(0, 5)}`; } }
+    li(`${mg >= 8 ? '✓' : '✗'} 누를 곳 사이 가장 좁은 간격 ${Math.round(mg)}px (${pr}) · 진도판 칸은 원고지 격자라 따로`, mg < 8);
+  }
+</script>
+</body>
+</html>

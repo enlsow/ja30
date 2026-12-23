@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>홈 샘플 2차 (한 장)</title>
+<link rel="stylesheet" href="../style.css">
+<style>
+  /* ── 홈 샘플 2차 (2026-12-23): 수업 카드가 주인공. 실제 앱은 그대로 ──
+     색: 먹·종이·인주 3색. 빨강은 시작 버튼·오늘 칸·도장·스트릭 점에만 */
+  html, body { overflow-x: clip; }
+  body { word-break: keep-all; overflow-wrap: anywhere; } /* 한글은 낱말 단위 줄바꿈, 말줄임 없음 */
+  [lang="ja"] { word-break: normal; }
+  #app { --pad: 16px; min-height: 100dvh; }
+
+  /* 제목 한 줄 + 단계 버튼 (48px) */
+  .t-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 8px; }
+  .t-top .h2-title { font-size: clamp(22px, 7vw, 30px); white-space: nowrap; }
+  .t-top .h2-box { flex: none; min-height: 48px; min-width: 64px; padding: 0 12px; font-size: 15px; }
+
+  /* 스트릭·복습 한 줄 (보기만) */
+  .t-status { display: flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 4px; font-size: 15px; border-top: 1px solid var(--rule); border-bottom: 1px solid var(--rule); }
+  .t-status b { font-size: 17px; }
+  .t-status .fire { width: 12px; height: 12px; border-radius: 50%; background: var(--red); flex: none; }
+  .t-status .fire.off { background: none; border: 1.5px solid var(--ink); }
+  .t-status .sep { width: 1px; align-self: stretch; margin: 10px 2px; background: var(--rule); }
+
+  /* 수업 카드: 일차·예상 시간 → 주제(가장 큼) → 작은 원고지 칸 + 목표 → 오늘 글자 띠 */
+  .t-card { position: relative; margin-top: 12px; border: 1.5px solid var(--ink); }
+  .t-card .meta { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; padding: 10px 12px 0; }
+  .t-card .day { font-size: 18px; font-weight: 800; }
+  .t-card .day .n { font-family: var(--mincho); font-size: 26px; margin-right: 1px; }
+  .t-card .min { font-size: 18px; font-weight: 800; white-space: nowrap; }
+  .t-card .topic { margin: 2px 12px 0; font-size: clamp(26px, 8.4vw, 32px); font-weight: 800; line-height: 1.2; letter-spacing: -.5px; }
+  .t-card .row { display: grid; grid-template-columns: 60px minmax(0, 1fr); gap: 12px; align-items: center; padding: 10px 12px 12px; }
+  .t-card .cell { position: relative; width: 60px; height: 60px; border: 1px solid var(--rule); display: grid; place-items: center; }
+  .t-card .cell::before, .t-card .cell::after { content: ''; position: absolute; }
+  .t-card .cell::before { left: 0; right: 0; top: 50%; border-top: 1px dashed var(--hair); }
+  .t-card .cell::after { top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--hair); }
+  .t-card .cell span { position: relative; z-index: 1; font-family: "LearnKana", "JaKana", serif; font-weight: 700; font-size: 42px; line-height: 1; }
+  .t-card .goal { margin: 0; font-size: 15px; line-height: 1.45; }
+  .t-card .goal .rd { display: block; font-size: 14px; }
+  /* 오늘 글자 띠: 칸마다 48px (보기만 하는 칸, 누르는 버튼 아님) */
+  .t-strip { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); height: 48px; border-top: 1px solid var(--rule); }
+  .t-strip span { display: grid; place-items: center; border-left: 1px solid var(--hair); font-family: "LearnKana", "JaKana", serif; font-weight: 700; font-size: 26px; }
+  .t-strip span:first-child { border-left: 0; }
+  /* 내일 열리는 카드: 칸 테두리 점선 */
+  .t-card.later .cell { border-style: dashed; }
+  .t-card .opens { color: var(--ink); }
+  /* 오늘 끝낸 도장 (손으로 찍은 느낌: 기울기·농도) */
+  .t-stamp { position: absolute; right: 10px; top: 54px; width: 66px; height: 66px; border: 2.5px solid var(--red); border-radius: 50%; display: grid; place-items: center; text-align: center; color: var(--red); font-weight: 800; font-size: 13px; line-height: 1.15; transform: rotate(-9deg); opacity: .88; }
+  .t-card.later .topic, .t-card.later .goal { padding-right: 76px; } /* 도장 자리를 비워 글자와 겹치지 않게 */
+  .t-card.later .goal { padding-right: 64px; }
+  .t-stamp::before { content: ''; position: absolute; inset: 4px; border: 1px solid var(--red); border-radius: 50%; }
+
+  /* 한마디: 작게 한 줄 */
+  .t-phrase { display: flex; align-items: baseline; gap: 8px; margin: 10px 0 0; font-size: 14px; white-space: nowrap; overflow: hidden; }
+  .t-phrase .k { font-size: 13px; font-weight: 800; }
+  .t-phrase .ja { font-family: "HomeBrushJa", serif; font-size: 17px; }
+
+  /* 아래쪽 */
+  .h2-streak > div { min-height: 84px; }
+  .h2-day .later { font-size: 13px; }
+  /* 진도판 칸: 번호 + 주제 (13px) */
+  .t-board .h2-c { display: flex; flex-direction: column; justify-content: flex-end; align-items: stretch; padding: 0 4px 5px; }
+  .t-board .h2-c .n { font-size: 13px; }
+  .t-board .h2-c .tp { position: relative; z-index: 2; font-size: 13px; font-weight: 700; line-height: 1.15; text-align: left; overflow-wrap: anywhere; }
+  .t-board .h2-c.locked .tp { color: rgba(27, 23, 19, .72); font-weight: 600; }
+  .t-board .h2-c.open .tp { color: var(--red); }
+  .t-board .h2-c .ring { position: absolute; right: 3px; top: 3px; width: 36px; height: 36px; border: 2px solid var(--red); border-radius: 50%; display: grid; place-items: center; align-content: center; color: var(--red); font-family: var(--mincho); font-size: 13px; font-weight: 800; line-height: 1; text-align: center; transform: rotate(-8deg); }
+  .t-key { display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 10px 0 0; font-size: 14px; }
+  .t-key span { display: inline-flex; align-items: center; gap: 6px; }
+  .t-key i { display: inline-block; width: 18px; height: 18px; border: 1px solid var(--rule); }
+  .t-key i.done { border: 2px solid var(--red); border-radius: 50%; }
+  .t-key i.open { border: 2.5px solid var(--red); }
+  .t-key i.tmr { border: 1.5px dashed rgba(27, 23, 19, .55); }
+  .t-key i.lock { background: rgba(27, 23, 19, .075); }
+  .h2-login p { font-size: 15px; }
+  .h2-login p small { font-size: 14px; }
+  .h2-credit .cr + .cr { margin-top: 8px; }
+
+  /* 아래 고정 칸: 홈 표시줄(안전 영역) 위로 */
+  .h2-dock { padding-bottom: calc(10px + max(var(--sab, 0px), env(safe-area-inset-bottom))); }
+  .t-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2.1fr); gap: 8px; }
+  .t-row.one { grid-template-columns: 1fr; }
+  .t-row .h2-box { width: 100%; min-height: 56px; }
+  .t-rv { flex-direction: column; gap: 0; padding: 0 8px; font-size: 16px; line-height: 1.2; }
+  .t-rv small { font-size: 13px; font-weight: 400; }
+  .h2-start { white-space: normal; text-align: left; line-height: 1.2; padding: 6px 14px; }
+  .h2-start small { flex: none; white-space: nowrap; }
+  /* 오늘 끝: 복습이 주 행동(먹색 채움), 다음 일차는 점선 비활성 */
+  .t-row .wait { flex-direction: column; gap: 0; padding: 0 8px; font-size: 15px; line-height: 1.2; color: rgba(27, 23, 19, .75); cursor: default; }
+  .t-row .wait::before { border: 1.5px dashed var(--rule); filter: none; }
+  .t-row .wait small { font-size: 13px; font-weight: 400; }
+  .t-row .main-rv { justify-content: space-between; padding: 0 14px; font-size: 18px; font-weight: 800; }
+  .t-row .main-rv small { font-size: 14px; font-weight: 400; }
+
+  .home-ind { position: fixed; left: 50%; bottom: 8px; width: 134px; height: 5px; margin-left: -67px; border-radius: 3px; background: var(--ink); z-index: 9; pointer-events: none; }
+</style>
+</head>
+<body class="home2">
+<main id="app"></main>
+<script>
+// 샘플 데이터 (실제 course.json 제목에서 칸용 짧은 주제만 새로 뽑음)
+const TOPIC = ['あ행', 'か행', 'さ·た행', 'な·は행', '복습', 'ま·や행', 'ら·わ행', '탁음', '요음', '복습',
+  '인사', '자기소개', '숫자', '시간', '복습', '가격', 'です', 'あります', 'これ', '복습',
+  '카페', '메뉴', '편의점', '상품', '복습', '좋아요', '길 묻기', '대화 ①', '대화 ②', '최종 대화'];
+const DAY = {
+  1: { title: 'あ행 あいうえお', big: 'あ', read: '아', goal: '히라가나 あ행 다섯 글자 읽기', strip: ['あ', 'い', 'う', 'え', 'お'] },
+  12: { title: '자기소개', big: 'は', read: 'はじめまして · 처음 뵙겠습니다', goal: '「はじめまして」로 나를 소개하기', strip: ['は', 'じ', 'め', 'ま', 'し', 'て'] },
+  13: { title: '숫자', big: 'い', read: 'いち · 1', goal: '숫자 1~10 읽고 듣기', strip: ['い', 'ち'] },
+};
+const STATES = {
+  1: { done: 0, streak: 0, review: 0, day: 1, mode: 'open' },
+  2: { done: 11, streak: 4, review: 3, day: 12, mode: 'open' },
+  3: { done: 12, streak: 5, review: 3, day: 13, mode: 'tomorrow', doneToday: 12 },
+};
+const q = new URLSearchParams(location.search);
+const S = STATES[q.get('s')] || STATES[1];
+if (q.get('sab')) { document.documentElement.style.setProperty('--sab', q.get('sab') + 'px'); document.body.append(Object.assign(document.createElement('i'), { className: 'home-ind' })); }
+const d = DAY[S.day];
+
+const status = S.streak
+  ? `<i class="fire"></i><span><b>${S.streak}</b>일째 이어서</span>`
+  : `<i class="fire off"></i><span>오늘 첫날이에요</span>`;
+const rv = S.review ? `<span>복습 <b>${S.review}</b>개</span>` : '<span>복습할 문제 없음</span>';
+
+const later = S.mode === 'tomorrow';
+const card = `
+  <section class="t-card${later ? ' later' : ''}" aria-label="${S.day}일차 ${d.title}">
+    <div class="meta"><span class="day"><span class="n">${S.day}</span>일차${later ? ' · 내일 열려요' : ''}</span><span class="min">약 5분</span></div>
+    <h2 class="topic">${d.title}</h2>
+    <div class="row"><div class="cell" aria-hidden="true"><span lang="ja">${d.big}</span></div>
+      <p class="goal">${d.goal}<span class="rd" lang="ja">${d.read}</span></p></div>
+    <div class="t-strip" aria-label="오늘 글자">${d.strip.map((c) => `<span lang="ja">${c}</span>`).join('')}</div>
+    ${later ? `<div class="t-stamp" aria-label="${S.doneToday}일차 오늘 끝">${S.doneToday}일차<br>끝</div>` : ''}
+  </section>`;
+
+const dock = later
+  ? `<div class="t-row"><button class="h2-box wait" disabled>${S.day}일차<small>내일 열려요</small></button>
+       <button class="h2-box solid main-rv">복습 ${S.review}개 풀기<small>약 3분 ›</small></button></div>`
+  : `<div class="t-row${S.review ? '' : ' one'}">${S.review ? `<button class="h2-box t-rv">복습<small>${S.review}개</small></button>` : ''}
+       <button class="h2-box solid h2-start">${S.day}일차 시작하기<small>약 5분 ›</small></button></div>`;
+
+const days = ['월', '화', '수', '목', '금', '토', '일'];
+const week = days.map((nm, i) => {
+  const dn = 21 + i, now = i === 2, past = i < 2;
+  const did = now ? S.streak > 0 && (S.mode === 'tomorrow') : past ? S.streak >= 3 - i : false;
+  return `<div class="h2-day${now ? ' now' : ''}${i > 2 ? ' future' : ''}"><p><b>${dn}</b> ${nm}</p>${did ? `<i class="h2-dot" style="opacity:.9;transform:rotate(${i * 37}deg)"></i>` : now ? '<span class="later">오늘</span>' : ''}</div>`;
+}).join('');
+
+const board = TOPIC.map((t, i) => {
+  const n = i + 1;
+  const st = n <= S.done ? 'done' : n === S.day ? (later ? 'tomorrow' : 'open') : 'locked';
+  const date = st === 'done' ? (n === S.doneToday ? '12·23' : `12·${Math.min(22, 8 + n)}`) : '';
+  return `<button class="h2-c ${st}${n % 5 === 0 ? ' review' : ''}" aria-label="${n}일차 ${t}"><span class="n">${n}</span>${date ? `<span class="ring">${date.replace("·", "<br>")}</span>` : ''}<span class="tp">${t}</span></button>`;
+}).join('');
+
+document.getElementById('app').innerHTML = `
+  <header class="t-top"><h1 class="h2-title" aria-label="30일 일본어 첫걸음"><span class="num" aria-hidden="true">30</span><span aria-hidden="true">일 일본어 첫걸음</span></h1>
+    <button class="h2-box" aria-label="Stage 0 · 30일 왕초보 탈출 · 단계 보기">단계 ›</button></header>
+  <div class="t-status" role="group">${status}<i class="sep"></i>${rv}</div>
+  ${card}
+  <p class="t-phrase"><span class="k">한마디</span><span class="ja" lang="ja">まいにち すこしずつ</span><span>매일 조금씩</span></p>
+  <div class="h2-rule"></div>
+  <section><div class="h2-sec"><h2>이번 주</h2><span>12월 21일 ~ 27일</span></div>
+    <div class="h2-streak"><div class="cnt"><span class="h2-num">${S.streak}</span><span class="h2-num-cap">${S.streak ? '일째 이어서' : '오늘 시작'}</span></div>${week}</div></section>
+  <div class="h2-board-head"><h2>30일 진도판</h2><span class="h2-count"><b>${S.done}</b> / 30</span></div>
+  <div class="h2-board t-board">${board}</div>
+  <p class="t-key"><span><i class="done"></i>끝낸 날짜 도장</span><span><i class="open"></i>오늘</span><span><i class="tmr"></i>내일</span><span><i class="lock"></i>아직</span></p>
+  <div class="h2-login"><i class="h2-dot" style="opacity:.9"></i><p>로그인 없이도 공부할 수 있어요<small>로그인하면 휴대폰을 바꿔도 진도가 이어져요</small></p><button class="h2-box">로그인 ›</button></div>
+  <p class="h2-credit"><span class="cr">획순: <a href="https://kanjivg.tagaini.net">KanjiVG</a> (Ulrich Apel, <a href="https://creativecommons.org/licenses/by-sa/3.0/">CC BY-SA 3.0</a>)</span><span class="cr">학습 글자 서체: BIZ UD明朝 (Morisawa, <a href="https://openfontlicense.org">SIL OFL 1.1</a>)</span><span class="cr">샘플 2차</span></p>
+  <div class="h2-dock">${dock}</div>`;
+</script>
+</body>
+</html>

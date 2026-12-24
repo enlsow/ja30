@@ -1554,6 +1554,16 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .share-note { margin: 8px 0 0; color: var(--ink); }
 .share-msg { min-height: 1.4em; margin: 4px 0 0; color: var(--ink); }
 .share-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.share-btns .btn { min-height: 48px; }
+.share-btns .btn { min-height: 48px; margin: 0; width: 100%; }
 .share-btns .btn[hidden] { display: none; }
 .share-btns:has(.btn[hidden]) { grid-template-columns: 1fr; }
+/* v106: 홈 '오늘 끝' 도장이 옆 문구("오늘 2개 끝")를 덮지 않게 — 도장을 칸의 86%로, 찍히는 순간 커지는 폭도 칸 안(1.15배)으로, 칸과 글 사이 16px */
+.h2-lc.today-done .done-row { gap: 16px; }
+.h2-lc .done-seal { overflow: visible; }
+.h2-lc .done-seal .h2-seal { width: 86%; font-size: 46px; animation-name: thump-in; }
+@keyframes thump-in {
+  0% { transform: var(--t) scale(1.15); }
+  55% { transform: var(--t) scale(.95); }
+  100% { transform: var(--t); }
+}
+.footer.share-btns .btn, .footer.share-btns .btn + .btn { margin: 0; }

@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v105';
+const APP_VERSION = 'v106';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1219,6 +1219,12 @@ function reviewNext(id) {
 const todayReview = () => dueEntries(null);
 // 날짜가 아직 안 된 복습 목록 문제 (미리 풀기용. 맞혀도 날짜는 그대로 = 연습)
 const earlyReview = () => reviewEntries(null).filter((e) => !isDue(progress.review[e.step.id]));
+// v106: 오늘 풀 복습이 없을 때 문구는 이것 하나 (홈·완료 화면이 같은 상태에서 같은 말). 기다리는 문제가 있으면 다음 날짜를 붙인다
+function noReviewText() {
+  const next = [...Object.values(progress.review), ...Object.values(progress.recheck)].map((r) => r.due).filter(Boolean).sort()[0];
+  const when = next && aheadWhen(next);
+  return `오늘 복습할 문제 없어요${when ? ` · 다음은 ${when.replace(/에$/, '')}` : ''}`;
+}
 
 function addDays(date, n) {
   const [y, m, d] = date.split('-').map(Number);
@@ -1503,10 +1509,9 @@ function renderHome() {
   const suggest = !!(nextN && reviewCount && suggestReview());
   // 가장 오래된 '오늘 복습할 문제' (틀린 날 기준. 마지막 확인 문제는 틀린 날이 없어 뺀다)
   const oldestAt = todayReview().map((e) => progress.review[e.step.id] && progress.review[e.step.id].wrongAt).filter(Boolean).sort()[0];
-  const nextAll = [...Object.values(progress.review), ...Object.values(progress.recheck)].map((r) => r.due).filter(Boolean).sort()[0];
   const statusText = suggest ? `복습 먼저 해볼까요? ${reviewCount}개`
     : reviewCount ? `오늘 복습 ${reviewCount}개${reviewCount > PRACTICE_MAX ? ` · 한 번에 ${PRACTICE_MAX}개씩` : ''}`
-      : nextAll ? `오늘 복습은 끝났어요${aheadWhen(nextAll) ? ` · 다음은 ${aheadWhen(nextAll).replace(/에$/, '')}` : ''}` : '복습할 문제 없어요';
+      : noReviewText();
   const statusLine = h('div', { class: 'h2-status', role: 'group', 'aria-label': `${s ? (s.count ? `${s.count}일째 이어서, ` : '오늘 시작, ') : ''}${statusText}` },
     s ? h('i', { class: `fire${s.count ? '' : ' off'}`, 'aria-hidden': 'true' }) : null,
     s ? h('span', { 'aria-hidden': 'true' }, s.count ? [h('b', {}, String(s.count)), '일째 이어서'] : '오늘 시작해요') : null,
@@ -2454,7 +2459,7 @@ function speakPanel(opts) {
     };
     // 녹음 길이: 원음 목소리 길이 + 2초 (길이를 못 재면 4초)
     const span = await voiceSpan(audioFileFor(opts.audio) || '');
-    const limit = Math.min(SPEAK_MAX_MS, Math.max(SPEAK_MIN_MS, span ? span.end * 1000 + SPEAK_EXTRA_MS : 4000));
+    const limit = Math.min(SPEAK_MAX_MS, Math.max(SPEAK_MIN_MS, span ? (span.end * 1000) / audioRate() + SPEAK_EXTRA_MS : 4000)); // v106: 느리게 들었으면 녹음 시간도 그만큼 길게
     if (speakState !== my) return;
     rec.start();
     // 글자 확인(동의한 경우만): 녹음과 함께 듣고, 녹음이 끝나면 멈춘다. 안 되면 조용히 녹음 비교만
@@ -2945,7 +2950,8 @@ function renderDictation(step, api) {
     api.done(g.ok, inputAnswerText(step), g.note);
   };
   return h('div', { class: 'input-q' },
-    h('div', { class: 'options' }, speakerBtn(step.audio)),
+    // v106: 쓰기형 듣기에도 속도 (바꾸면 그 속도로 바로 다시)
+    h('div', { class: 'options listen-top' }, speakerBtn(step.audio), speedToggle(() => play(step.audio))),
     shown, kbd, pad, toggle);
 }
 
@@ -3604,9 +3610,7 @@ function renderResult() {
   if (kind === 'day' && !empty) {
     const prev = recordDayCompletion();
 
-    if (day.n === days.length) nextMsg = SHR && days.every((d) => isDone(d.n)) // 개선 8번 샘플: 완주 화면에서 바로 도장판 이미지
-      ? h('div', {}, h('p', { class: 'next-msg' }, '30일 코스를 모두 끝냈어요!'), h('button', { class: 'h2-box h2-kana-go h2-share-go', onclick: () => renderShare() }, '완주 도장판 이미지로 남기기 ›'))
-      : h('p', { class: 'next-msg' }, '30일 코스를 모두 끝냈어요!');
+    if (day.n === days.length) nextMsg = h('p', { class: 'next-msg' }, '30일 코스를 모두 끝냈어요!');
     else if (!prev) {
       const st = dayStatus(day.n + 1);
       if (st === 'open') nextMsg = h('p', { class: 'next-msg' }, `${day.n + 1}일차가 열렸어요`);
@@ -3661,7 +3665,7 @@ function renderResult() {
         [...groups].map(([text, xs]) => h('div', { class: 'rv-group' },
           h('p', { class: 'rv-when' }, h('b', {}, text), ` · ${xs.length}문제`),
           h('p', { class: 'rv-items', lang: 'ja' }, xs.map((x) => h('span', { class: x.ok ? 'ok' : 'bad' }, x.label))))),
-        h('p', { class: 'rv-left' }, left ? `오늘 남은 복습 ${left}개 — 홈에서 이어서 풀 수 있어요` : '오늘 복습은 다 했어요'),
+        h('p', { class: 'rv-left' }, left ? `오늘 남은 복습 ${left}개 — 홈에서 이어서 풀 수 있어요` : noReviewText()),
         h('p', { class: 'rv-rule' }, `복습 간격: ${RV_RULE}`));
     }
   }
@@ -3712,6 +3716,8 @@ function renderResult() {
     noteBtn, // v93: 점수 바로 아래 (2026-12-23 샘플 1 승인)
     moreBox,
     nextMsg, // v90: 다음 일차 안내도 첫 화면에 (점수 바로 아래)
+    // v106: 수업을 끝낸 완료 화면마다 도장판 이미지로 (30일을 다 끝냈으면 '완주')
+    SHR && kind === 'day' && session.recorded ? h('button', { class: 'h2-box h2-kana-go h2-share-go res-share', onclick: () => renderShare() }, days.every((d) => isDone(d.n)) ? '완주 도장판 이미지로 남기기 ›' : '도장판 이미지로 남기기 ›') : null,
     ...activityLines(),
     rvBox, // 복습 이유 샘플 (?rv)
     kind === 'day' ? canDoBox(day, results) : null,
@@ -4020,7 +4026,7 @@ async function renderShare(fromPop) {
   const box = h('div', { class: 'share-img' }, h('p', { class: 'small' }, '이미지를 만드는 중…'));
   const msg = h('p', { class: 'share-msg small', 'aria-live': 'polite' });
   const saveBtn = h('button', { class: 'btn', disabled: true }, '이미지 저장하기');
-  const sendBtn = h('button', { class: 'btn secondary', disabled: true, hidden: true }, '공유하기');
+  const sendBtn = h('button', { class: 'btn secondary', disabled: true }, '공유하기'); // v106: 늘 보인다. 공유가 안 되는 기기에서는 저장으로 안내
   render(
     h('div', { class: 'topbar' },
       h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
@@ -4046,12 +4052,19 @@ async function renderShare(fromPop) {
   };
   const file = new File([blob], name, { type: 'image/png' });
   if (navigator.canShare && navigator.canShare({ files: [file] })) {
-    sendBtn.hidden = false; sendBtn.disabled = false;
+    sendBtn.disabled = false;
     sendBtn.onclick = async () => {
       try {
         await navigator.share({ files: [file], title: course.title });
         logEvent('share', { what: 'sheet', all: f.all, days: f.done.length });
-      } catch (e) { if (!e || e.name !== 'AbortError') msg.textContent = '공유를 열지 못했어요. 저장한 뒤 보내 주세요.'; }
+      } catch (e) { if (!e || e.name !== 'AbortError') msg.textContent = '공유를 열지 못했어요. [이미지 저장하기]로 저장한 뒤 메시지 앱에서 사진으로 보내 주세요.'; }
+    };
+  } else {
+    // 그림 파일 공유를 못 하는 기기·브라우저 (대부분의 PC 브라우저 등): 버튼은 두고, 누르면 저장으로 안내
+    sendBtn.disabled = false;
+    sendBtn.onclick = () => {
+      logEvent('share', { what: 'no_sheet', all: f.all, days: f.done.length });
+      msg.textContent = '이 브라우저에서는 바로 보내기가 안 돼요. [이미지 저장하기]로 저장한 뒤 메시지 앱에서 사진으로 보내 주세요.';
     };
   }
 }
@@ -4528,18 +4541,21 @@ async function fetchJson(path) {
 // 새 버전 먼저 확인 (v79, 2026-12-21): 저장본(옛 버전)이 먼저 그려졌다가 몇 초 뒤 새 버전으로 바뀌는 일을 막는다.
 // 이미 앱을 쓰던 기기(서비스워커가 있음)이고 인터넷이 되면, 서버의 sw.js 버전 번호만 먼저 읽어 본다.
 // 번호가 다르면 홈을 그리지 않고 "새 버전 받는 중"을 보여 준 채 설치가 끝나길 기다렸다가 새 버전으로 다시 연다.
-// 인터넷이 없거나 4초 안에 답이 없으면, 또는 설치가 20초 넘게 걸리면 지금 저장본으로 그냥 연다 (오프라인에서도 열려야 하므로).
-async function waitForNewVersion() {
-  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller || !navigator.onLine || location.protocol === 'file:') return;
-  if (sessionStorage.getItem('ja-upd-tried') === APP_VERSION) return; // 이번 창에서 한 번 기다렸는데도 안 바뀌었으면 다시 막지 않는다
-  let live = null;
-  try {
-    const ctl = new AbortController();
-    const t = setTimeout(() => ctl.abort(), 4000);
-    const txt = await (await fetch(`sw.js?check=${Date.now()}`, { cache: 'no-store', signal: ctl.signal })).text();
-    clearTimeout(t);
-    live = (txt.match(/CACHE_BASE \+ '(v\d+)'/) || [])[1] || null;
-  } catch { return; }
+// v106 (로딩 줄이기): 확인은 콘텐츠를 불러오는 동안 함께 하고(예전엔 확인이 끝나야 불러오기 시작), 답을 1.5초까지만 기다린다 (예전 4초).
+// 늦게 오면 지금 저장본으로 열고, 새 버전은 뒤에서 받아 다음에 홈으로 올 때 바뀐다. 설치가 20초 넘게 걸려도 저장본으로 연다.
+const VERSION_CHECK_MS = 1500;
+function checkLiveVersion() {
+  if (!('serviceWorker' in navigator) || !navigator.serviceWorker.controller || !navigator.onLine || location.protocol === 'file:') return Promise.resolve(null);
+  if (sessionStorage.getItem('ja-upd-tried') === APP_VERSION) return Promise.resolve(null); // 이번 창에서 한 번 기다렸는데도 안 바뀌었으면 다시 막지 않는다
+  const ctl = new AbortController();
+  const t = setTimeout(() => ctl.abort(), VERSION_CHECK_MS);
+  return fetch(`sw.js?check=${Date.now()}`, { cache: 'no-store', signal: ctl.signal })
+    .then((r) => r.text())
+    .then((txt) => (txt.match(/CACHE_BASE \+ '(v\d+)'/) || [])[1] || null)
+    .catch(() => null)
+    .finally(() => clearTimeout(t));
+}
+async function waitForNewVersion(live) {
   if (!live || live === APP_VERSION) return;
   sessionStorage.setItem('ja-upd-tried', APP_VERSION);
   render(h('div', { class: 'updating', role: 'status' },
@@ -4559,7 +4575,9 @@ async function boot() {
   takeAuthFromUrl(); // 로그인하고 돌아온 주소면 토큰을 읽고 주소에서 지운다
   // 첫 순간부터 로딩 표시 (새 버전 확인을 기다리는 동안에도 빈 화면이 아니게, 2026-12-23)
   if (!document.querySelector('#app .boot-load')) render(h('p', { class: 'muted center boot-load' }, h('span', { class: 'spinner', 'aria-hidden': 'true' }), ' 불러오는 중…'));
-  await waitForNewVersion();
+  // v106: 서로 기다릴 필요 없는 것은 동시에 시작 (새 버전 확인 · 소리 목록 · 획순)
+  const liveCheck = checkLiveVersion();
+  const extras = Promise.all([loadAudioIndex(), loadStrokes()]);
 
   try {
     stagesCfg = await fetchJson('content/stages.json');
@@ -4578,7 +4596,8 @@ async function boot() {
     return e.lines ? renderError(e.message, e.lines) : renderError('콘텐츠를 불러오지 못했어요', [String(e.message || e)], true);
   }
 
-  await Promise.all([loadAudioIndex(), loadStrokes()]);
+  await extras;
+  await waitForNewVersion(await liveCheck); // 새 버전이 있으면 여기서 받고 다시 연다 (홈을 그리기 전)
   saveStageProgress();
   initTester();
   logAppOpen();

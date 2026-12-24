@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v101';
+const APP_VERSION = 'v102';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -3819,10 +3819,10 @@ function courseDoneText(ref) {
   return cached ? `${n} / ${cached.days.length}일 완료` : `${n}일 완료`;
 }
 
-// ───────── 단어장 샘플 (2026-12-24. 테스트 사이트·로컬에서 ?wb 일 때만) ─────────
+// ───────── 단어장 (2026-12-24 샘플 승인 → v102 기본, 뜻 가리기 추가) ─────────
 // 끝낸 일차의 수업 단어(days[].words 중 뜻이 있는 것)와 맛보기 단어(taster.words)를 일차 순으로 모은다. 안 끝낸 일차는 보이지 않는다.
 // 단어를 누르면 소리. 일차마다 끊고, 일차 제목은 스크롤해도 위에 붙어 있게.
-const WBS = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('wb');
+const WBS = true; // v102: 샘플 승인 → 기본
 // 같은 단어는 한 번만: 끝낸 일차 어딘가에서 수업 단어로 배웠으면 수업 단어로(처음 배운 일차), 맛보기로만 봤으면 처음 본 일차에 맛보기로
 function wordbookDays() {
   const done = days.filter((d) => d.type === 'lesson' && isDone(d.n));
@@ -3835,6 +3835,9 @@ function wordbookDays() {
     return { d, items: [...take(d.words, false), ...take(d.taster && d.taster.words, true)] };
   }).filter((x) => x.items.length);
 }
+// v102 뜻 가리기: 켜면 뜻·읽기 자리를 가리고, 줄을 누르면 그 줄만 뜻이 보이며 소리가 난다 (외웠는지 스스로 확인).
+// 켜짐 여부는 이 화면을 보는 동안만 기억한다 (저장하지 않음)
+let wbHide = false;
 function renderWordbook(fromPop) {
   session = null;
   stopAudio();
@@ -3844,28 +3847,40 @@ function renderWordbook(fromPop) {
   const nT = all.filter((w) => w.taster).length;
   const row = (w) => {
     const file = audioFileFor(`tts:${w.jp}`);
+    const label = (shown) => `${w.jp}${shown ? ` ${w.read} ${w.ko}` : ', 뜻 가림'}${w.taster ? ', 맛보기 단어' : ''}${shown ? (file ? ', 눌러서 소리 듣기' : ', 소리 준비 중') : ', 눌러서 뜻 보기'}`;
+    const ko = h('span', { class: 'wb-ko' }, h('b', {}, w.ko), h('small', {}, w.read));
     return h('button', {
-      class: `wb-row${[...w.jp].length > 6 ? ' long' : ''}${w.taster ? ' taster' : ''}${file ? '' : ' no-sound'}`,
-      'aria-label': `${w.jp} ${w.read} ${w.ko}${w.taster ? ', 맛보기 단어' : ''}${file ? ', 눌러서 소리 듣기' : ', 소리 준비 중'}`,
+      class: `wb-row${[...w.jp].length > 6 ? ' long' : ''}${w.taster ? ' taster' : ''}${file ? '' : ' no-sound'}${wbHide ? ' masked' : ''}`,
+      'aria-label': label(!wbHide),
       onclick: (e) => {
+        const b = e.currentTarget;
+        if (b.classList.contains('masked')) { b.classList.remove('masked'); b.classList.add('shown'); b.setAttribute('aria-label', label(true)); }
         if (!file) return toast('이 단어는 소리를 준비 중이에요');
-        document.querySelectorAll('.wb-row.playing').forEach((b) => b.classList.remove('playing'));
-        e.currentTarget.classList.add('playing');
+        document.querySelectorAll('.wb-row.playing').forEach((x) => x.classList.remove('playing'));
+        b.classList.add('playing');
         play(`tts:${w.jp}`);
       },
     },
     h('span', { class: 'wb-jp', lang: 'ja' }, w.jp),
-    h('span', { class: 'wb-ko' }, h('b', {}, w.ko), h('small', {}, w.read)),
+    ko,
+    h('span', { class: 'wb-mask', 'aria-hidden': 'true' }, '눌러서 뜻 보기'),
     w.taster ? h('span', { class: 'wb-tag' }, '맛보기') : null,
     h('span', { class: 'wb-play', 'aria-hidden': 'true' }, file ? '▶' : '–'));
   };
+  const toggle = all.length ? h('button', {
+    class: `h2-box wb-toggle${wbHide ? ' solid' : ''}`, 'aria-pressed': String(wbHide),
+    onclick: () => { wbHide = !wbHide; const y = scrollY; renderWordbook(true); window.scrollTo(0, y); },
+  }, wbHide ? '뜻 모두 보기' : '뜻 가리기') : null;
   render(
     h('div', { class: 'topbar' },
       h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
       h('b', { class: 'screen-title' }, '단어장')),
     all.length
-      ? h('p', { class: 'wb-sum' }, h('b', {}, String(all.length)), `개 모았어요`, h('small', {}, ` · 수업 ${all.length - nT} · 맛보기 ${nT} · 누르면 소리가 나와요`))
+      ? h('div', { class: 'wb-top' },
+        h('p', { class: 'wb-sum' }, h('b', {}, String(all.length)), '개 모았어요', h('small', {}, `수업 ${all.length - nT} · 맛보기 ${nT}`)),
+        toggle)
       : h('p', { class: 'wb-sum' }, '1일차를 끝내면 그날 단어가 여기에 모여요.'),
+    all.length ? h('p', { class: 'wb-help' }, wbHide ? '일본어만 보고 뜻을 떠올린 뒤, 줄을 눌러 맞는지 확인해 보세요.' : '누르면 소리가 나와요. 뜻 가리기로 외웠는지 확인해 볼 수 있어요.') : null,
     groups.map((g) => h('section', { class: 'wb-day', 'aria-label': `${g.d.n}일차 단어 ${g.items.length}개` },
       h('h2', { class: 'wb-head' }, h('span', {}, h('b', {}, `${g.d.n}일차`), ` ${g.d.title}`), h('small', {}, `${g.items.length}개`)),
       g.items.map(row))));

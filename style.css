@@ -1520,3 +1520,14 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .wb-row.long .wb-ko { grid-column: 1; grid-row: 2; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
 .wb-row.long .wb-tag { grid-column: 2; grid-row: 1 / span 2; }
 .wb-row.long .wb-play { grid-column: 3; grid-row: 1 / span 2; }
+/* v102 단어장 뜻 가리기: 가린 줄은 뜻·읽기 자리에 점선 칸 + "눌러서 뜻 보기". 새 색 없음 */
+.wb-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0 2px; }
+.wb-top .wb-sum { margin: 0; }
+.wb-toggle { flex: none; min-height: 44px; padding: 0 12px; font-size: 14px; font-weight: 700; }
+.wb-help { margin: 0 0 6px; font-size: 13px; }
+.wb-row .wb-mask { display: none; }
+.wb-row.masked .wb-ko { display: none; }
+.wb-row.masked .wb-mask { display: flex; align-items: center; min-height: 36px; padding: 0 8px; border: 1px dashed var(--ink-45); font-size: 13px; color: var(--ink); }
+.wb-row.long.masked .wb-mask { grid-column: 1; grid-row: 2; }
+.wb-row.shown .wb-ko b { text-decoration: underline 2px var(--ink); text-underline-offset: 3px; }
+.wb-top .wb-sum small { display: block; }

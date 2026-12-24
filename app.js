@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v104';
+const APP_VERSION = 'v105';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -289,10 +289,10 @@ function stopAudio() {
   }
 }
 
-// ───────── 듣기 속도 (개선 7번 샘플, 2026-12-24. 테스트 사이트·로컬에서 ?spd 일 때만) ─────────
+// ───────── 듣기 속도 (개선 7번, 2026-12-24 샘플 승인 → v105 기본) ─────────
 // 느리게 = 재생 속도 0.8배, 음 높이는 그대로 (preservesPitch). 고른 속도는 이 기기에 기억한다 (진도 기록과 따로)
 // 내 녹음 다시 듣기는 바꾸지 않는다 (playOne을 거치는 원음만)
-const SPD = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('spd');
+const SPD = true; // v105: 샘플 승인 → 기본
 const SPEED_KEY = STORE_PREFIX + 'ja:speed';
 const SLOW_RATE = 0.8;
 let audioSpeed = 'normal';
@@ -3941,10 +3941,10 @@ function renderWordbook(fromPop) {
       g.items.map(row))));
 }
 
-// ───────── 도장판 공유 이미지 (개선 8번 샘플, 2026-12-24. 테스트 사이트·로컬에서 ?share 일 때만) ─────────
+// ───────── 도장판 공유 이미지 (개선 8번, 2026-12-24 샘플 승인 → v105 기본) ─────────
 // 기기 안에서 캔버스로 한 장(1080×1350)을 그린다. 서버에 올리지 않는다. 이름·이메일 같은 개인정보는 넣지 않는다.
 // 원고지 배경 + 30칸 진도판(끝낸 날은 그날 날짜 도장, 홈 도장과 같은 기울기·농도 규칙) + 앱 이름 + 시작·완료 날짜
-const SHR = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('share');
+const SHR = true; // v105: 샘플 승인 → 기본
 const SHARE_W = 1080, SHARE_H = 1350;
 const SH_INK = '#1b1713', SH_PAPER = '#f8f4ec', SH_SEAL = '#c9241a';
 function shareFacts() {

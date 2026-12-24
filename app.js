@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v103';
+const APP_VERSION = 'v104';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -246,7 +246,8 @@ function play(src, auto) {
       a.addEventListener('playing', () => {
         Promise.all([voiceSpan(files[k]), voiceSpan(files[k + 1])]).then(([cur, nxt]) => {
           if (moved || currentAudio !== a || !cur) return;
-          const wait = (cur.end - a.currentTime) * 1000 + EACH_GAP_MS - (nxt ? nxt.lead * 1000 : 0);
+          const r = a.playbackRate || 1; // 느리게면 파일 속 시간이 늘어난다 (쉬는 1초는 그대로)
+          const wait = ((cur.end - a.currentTime) * 1000) / r + EACH_GAP_MS - (nxt ? (nxt.lead * 1000) / r : 0);
           seqTimer = setTimeout(go, Math.max(0, wait));
         });
       }, { once: true });
@@ -262,6 +263,8 @@ function playOne(src, auto, onEnded) {
   if (!file) { toast(AUDIO_FAIL); return; }
   const a = new Audio(audioBlobs.get(file) || file);
   currentAudio = a;
+  const rate = audioRate(); // 개선 7번: 느리게 (음 높이 유지)
+  if (rate !== 1) { a.defaultPlaybackRate = rate; a.playbackRate = rate; a.preservesPitch = true; a.webkitPreservesPitch = true; }
   let failed = false;
   const fail = () => {
     if (failed || currentAudio !== a) return;
@@ -285,6 +288,33 @@ function stopAudio() {
     currentAudio = null;
   }
 }
+
+// ───────── 듣기 속도 (개선 7번 샘플, 2026-12-24. 테스트 사이트·로컬에서 ?spd 일 때만) ─────────
+// 느리게 = 재생 속도 0.8배, 음 높이는 그대로 (preservesPitch). 고른 속도는 이 기기에 기억한다 (진도 기록과 따로)
+// 내 녹음 다시 듣기는 바꾸지 않는다 (playOne을 거치는 원음만)
+const SPD = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('spd');
+const SPEED_KEY = STORE_PREFIX + 'ja:speed';
+const SLOW_RATE = 0.8;
+let audioSpeed = 'normal';
+try { if (localStorage.getItem(SPEED_KEY) === 'slow') audioSpeed = 'slow'; } catch (_) { /* 저장소를 못 씀 → 보통 */ }
+const audioRate = () => (SPD && audioSpeed === 'slow' ? SLOW_RATE : 1);
+function speedToggle(onChange) {
+  if (!SPD) return null;
+  const wrap = h('div', { class: 'spd', role: 'group', 'aria-label': '듣기 속도' });
+  const btn = (v, label) => h('button', {
+    'data-v': v, 'aria-pressed': String(audioSpeed === v),
+    onclick: () => {
+      audioSpeed = v;
+      try { localStorage.setItem(SPEED_KEY, v); } catch (_) { /* 이번만 적용 */ }
+      document.querySelectorAll('.spd button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.v === v)));
+      if (onChange) onChange(v);
+    },
+  }, label);
+  wrap.append(btn('normal', '보통'), btn('slow', '느리게'));
+  return wrap;
+}
+// 단어장·가나표 위쪽에 놓는 한 줄: "소리 속도 [보통|느리게]"
+const speedRow = () => (SPD ? h('div', { class: 'spd-row' }, h('span', {}, '소리 속도'), speedToggle()) : null);
 
 // 문제의 소리: audioMode "each"면 "あ、い、う"를 한 글자씩 나눠 천천히 읽는다
 function stepSound(step) {
@@ -1395,7 +1425,12 @@ function renderHome() {
       h('h1', { class: 'h2-title', 'aria-label': course.title }, titleSpans(course.title)),
       h('svg', {})),
     h('button', { class: 'h2-box', 'aria-label': `${stageLabel} · 단계 보기`, onclick: () => renderStages() }, '단계 ›'));
-  const phrase = h('p', { class: 'h2-phrase' }, h('span', { class: 'k' }, '한마디'), h('span', { class: 'ja', lang: 'ja' }, pja), h('span', { class: 'ko' }, pko));
+  // 개선 7번 샘플(?spd): 한마디 줄을 누르면 문장 소리 (소리 파일이 있을 때만 버튼)
+  const phraseSound = SPD && audioFileFor(`tts:${pja}`);
+  const phrase = phraseSound
+    ? h('button', { class: 'h2-phrase h2-phrase-btn', 'aria-label': `한마디 ${pja}, ${pko}. 눌러서 듣기`, onclick: () => play(`tts:${pja}`) },
+      h('span', { class: 'k' }, '한마디'), h('span', { class: 'ja', lang: 'ja' }, pja), h('span', { class: 'ko' }, pko), speakerIcon())
+    : h('p', { class: 'h2-phrase' }, h('span', { class: 'k' }, '한마디'), h('span', { class: 'ja', lang: 'ja' }, pja), h('span', { class: 'ko' }, pko));
   // 제목 붓 밑줄 (h()는 SVG를 못 만들어서 따로)
   const line = document.createElementNS(NS_SVG, 'svg');
   line.setAttribute('class', 'h2-brush-line'); line.setAttribute('viewBox', '0 0 300 14'); line.setAttribute('preserveAspectRatio', 'none'); line.setAttribute('aria-hidden', 'true');
@@ -1543,6 +1578,8 @@ function renderHome() {
       h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 ›'),
       h('button', { class: 'h2-box h2-kana-go', onclick: () => renderWordbook() }, '단어장 ›'))
       : KNS ? h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 · 배운 글자 한눈에 ›') : null,
+    // 개선 8번 샘플(?share): 도장판 이미지 (끝낸 일차가 하나라도 있을 때)
+    SHR && doneCount ? h('button', { class: 'h2-box h2-kana-go h2-share-go', onclick: () => renderShare() }, doneCount === days.length ? '완주 도장판 이미지로 남기기 ›' : '도장판 이미지로 남기기 ›') : null,
     ACCOUNT_ON ? h('div', { class: 'h2-login' },
       h('i', { class: 'h2-dot', style: 'filter:url(#h2-ink2);opacity:.9' }),
       auth ? h('p', {}, '진도를 계정에 저장하는 중', h('small', {}, '휴대폰을 바꿔도 이어서 할 수 있어요'))
@@ -1908,6 +1945,7 @@ window.addEventListener('popstate', (e) => {
   if (st.screen === 'stages') return renderStages(true);
   if (st.screen === 'kana') return renderKana(true);
   if (st.screen === 'wordbook') return renderWordbook(true);
+  if (st.screen === 'share') return renderShare(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
   if (st.screen === 'words') return renderWords(st.n, true);
   if (st.screen === 'note') return renderNote(st.n, true);
@@ -2638,7 +2676,9 @@ function renderChoice(step, api) {
 }
 
 function renderListen(step, api) {
-  return h('div', { class: 'listen-q' }, speakerBtn(step.audio), renderChoice(step, api));
+  const spk = speakerBtn(step.audio);
+  // 개선 7번 샘플: 스피커 옆에 속도. 바꾸면 그 속도로 바로 다시 들려준다
+  return h('div', { class: 'listen-q' }, SPD ? h('div', { class: 'listen-top' }, spk, speedToggle(() => play(step.audio))) : spk, renderChoice(step, api));
 }
 
 function renderOrder(step, api) {
@@ -3551,7 +3591,7 @@ function renderResult() {
   const correct = results.filter((r) => r.correct).length;
   const secs = Math.round((Date.now() - startedAt) / 1000);
   const low = total > 0 && correct / total < LOW_ACCURACY;
-  const reviewLeft = Object.keys(progress.review).length;
+  const reviewLeft = progressSummary(progress).review; // v104: 계정 화면 '남은 복습'과 같은 기준
 
   let nextMsg = null;
   let moreBox = null; // 하루 하나 더 안내 (통계 바로 아래)
@@ -3564,7 +3604,9 @@ function renderResult() {
   if (kind === 'day' && !empty) {
     const prev = recordDayCompletion();
 
-    if (day.n === days.length) nextMsg = h('p', { class: 'next-msg' }, '30일 코스를 모두 끝냈어요!');
+    if (day.n === days.length) nextMsg = SHR && days.every((d) => isDone(d.n)) // 개선 8번 샘플: 완주 화면에서 바로 도장판 이미지
+      ? h('div', {}, h('p', { class: 'next-msg' }, '30일 코스를 모두 끝냈어요!'), h('button', { class: 'h2-box h2-kana-go h2-share-go', onclick: () => renderShare() }, '완주 도장판 이미지로 남기기 ›'))
+      : h('p', { class: 'next-msg' }, '30일 코스를 모두 끝냈어요!');
     else if (!prev) {
       const st = dayStatus(day.n + 1);
       if (st === 'open') nextMsg = h('p', { class: 'next-msg' }, `${day.n + 1}일차가 열렸어요`);
@@ -3891,11 +3933,127 @@ function renderWordbook(fromPop) {
         h('p', { class: 'wb-sum' }, h('b', {}, String(all.length)), '개 모았어요', h('small', {}, `수업 ${all.length - nT} · 맛보기 ${nT}`)),
         toggle)
       : h('p', { class: 'wb-sum' }, '1일차를 끝내면 그날 단어가 여기에 모여요.'),
+    all.length ? speedRow() : null,
     all.length ? h('p', { class: 'wb-help' }, wbHide ? '일본어만 보고 뜻을 떠올린 뒤, 줄을 눌러 맞는지 확인해 보세요.' : '누르면 소리가 나와요. 뜻 가리기로 외웠는지 확인해 볼 수 있어요.') : null,
     groups.map((g) => h('section', { class: `wb-day${g.items.length ? '' : ' empty'}`, 'aria-label': `${g.d.n}일차 단어 ${g.items.length}개${g.note ? `. ${g.note}` : ''}` },
       h('h2', { class: 'wb-head' }, h('span', {}, h('b', {}, `${g.d.n}일차`), ` ${g.d.title}`), h('small', {}, g.items.length ? `${g.items.length}개` : '새 단어 없음')),
       g.note ? h('p', { class: 'wb-note' }, g.note) : null,
       g.items.map(row))));
+}
+
+// ───────── 도장판 공유 이미지 (개선 8번 샘플, 2026-12-24. 테스트 사이트·로컬에서 ?share 일 때만) ─────────
+// 기기 안에서 캔버스로 한 장(1080×1350)을 그린다. 서버에 올리지 않는다. 이름·이메일 같은 개인정보는 넣지 않는다.
+// 원고지 배경 + 30칸 진도판(끝낸 날은 그날 날짜 도장, 홈 도장과 같은 기울기·농도 규칙) + 앱 이름 + 시작·완료 날짜
+const SHR = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('share');
+const SHARE_W = 1080, SHARE_H = 1350;
+const SH_INK = '#1b1713', SH_PAPER = '#f8f4ec', SH_SEAL = '#c9241a';
+function shareFacts() {
+  const done = days.filter((d) => isDone(d.n));
+  const dates = done.map((d) => studyDate(progress.completed[d.n].firstAt || progress.completed[d.n].at)).sort();
+  const md = (ds) => { const t = ymdDate(ds); return `${t.getFullYear()}. ${t.getMonth() + 1}. ${t.getDate()}.`; };
+  const all = done.length === days.length;
+  const last = done.length ? Math.max(...done.map((d) => d.n)) : 0;
+  return {
+    done, all, last,
+    head: all ? `${days.length}일을 다 걸었어요` : `${last}일차까지 왔어요`,
+    sub: all ? `${md(dates[0])} 시작 · ${md(dates[dates.length - 1])} 완주` : `${done.length} / ${days.length}일 · ${md(dates[0])} 시작`,
+  };
+}
+async function drawShareCanvas() {
+  await Promise.all(['48px HomeBrushKo', '800 40px HomeMincho'].map((f) => document.fonts.load(f).catch(() => null)));
+  const f = shareFacts();
+  const c = document.createElement('canvas');
+  c.width = SHARE_W; c.height = SHARE_H;
+  const g = c.getContext('2d');
+  // 종이 + 원고지 칸 (옅은 인주색 가는 선)
+  g.fillStyle = SH_PAPER; g.fillRect(0, 0, SHARE_W, SHARE_H);
+  g.strokeStyle = 'rgba(201,36,26,.16)'; g.lineWidth = 2;
+  for (let x = 60; x <= SHARE_W - 60; x += 48) { g.beginPath(); g.moveTo(x, 60); g.lineTo(x, SHARE_H - 60); g.stroke(); }
+  for (let y = 60; y <= SHARE_H - 60; y += 48) { g.beginPath(); g.moveTo(60, y); g.lineTo(SHARE_W - 60, y); g.stroke(); }
+  g.strokeStyle = SH_INK; g.lineWidth = 4; g.strokeRect(60, 60, SHARE_W - 120, SHARE_H - 120);
+  // 앱 이름 (붓글씨 = 제목), 한 줄 (또렷한 글씨)
+  const pad = (y, h) => { g.fillStyle = SH_PAPER; g.fillRect(100, y, SHARE_W - 200, h); };
+  pad(96, 200);
+  g.fillStyle = SH_INK; g.textBaseline = 'alphabetic'; g.textAlign = 'left';
+  g.font = '92px HomeBrushKo, serif'; g.fillText(course.title, 110, 200);
+  g.font = '800 52px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.fillText(f.head, 112, 272);
+  // 30칸 진도판 (5열 × 6줄)
+  const cell = 140, bx = (SHARE_W - cell * 5) / 2, by = 318;
+  pad(by - 6, cell * 6 + 12);
+  g.strokeStyle = 'rgba(201,36,26,.55)'; g.lineWidth = 2;
+  for (let i = 1; i < 5; i++) { g.beginPath(); g.moveTo(bx + i * cell, by); g.lineTo(bx + i * cell, by + cell * 6); g.stroke(); }
+  for (let j = 1; j < 6; j++) { g.beginPath(); g.moveTo(bx, by + j * cell); g.lineTo(bx + cell * 5, by + j * cell); g.stroke(); }
+  g.strokeStyle = SH_INK; g.lineWidth = 4; g.strokeRect(bx, by, cell * 5, cell * 6);
+  days.forEach((d, i) => {
+    const x = bx + (i % 5) * cell, y = by + Math.floor(i / 5) * cell;
+    g.fillStyle = 'rgba(27,23,19,.7)'; g.font = '700 26px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.textAlign = 'left'; g.textBaseline = 'top';
+    g.fillText(String(d.n), x + 12, y + 10);
+    const rec = progress.completed[d.n];
+    if (!rec) return;
+    const ds = studyDate(rec.firstAt || rec.at);
+    const tilt = [-9, 5, -3, 11, -6, 2, -12, 7][d.n % 8] * Math.PI / 180;
+    const ink = [.97, .8, .9, .74, .93, .85][d.n % 6];
+    g.save();
+    g.translate(x + cell / 2 + ((d.n * 7) % 5 - 2) * 2, y + cell * 0.54 + ((d.n * 3) % 5 - 2) * 2);
+    g.rotate(tilt); g.globalAlpha = ink;
+    const r = cell * 0.37;
+    g.strokeStyle = SH_SEAL; g.lineWidth = 7; g.beginPath(); g.arc(0, 0, r, 0, Math.PI * 2); g.stroke();
+    g.lineWidth = 2.5; g.beginPath(); g.arc(0, 0, r - 9, 0, Math.PI * 2); g.stroke();
+    g.fillStyle = SH_SEAL; g.font = '800 56px HomeMincho, serif'; g.textAlign = 'center'; g.textBaseline = 'middle';
+    g.fillText(String(ymdDate(ds).getDate()), 0, 4);
+    g.restore();
+  });
+  // 아래: 날짜 + 앱 이름 작게
+  pad(by + cell * 6 + 20, 116);
+  g.fillStyle = SH_INK; g.textAlign = 'left'; g.textBaseline = 'alphabetic';
+  g.font = '700 34px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif'; g.fillText(f.sub, 112, by + cell * 6 + 70);
+  g.fillStyle = 'rgba(27,23,19,.75)'; g.font = '500 28px system-ui, "Apple SD Gothic Neo", "Malgun Gothic", sans-serif';
+  g.fillText('한국인 왕초보를 위한 30일 일본어', 112, by + cell * 6 + 116);
+  return c;
+}
+let shareUrl = null;
+async function renderShare(fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) pushScreen({ screen: 'share' });
+  const f = shareFacts();
+  const box = h('div', { class: 'share-img' }, h('p', { class: 'small' }, '이미지를 만드는 중…'));
+  const msg = h('p', { class: 'share-msg small', 'aria-live': 'polite' });
+  const saveBtn = h('button', { class: 'btn', disabled: true }, '이미지 저장하기');
+  const sendBtn = h('button', { class: 'btn secondary', disabled: true, hidden: true }, '공유하기');
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, '도장판 이미지')),
+    h('p', { class: 'share-lead' }, f.all ? '30일 도장판을 한 장으로 남겨요.' : `${f.head}. 지금까지 찍은 도장을 한 장으로 남겨요.`),
+    box,
+    h('p', { class: 'share-note small' }, '이 기기 안에서 만든 그림이에요. 이름·이메일은 들어가지 않고, 어디에도 올라가지 않아요.'),
+    msg,
+    h('div', { class: 'footer share-btns' }, sendBtn, saveBtn));
+  if (!f.done.length) { setKids(box, h('p', { class: 'small' }, '1일차를 끝내면 첫 도장이 찍혀요.')); return; }
+  const c = await drawShareCanvas();
+  const blob = await new Promise((ok) => c.toBlob(ok, 'image/png'));
+  if (shareUrl) URL.revokeObjectURL(shareUrl);
+  shareUrl = URL.createObjectURL(blob);
+  const name = `ja30-dojang-${f.all ? 'complete' : `day${f.last}`}.png`;
+  setKids(box, h('img', { src: shareUrl, alt: `${course.title} 도장판. ${f.head}. ${f.sub}`, width: SHARE_W, height: SHARE_H }));
+  saveBtn.disabled = false;
+  saveBtn.onclick = () => {
+    const a = h('a', { href: shareUrl, download: name });
+    document.body.append(a); a.click(); a.remove();
+    logEvent('share', { what: 'save', all: f.all, days: f.done.length });
+    msg.textContent = '저장했어요. 휴대폰에서는 다운로드나 사진 앱에서 찾을 수 있어요.';
+  };
+  const file = new File([blob], name, { type: 'image/png' });
+  if (navigator.canShare && navigator.canShare({ files: [file] })) {
+    sendBtn.hidden = false; sendBtn.disabled = false;
+    sendBtn.onclick = async () => {
+      try {
+        await navigator.share({ files: [file], title: course.title });
+        logEvent('share', { what: 'sheet', all: f.all, days: f.done.length });
+      } catch (e) { if (!e || e.name !== 'AbortError') msg.textContent = '공유를 열지 못했어요. 저장한 뒤 보내 주세요.'; }
+    };
+  }
 }
 
 // ───────── 가나표 (개선 5번, 2026-12-23 샘플 승인 → v99 기본) ─────────
@@ -3985,6 +4143,7 @@ function renderKana(fromPop) {
         h('span', {}, h('i', { class: 'k-done' }, 'あ'), '배운 글자'),
         h('span', {}, h('i', { class: 'k-today' }, 'あ'), '오늘 배운 글자'),
         h('span', {}, h('i', { class: 'k-later' }, 'あ'), '아직'))),
+    speedRow(),
     h('section', { class: 'kana-sec' }, h('h2', {}, '히라가나'), grid(KANA_ROWS, false, '히라가나 기본 46자')),
     h('section', { class: 'kana-sec' }, h('h2', {}, '탁음·반탁음', h('small', {}, ' 8일차')), grid(KANA_DAKU, false, '히라가나 탁음·반탁음 25자')),
     h('section', { class: 'kana-sec kata-sec' },

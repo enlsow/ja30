@@ -1534,3 +1534,26 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 /* v103 단어장: 새 단어가 없는 날(복습일 등) 이유 한 줄 */
 .wb-note { margin: 0; padding: 8px 0; font-size: 14px; color: var(--ink); border-bottom: 1px solid var(--rule); }
 .wb-day.empty .wb-head { position: static; }
+/* 개선 7번 샘플(?spd): 듣기 속도 [보통|느리게] — 먹 테두리 두 칸, 고른 쪽은 먹 바탕. 새 색 없음 */
+.spd { display: inline-flex; flex: none; border: 2px solid var(--ink); }
+.spd button { min-width: 64px; min-height: 44px; margin: 0; padding: 0 10px; background: none; border: 0; border-radius: 0; color: var(--ink); font: inherit; font-size: 14px; font-weight: 700; cursor: pointer; }
+.spd button + button { border-left: 2px solid var(--ink); }
+.spd button[aria-pressed="true"] { background: var(--ink); color: #f8f4ec; }
+.spd button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.listen-top { display: flex; align-items: center; justify-content: center; gap: 16px; }
+.spd-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 6px 0; font-size: 14px; color: var(--ink); }
+/* 한마디 줄 전체가 버튼 (44px 이상). 스피커 그림은 줄 끝에 */
+.h2-phrase-btn { width: 100%; min-height: 44px; background: none; border-left: 0; border-right: 0; border-radius: 0; color: var(--ink); font: inherit; text-align: left; cursor: pointer; align-items: center; }
+.h2-phrase-btn .spk-ico { width: 20px; height: 20px; flex: none; margin-left: auto; }
+.h2-phrase-btn:active .ja { color: var(--seal); }
+/* 개선 8번 샘플(?share): 도장판 이미지 화면. 그림은 먹 테두리 하나, 새 색 없음 */
+.h2-share-go { width: 100%; margin: 8px 0 4px; }
+.share-lead { margin: 4px 0 8px; font-size: 15px; color: var(--ink); }
+.share-img { border: 1.5px solid var(--ink); background: #f8f4ec; }
+.share-img img { display: block; width: auto; max-width: 100%; max-height: 52vh; height: auto; margin: 0 auto; }
+.share-note { margin: 8px 0 0; color: var(--ink); }
+.share-msg { min-height: 1.4em; margin: 4px 0 0; color: var(--ink); }
+.share-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.share-btns .btn { min-height: 48px; }
+.share-btns .btn[hidden] { display: none; }
+.share-btns:has(.btn[hidden]) { grid-template-columns: 1fr; }

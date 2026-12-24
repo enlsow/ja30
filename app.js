@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v99';
+const APP_VERSION = 'v100';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1132,7 +1132,7 @@ function nextDayN() {
 // 날짜는 학습 날짜(새벽 dayStartsAt시 기준) 'YYYY-MM-DD'로 비교한다.
 const REVIEW_GAPS = [1, 3];   // 틀린 뒤 1일, 한 번 맞힌 뒤 3일
 const RECHECK_GAP = 7;        // 두 번 연속 맞힌 뒤 마지막 확인까지
-const WEAK_MIN = 2;           // 진도판: 복습 목록에 이만큼 이상 남은 일차에 표시
+const WEAK_MIN = 1;           // 진도판: 오늘 복습할 문제가 이만큼 이상인 일차에 표시 (v100: 2→1, 합계 = 홈 복습 숫자)
 
 // ── 복습 이유 표시 (개선 4번, 2026-12-23 샘플 승인 → v99 기본) ──
 // 복습 문제마다 왜 오늘 나왔는지, 끝나면 다음에 언제 나오는지, 홈에 가장 오래된 복습을 보여 준다. 규칙(REVIEW_GAPS·RECHECK_GAP)은 그대로.
@@ -1168,23 +1168,24 @@ function reviewWhy(item, s) {
   }
   return null;
 }
-// 끝난 뒤 이 문제가 다음에 나오는 때
+// 끝난 뒤 이 문제가 다음에 나오는 때 → { d: 며칠 뒤 (0 = 오늘·다음 수업 앞, 999 = 빠짐), text: 묶음 이름 }
+// v100: 완료 화면에서 같은 때끼리 묶어 "내일 · 2문제"의 숫자와 아래 목록 수가 늘 같게
 function reviewNext(id) {
   const r = progress.review[id];
   const c = progress.recheck[id];
-  if (r) { const w = !r.priority && aheadWhen(r.due); return w ? `${w} 다시 나와요` : '다음 수업 앞에 다시 나와요'; }
-  if (c) { const w = aheadWhen(c.due); return w ? `${w} 마지막 확인` : '다음 수업 앞에 마지막 확인'; }
-  return '복습 목록에서 빠졌어요';
+  const ahead = (ds) => Math.max(0, daysBetween(studyDate(), ds));
+  if (r) { const d = r.priority ? 0 : ahead(r.due); return { d, text: d ? `${aheadWhen(r.due)} 다시` : '오늘 다시 (다음 수업 앞)' }; }
+  if (c) { const d = ahead(c.due); return { d: d + 0.5, text: d ? `${aheadWhen(c.due)} 마지막 확인` : '오늘 마지막 확인' }; }
+  return { d: 999, text: '복습 목록에서 빠짐' };
 }
-// 다음 복습 날 (복습 목록 + 마지막 확인 중 가장 이른 날)
-function nextReviewDay() {
-  const all = [...Object.values(progress.review), ...Object.values(progress.recheck)];
-  if (!all.length) return null;
-  const today = studyDate();
-  const first = all.map((r) => (r.priority ? today : r.due)).sort()[0];
-  const lim = first < today ? today : first;
-  return { when: aheadWhen(first), n: all.filter((r) => r.priority || r.due <= lim).length }; // when null = 다음 수업 앞
-}
+
+// ── 복습 개수 기준 (v100, 2026-12-24 버그 수정) ──
+// 홈 숫자·복습 버튼·복습 세션·진도판 일차별 표시는 모두 '오늘 복습할 문제' = 날짜가 된 복습 목록 + 날짜가 된 마지막 확인 (dueEntries)
+// 예전에는 홈이 날짜 안 된 문제까지 센 복습 목록 전체였고, 세션은 그중 10개, 날짜 전에 맞힌 문제는 목록에 그대로 남아
+// "홈 11개 · 세션 10개 · 다 풀어도 11개"가 됐다. 이제 푼 문제는 맞히든 틀리든 다음 날짜로 넘어가 오늘 숫자에서 바로 빠진다.
+const todayReview = () => dueEntries(null);
+// 날짜가 아직 안 된 복습 목록 문제 (미리 풀기용. 맞혀도 날짜는 그대로 = 연습)
+const earlyReview = () => reviewEntries(null).filter((e) => !isDue(progress.review[e.step.id]));
 
 function addDays(date, n) {
   const [y, m, d] = date.split('-').map(Number);
@@ -1244,13 +1245,10 @@ function dueEntries(excludeN) {
   return [...rv, ...rc];
 }
 
-// 진도판 약점 표시: 일차별로 복습 목록에 남은 문제 수
+// 진도판 복습 표시: 일차별 '오늘 복습할 문제' 수 (v100: 홈 숫자와 같은 기준이라 합계가 홈 숫자와 같다)
 function weakByDay() {
   const m = new Map();
-  for (const id of Object.keys(progress.review)) {
-    const e = stepIndex.get(id);
-    if (e) m.set(e.n, (m.get(e.n) || 0) + 1);
-  }
+  for (const e of todayReview()) m.set(e.n, (m.get(e.n) || 0) + 1);
   return m;
 }
 
@@ -1376,7 +1374,10 @@ function renderHome() {
   const doneCount = days.filter((d) => isDone(d.n)).length;
   const nextN = nextDayN();
   const status = nextN ? dayStatus(nextN) : null;
-  const reviewCount = Object.keys(progress.review).length;
+  // v100: 홈 숫자 = 오늘 복습할 문제 (복습 세션·진도판 표시와 같은 목록). 세션 상한을 넘으면 "11개 중 10개"
+  const reviewCount = todayReview().length;
+  const reviewLabel = reviewCount > PRACTICE_MAX ? `${reviewCount}개 중 ${PRACTICE_MAX}개` : `${reviewCount}개`;
+  const earlyN = reviewCount ? 0 : Math.min(earlyReview().length, PRACTICE_MAX);
   const stage = stageById(stageProg.current);
   const todayDs = studyDate();
   const today = ymdDate(todayDs);
@@ -1415,7 +1416,7 @@ function renderHome() {
           h('p', { class: 'h2-lesson' }, `${days.length}일을 다 끝냈어요`),
           h('p', { class: 'h2-goal' }, '끝낸 일차는 진도판에서 언제든 다시 할 수 있어요.'))));
     if (gateOn) mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: () => renderGateIntro(stage.id) }, `${stage.title} 통과 테스트`, h('small', {}, '›'));
-    else if (reviewCount) { mainIsPractice = true; mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: startPractice }, `틀린 문제 ${reviewCount}개 다시 풀기`, h('small', {}, '›')); }
+    else if (reviewCount || earlyN) { mainIsPractice = true; mainBtn = h('button', { class: 'h2-box solid h2-start', onclick: startPractice }, reviewCount ? `복습 ${reviewLabel} 풀기` : `미리 복습 ${earlyN}개`, h('small', {}, '›')); }
   } else {
     const day = days[nextN - 1];
     if (status === 'unavailable') {
@@ -1462,20 +1463,31 @@ function renderHome() {
 
   // ── 스트릭·복습 한 줄 (위, 보기만) + 복습 버튼 (아래 고정 칸, 시작 버튼 옆) ──
   const suggest = !!(nextN && reviewCount && suggestReview());
-  const statusLine = h('div', { class: 'h2-status', role: 'group', 'aria-label': `${s ? (s.count ? `${s.count}일째 이어서, ` : '오늘 시작, ') : ''}${reviewCount ? `복습 ${reviewCount}개` : '복습할 문제 없음'}` },
+  // 가장 오래된 '오늘 복습할 문제' (틀린 날 기준. 마지막 확인 문제는 틀린 날이 없어 뺀다)
+  const oldestAt = todayReview().map((e) => progress.review[e.step.id] && progress.review[e.step.id].wrongAt).filter(Boolean).sort()[0];
+  const nextAll = [...Object.values(progress.review), ...Object.values(progress.recheck)].map((r) => r.due).filter(Boolean).sort()[0];
+  const statusText = suggest ? `복습 먼저 해볼까요? ${reviewCount}개`
+    : reviewCount ? `오늘 복습 ${reviewCount}개${reviewCount > PRACTICE_MAX ? ` · 한 번에 ${PRACTICE_MAX}개씩` : ''}`
+      : nextAll ? `오늘 복습은 끝났어요${aheadWhen(nextAll) ? ` · 다음은 ${aheadWhen(nextAll).replace(/에$/, '')}` : ''}` : '복습할 문제 없어요';
+  const statusLine = h('div', { class: 'h2-status', role: 'group', 'aria-label': `${s ? (s.count ? `${s.count}일째 이어서, ` : '오늘 시작, ') : ''}${statusText}` },
     s ? h('i', { class: `fire${s.count ? '' : ' off'}`, 'aria-hidden': 'true' }) : null,
     s ? h('span', { 'aria-hidden': 'true' }, s.count ? [h('b', {}, String(s.count)), '일째 이어서'] : '오늘 시작해요') : null,
     s ? h('i', { class: 'sep', 'aria-hidden': 'true' }) : null,
     h('span', { 'aria-hidden': 'true' }, suggest ? ['복습 먼저 해볼까요? ', h('b', {}, String(reviewCount)), '개']
-      : reviewCount ? ['복습 ', h('b', {}, String(reviewCount)), '개 남았어요'] : '복습할 문제 없어요'),
-    // 복습 이유 샘플 (?rv): 가장 오래된 복습 문제 기준
-    RVS && reviewCount ? h('span', { class: 'rv-old', 'aria-hidden': 'true' }, `가장 오래된 건 ${agoWhen(Object.values(progress.review).map((r) => r.wrongAt).filter(Boolean).sort()[0] || new Date().toISOString())} 틀린 문제예요`) : null);
+      : reviewCount ? ['오늘 복습 ', h('b', {}, String(reviewCount)), '개', reviewCount > PRACTICE_MAX ? h('small', {}, ` · 한 번에 ${PRACTICE_MAX}개씩`) : null] : statusText),
+    // 복습 이유: 가장 오래된 복습 문제 기준
+    RVS && reviewCount && oldestAt ? h('span', { class: 'rv-old', 'aria-hidden': 'true' }, `가장 오래된 건 ${agoWhen(oldestAt)} 틀린 문제예요`) : null);
   // 정답률이 낮아 복습을 권할 때는 복습 버튼을 먹색으로 채워 눈에 띄게 (시작 버튼은 인주 빨강 그대로)
   // 오늘 완료면 복습이 주 행동(먹색 채움, 넓게), 아니면 시작 버튼 옆에 작게
-  const reviewBtn = reviewCount && !mainIsPractice
-    ? (laterBtn
-      ? h('button', { class: 'h2-box solid h2-rv-main', onclick: startPractice }, `복습 ${reviewCount}개 풀기`, h('small', {}, '›'))
-      : h('button', { class: `h2-box h2-rv${suggest ? ' solid' : ''}`, 'aria-label': `복습 ${reviewCount}개 풀기`, onclick: startPractice }, '복습', h('small', {}, `${reviewCount}개`))) : null;
+  // v100: 버튼 숫자 = 실제로 풀 문제 수. 오늘 복습이 상한보다 많으면 "11개 중 10개", 오늘 복습이 없으면 날짜 안 된 문제 '미리 복습'
+  const reviewBtn = (reviewCount || earlyN) && !mainIsPractice
+    ? (reviewCount
+      ? (laterBtn
+        ? h('button', { class: 'h2-box solid h2-rv-main', onclick: startPractice }, `복습 ${reviewLabel} 풀기`, h('small', {}, '›'))
+        : h('button', { class: `h2-box h2-rv${suggest ? ' solid' : ''}`, 'aria-label': `복습 ${reviewLabel} 풀기`, onclick: startPractice }, '복습', h('small', {}, reviewLabel)))
+      : laterBtn
+        ? h('button', { class: 'h2-box h2-rv-main', onclick: startPractice }, `미리 복습 ${earlyN}개`, h('small', {}, '›'))
+        : h('button', { class: 'h2-box h2-rv', 'aria-label': `날짜가 안 된 복습 ${earlyN}개 미리 풀기`, onclick: startPractice }, '미리 복습', h('small', {}, `${earlyN}개`))) : null;
   const dockKids = laterBtn ? [laterBtn, reviewBtn] : [reviewBtn, mainBtn];
 
   // ── 30일 진도판 ──
@@ -1492,7 +1504,7 @@ function renderHome() {
     const tag = nextUp ? '내일' : { open: '오늘', rest: '내일', tomorrow: '내일', unavailable: '다시' }[st] || null;
     return h('button', {
       class: `h2-c ${st}${nextUp ? ' next-up' : ''}${d.type === 'review' ? ' review' : ''}${cellPanelFor === d.n ? ' sel' : ''}`,
-      'aria-label': `${d.n}일차 ${d.title} · ${nextUp ? '내일 열림 (오늘 수업을 끝내면)' : label}${doneDs ? ` · ${ymdDate(doneDs).getMonth() + 1}월 ${ymdDate(doneDs).getDate()}일` : ''}${st === 'done' && rec.self ? (rec.self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 복습할 문제 ${wk}개` : ''}`,
+      'aria-label': `${d.n}일차 ${d.title} · ${nextUp ? '내일 열림 (오늘 수업을 끝내면)' : label}${doneDs ? ` · ${ymdDate(doneDs).getMonth() + 1}월 ${ymdDate(doneDs).getDate()}일` : ''}${st === 'done' && rec.self ? (rec.self === 'can' ? ' · 해낼 수 있어요' : ' · 조금 더 연습') : ''}${wk ? ` · 오늘 복습할 문제 ${wk}개` : ''}`,
       onclick: () => onCellClick(d.n, st),
     },
     h('span', { class: 'n' }, d.n),
@@ -1520,7 +1532,7 @@ function renderHome() {
       h('span', {}, h('i', { class: 'k-open' }), '오늘'),
       h('span', {}, h('i', { class: 'k-tmr' }), '내일'),
       h('span', {}, h('i', { class: 'k-lock' }), '아직'),
-      [...weak.values()].some((c) => c >= WEAK_MIN) ? h('span', {}, h('b', { class: 'k-weak' }, '•숫자'), ' 복습할 문제 수') : null),
+      [...weak.values()].some((c) => c >= WEAK_MIN) ? h('span', {}, h('b', { class: 'k-weak' }, '•숫자'), ' 오늘 복습할 문제 수') : null),
     KNS ? h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 · 배운 글자 한눈에 ›') : null, // 가나표 샘플 (?kana)
     ACCOUNT_ON ? h('div', { class: 'h2-login' },
       h('i', { class: 'h2-dot', style: 'filter:url(#h2-ink2);opacity:.9' }),
@@ -1841,13 +1853,24 @@ function buildReviewDay(day) {
   return shuffled(picked);
 }
 
+// v100: 오늘 복습할 문제(홈 숫자와 같은 목록)를 앞에서부터 PRACTICE_MAX개. 오늘 복습이 없으면 날짜 안 된 문제를 미리 풀기(연습)
 function startPractice(replace) {
-  const items = reviewEntries(null).slice(0, PRACTICE_MAX).map((e) => ({ step: e.step, n: e.n }));
+  let items = todayReview().slice(0, PRACTICE_MAX).map((e) => ({ step: e.step, n: e.n, recheck: !!e.recheck }));
+  let early = false;
+  if (!items.length) { items = earlyReview().slice(0, PRACTICE_MAX).map((e) => ({ step: e.step, n: e.n })); early = true; }
   if (!items.length) return toast('다시 풀 문제가 없어요');
-  beginSession({ kind: 'practice', day: null, items }, replace === true);
+  beginSession({ kind: 'practice', day: null, items, early }, replace === true);
+}
+
+// v100: 새 화면(수업·복습)을 시작하면 앞 화면의 안내(토스트)를 바로 내린다 (완료 토스트가 다음 수업 첫 화면에 남던 문제)
+function hideToast() {
+  const el = document.getElementById('toast');
+  if (el) el.classList.remove('show');
+  clearTimeout(toastTimer);
 }
 
 function beginSession(s, replace) {
+  hideToast();
   if (session) logExit('restart'); // 결과 화면의 '다시 하기'가 아니라 푸는 도중 새로 시작한 경우
   session = Object.assign(s, { i: 0, results: [], startedAt: Date.now() });
   if (RVS && (s.kind === 'day' || s.kind === 'practice')) for (const it of s.items) { const w = reviewWhy(it, s); if (w) it.why = w; } // 복습 이유 샘플
@@ -2463,7 +2486,8 @@ function renderSpeak(step, api) {
     goNext();
   };
   // 글자 확인을 고르지 않은 사람에게는 말하기 문제가 나올 때 안내 창 (다시 보지 않기를 고르면 그만)
-  if (asr && asrSupported() && asrPref().on !== true && !asrPref().hide) setTimeout(() => { if (session && session.items[session.i] && session.items[session.i].step === step && document.querySelector('.speak')) asrPopup(() => { const p = document.querySelector('.speak-privacy'); if (p) p.dispatchEvent(new Event('redraw')); }); }, 400);
+  // v100: 한 수업(세션) 안에서는 한 번만 묻는다 ('끄고 계속'을 눌렀으면 같은 수업의 다음 말하기에서 다시 묻지 않음)
+  if (asr && asrSupported() && asrPref().on !== true && !asrPref().hide && !session.asrAsked) setTimeout(() => { if (session && !session.asrAsked && session.items[session.i] && session.items[session.i].step === step && document.querySelector('.speak')) { session.asrAsked = true; asrPopup(() => { const p = document.querySelector('.speak-privacy'); if (p) p.dispatchEvent(new Event('redraw')); }); } }, 400);
   return speakPanel({
     audio: step.audio,
     say: step.say,
@@ -3564,20 +3588,27 @@ function renderResult() {
   const wrong = results.filter((r) => !r.correct);
   // 복습 이유 샘플 (?rv): 이번에 푼 복습 문제가 다음에 언제 나오는지 + 간격 규칙 한 줄
   let rvBox = null;
+  // v100: 이번에 푼 복습 문제만 같은 때끼리 묶는다. 묶음 제목의 "N문제" = 그 아래 항목 수 (예전엔 제목 숫자를 복습 목록 전체에서 세어 목록과 안 맞았다)
   if (RVS) {
     const seen = new Set();
     const rows = session.items.filter((it) => it.why && !seen.has(it.step.id) && seen.add(it.step.id)).map((it) => {
       const r = results.find((x) => x.step === it.step);
       if (!r) return null;
-      const label = r.correctText || it.step.prompt.split('\n')[0];
-      return h('li', { class: r.correct ? 'ok' : 'bad' }, h('b', { lang: 'ja' }, label.length > 16 ? `${label.slice(0, 15)}…` : label), ` — ${reviewNext(it.step.id)}`);
+      const label = String(it.step.write || r.correctText || it.step.prompt.split('\n')[0]);
+      return Object.assign({ label: label.length > 16 ? `${label.slice(0, 15)}…` : label, ok: r.correct }, reviewNext(it.step.id));
     }).filter(Boolean);
+    const left = todayReview().length; // 오늘 아직 남은 복습 (홈 숫자와 같다)
     if (rows.length || kind === 'practice') {
-      const nr = nextReviewDay();
-      const when = nr && (nr.when ? nr.when.replace(/에$/, '') : '다음 수업 앞');
+      const groups = new Map();
+      for (const x of rows.sort((a, b) => a.d - b.d)) { if (!groups.has(x.text)) groups.set(x.text, []); groups.get(x.text).push(x); }
+      const first = rows.find((x) => x.d < 999);
+      const firstWhen = first && (first.d < 1 ? '오늘' : first.text.replace(/에 (다시|마지막 확인)$/, '').replace(/ (다시|마지막 확인)$/, ''));
       rvBox = h('section', { class: 'rv-next' },
-        h('h2', {}, nr ? [`다음 복습은 ${when}${/뒤$/.test(when) ? '예요' : '이에요'}`, h('small', {}, ` · ${nr.n}문제`)] : '복습 목록을 모두 비웠어요'),
-        rows.length ? h('ul', {}, rows) : null,
+        h('h2', {}, first ? `이번에 푼 복습은 ${firstWhen}부터 다시 나와요` : rows.length ? '이번에 푼 복습은 모두 목록에서 빠졌어요' : '복습 목록을 모두 비웠어요'),
+        [...groups].map(([text, xs]) => h('div', { class: 'rv-group' },
+          h('p', { class: 'rv-when' }, h('b', {}, text), ` · ${xs.length}문제`),
+          h('p', { class: 'rv-items', lang: 'ja' }, xs.map((x) => h('span', { class: x.ok ? 'ok' : 'bad' }, x.label))))),
+        h('p', { class: 'rv-left' }, left ? `오늘 남은 복습 ${left}개 — 홈에서 이어서 풀 수 있어요` : '오늘 복습은 다 했어요'),
         h('p', { class: 'rv-rule' }, `복습 간격: ${RV_RULE}`));
     }
   }
@@ -3601,7 +3632,7 @@ function renderResult() {
   const multi = shown.some((w) => [...w].length > 1);
   const noteBtn = shown.length
     ? h('button', { class: `btn secondary note-go${multi ? ' words' : ''}`, onclick: () => { replaceScreen({ screen: 'note', n: day.n }); renderNote(day.n, true); } },
-      h('b', {}, `오늘 ${noteUnit(shown)} 쓰기 노트 ›`), h('small', { class: 'jp', lang: 'ja', 'aria-label': `써 본 ${noteUnit(shown)} ${noteItems(day).filter((w) => writeCount(w)).join(' ') || '없음'}` }, shown.map((w) => h('span', { class: writeCount(w) ? 'w-done' : null }, w))))
+      h('b', {}, `오늘 ${noteUnit(shown)} 쓰기 노트 ›`), h('small', { class: 'jp', lang: 'ja', 'aria-label': `${shown.join(' ')} — ${shown.some((w) => writeCount(w)) ? `밑줄은 써 본 ${noteUnit(shown)}: ${shown.filter((w) => writeCount(w)).join(' ')}` : '아직 하나도 안 써 봤어요'}` }, shown.map((w) => h('span', { class: writeCount(w) ? 'w-done' : null }, w))))
     : null;
   const actions = h('div', { class: 'footer' }, h('div', { class: 'foot-row' },
     moreAct ? moreAct
@@ -3638,7 +3669,7 @@ function renderResult() {
       : null,
     wrong.length
       ? h('section', { class: 'res-wrong' },
-        h('h2', {}, `틀린 문제 ${wrong.length}개 · 다음 수업 앞에 한 번 더 나와요`),
+        h('h2', {}, `틀린 문제 ${wrong.length}개 · 내일부터 수업 앞에 한 번 더 나와요`),
         h('ul', { class: 'review' }, wrong.map((r) =>
           h('li', {},
             h('div', {}, r.step.prompt.split('\n')[0]),

@@ -1453,7 +1453,7 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .kana-key span { display: inline-flex; align-items: center; gap: 4px; }
 .kana-key i { font-style: normal; font-family: "LearnKana", "JaKana", serif; font-weight: 700; width: 22px; height: 22px; display: grid; place-items: center; border: 1px solid var(--rule); font-size: 14px; }
 .kana-key .k-today { border: 2px solid var(--red); }
-.kana-key .k-later { opacity: .32; }
+.kana-key .k-later { color: rgba(27, 23, 19, .7); font-weight: 500; } /* v101: 가나표 안 배운 글자와 같은 색 */
 .kana-sec { margin: 14px 0 0; }
 .kana-sec h2 { margin: 0 0 6px; font-size: 17px; }
 .kana-sec h2 small { font-size: 13px; font-weight: 400; }
@@ -1469,12 +1469,12 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .kana-cell::after { top: 0; bottom: 0; left: 50%; border-left: 1px dashed var(--hair); }
 .kana-cell.empty { cursor: default; }
 .kana-cell.empty::before, .kana-cell.empty::after { display: none; }
-.kana-cell.later { color: rgba(27, 23, 19, .3); font-weight: 400; }
+.kana-cell.later { color: rgba(27, 23, 19, .7); font-weight: 500; } /* v101: .3→.7·굵기 500 (대비 약 6:1) (안 배운 글자도 읽히게). 배운 글자는 먹 100%·굵기 700 */
 .kana-cell.today { box-shadow: inset 0 0 0 2px var(--red); }
 .kana-cell.sel { background: var(--seal-07); outline: 2px solid var(--ink); outline-offset: -4px; }
 .kana-grid.kata .kana-cell { font-size: 22px; }
-.kana-grid.kata .kana-cell.later { color: rgba(27, 23, 19, .66); font-weight: 400; } /* v100: .22→.66 (종이 위 대비 5.5:1, 읽을 수 있게). 배운 글자(먹 100%·굵게)와는 굵기·진하기로 구분 */
-.kana-grid.kata .kana-cell.seen { color: rgba(27, 23, 19, .85); font-weight: 400; }
+.kana-grid.kata .kana-cell.later { color: rgba(27, 23, 19, .7); font-weight: 500; } /* v101: 굵기 400→500 (가는 획이 폰에서 옅어 보이던 것) */
+.kana-grid.kata .kana-cell.seen { color: rgba(27, 23, 19, .84); font-weight: 500; }
 .kata-sec h2 { color: var(--ink); }
 .kana-sheet { position: sticky; bottom: 0; z-index: 5; display: grid; grid-template-columns: 64px 1fr; gap: 6px 12px; align-items: center;
   margin: 12px -16px 0; padding: 10px 16px calc(10px + env(safe-area-inset-bottom)); background: var(--paper); border-top: 2px solid var(--ink); }
@@ -1491,3 +1491,32 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .result .rv-next .rv-items .bad { text-decoration: underline 2px var(--red); text-underline-offset: 3px; }
 .result .rv-next .rv-left { margin: 6px 0 0; font-size: 14px; }
 .h2-status small { font-size: 14px; font-weight: 400; }
+
+/* 단어장 샘플 (2026-12-24, ?wb). 원고지 줄 공책처럼: 단어마다 가는 괘선 한 줄, 일차 제목은 먹 굵은 선 + 스크롤해도 위에 붙음.
+   색: 먹·종이만, 맛보기 표시는 먹 테두리 작은 네모(새 색 없음), 누른 줄만 인주 왼쪽 획 */
+.h2-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 12px 0 4px; }
+.h2-tools .h2-kana-go { margin: 0; }
+.wb-sum { margin: 4px 0 8px; font-size: 15px; }
+.wb-sum b { font-family: "HomeMincho", serif; font-size: 28px; }
+.wb-sum small { font-size: 13px; }
+.wb-day { margin: 0 0 8px; }
+.wb-head { position: sticky; top: 0; z-index: 2; display: flex; align-items: baseline; justify-content: space-between; margin: 0; padding: 10px 0 6px;
+  background: var(--paper); border-bottom: 2px solid var(--ink); font-size: 16px; font-weight: 400; }
+.wb-head b { font-size: 17px; }
+.wb-head small { font-size: 13px; }
+.wb-row { display: grid; grid-template-columns: minmax(96px, auto) 1fr auto 28px; align-items: center; gap: 4px 10px; width: 100%; min-height: 56px; margin: 0; padding: 6px 2px;
+  background: none; border: 0; border-bottom: 1px solid var(--rule); border-radius: 0; color: var(--ink); text-align: left; cursor: pointer; }
+.wb-row .wb-jp { font-family: "LearnKana", "JaKana", serif; font-size: 22px; font-weight: 700; line-height: 1.2; word-break: keep-all; }
+.wb-row .wb-ko { display: flex; flex-direction: column; min-width: 0; font-size: 15px; line-height: 1.3; }
+.wb-row .wb-ko small { font-size: 13px; }
+.wb-row .wb-tag { font-size: 13px; padding: 1px 6px; border: 1px solid var(--ink); }
+.wb-row .wb-play { font-size: 14px; text-align: center; }
+.wb-row.no-sound .wb-play { opacity: .5; }
+.wb-row.playing { box-shadow: inset 3px 0 0 var(--red); padding-left: 10px; }
+.wb-row:focus-visible { outline: 3px solid var(--ink); outline-offset: -3px; }
+/* 긴 단어·인사말(7자 이상)은 일본어 한 줄, 뜻·읽기는 그 아래 줄 */
+.wb-row.long { grid-template-columns: 1fr auto 28px; }
+.wb-row.long .wb-jp { grid-column: 1; grid-row: 1; font-size: 20px; }
+.wb-row.long .wb-ko { grid-column: 1; grid-row: 2; flex-direction: row; flex-wrap: wrap; align-items: baseline; gap: 0 8px; }
+.wb-row.long .wb-tag { grid-column: 2; grid-row: 1 / span 2; }
+.wb-row.long .wb-play { grid-column: 3; grid-row: 1 / span 2; }

@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v100';
+const APP_VERSION = 'v101';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1154,6 +1154,7 @@ function reviewWhy(item, s) {
   const id = item.step.id;
   const rec = progress.review[id];
   const re = progress.recheck[id];
+  if (s.early) return '미리 풀기 · 일정은 그대로'; // v101: 날짜 안 된 문제 미리 풀기 (맞혀도 일정이 안 바뀜)
   if (item.recheck && re) return '두 번 연속 맞힌 문제예요 · 마지막 확인';
   if (rec) {
     if (rec.priority) return '\'조금 더 연습할래요\'로 고른 문제예요';
@@ -1476,7 +1477,9 @@ function renderHome() {
     h('span', { 'aria-hidden': 'true' }, suggest ? ['복습 먼저 해볼까요? ', h('b', {}, String(reviewCount)), '개']
       : reviewCount ? ['오늘 복습 ', h('b', {}, String(reviewCount)), '개', reviewCount > PRACTICE_MAX ? h('small', {}, ` · 한 번에 ${PRACTICE_MAX}개씩`) : null] : statusText),
     // 복습 이유: 가장 오래된 복습 문제 기준
-    RVS && reviewCount && oldestAt ? h('span', { class: 'rv-old', 'aria-hidden': 'true' }, `가장 오래된 건 ${agoWhen(oldestAt)} 틀린 문제예요`) : null);
+    RVS && reviewCount && oldestAt ? h('span', { class: 'rv-old', 'aria-hidden': 'true' }, `가장 오래된 건 ${agoWhen(oldestAt)} 틀린 문제예요`) : null,
+    // v101: 미리 복습 버튼이 보일 때 한 줄 설명 (풀어도 개수·일정이 그대로라 같은 문제가 다시 나온다)
+    !reviewCount && earlyN ? h('span', { class: 'rv-old' }, '미리 복습은 날짜가 안 된 문제를 먼저 풀어 보는 거예요. 맞혀도 개수와 복습 일정은 그대로예요.') : null);
   // 정답률이 낮아 복습을 권할 때는 복습 버튼을 먹색으로 채워 눈에 띄게 (시작 버튼은 인주 빨강 그대로)
   // 오늘 완료면 복습이 주 행동(먹색 채움, 넓게), 아니면 시작 버튼 옆에 작게
   // v100: 버튼 숫자 = 실제로 풀 문제 수. 오늘 복습이 상한보다 많으면 "11개 중 10개", 오늘 복습이 없으면 날짜 안 된 문제 '미리 복습'
@@ -1533,7 +1536,11 @@ function renderHome() {
       h('span', {}, h('i', { class: 'k-tmr' }), '내일'),
       h('span', {}, h('i', { class: 'k-lock' }), '아직'),
       [...weak.values()].some((c) => c >= WEAK_MIN) ? h('span', {}, h('b', { class: 'k-weak' }, '•숫자'), ' 오늘 복습할 문제 수') : null),
-    KNS ? h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 · 배운 글자 한눈에 ›') : null, // 가나표 샘플 (?kana)
+    // 가나표 (v99 기본) · 단어장 샘플 (?wb): 단어장이 있으면 두 버튼을 나란히
+    WBS ? h('div', { class: 'h2-tools' },
+      h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 ›'),
+      h('button', { class: 'h2-box h2-kana-go', onclick: () => renderWordbook() }, '단어장 ›'))
+      : KNS ? h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 · 배운 글자 한눈에 ›') : null,
     ACCOUNT_ON ? h('div', { class: 'h2-login' },
       h('i', { class: 'h2-dot', style: 'filter:url(#h2-ink2);opacity:.9' }),
       auth ? h('p', {}, '진도를 계정에 저장하는 중', h('small', {}, '휴대폰을 바꿔도 이어서 할 수 있어요'))
@@ -1898,6 +1905,7 @@ window.addEventListener('popstate', (e) => {
   logExit('back');
   if (st.screen === 'stages') return renderStages(true);
   if (st.screen === 'kana') return renderKana(true);
+  if (st.screen === 'wordbook') return renderWordbook(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
   if (st.screen === 'words') return renderWords(st.n, true);
   if (st.screen === 'note') return renderNote(st.n, true);
@@ -2120,7 +2128,7 @@ function renderStep() {
   }
 
   const title = session.kind === 'gate' ? session.gate.title
-    : session.kind === 'practice' ? (session.area ? `${session.area.title} 영역 복습` : '틀린 문제 복습')
+    : session.kind === 'practice' ? (session.area ? `${session.area.title} 영역 복습` : session.early ? '미리 복습' : '틀린 문제 복습')
       : `${session.day.n}일차 · ${session.day.title}`;
   // 2차 테스트 반영 (2026-12-20): 막대도 숫자와 같은 기준(지금 몇 번째 단계 / 전체) — 마지막 단계에서 가득 찬다
   const pct = ((session.i + 1) / stepTotal()) * 100;
@@ -3604,7 +3612,8 @@ function renderResult() {
       const first = rows.find((x) => x.d < 999);
       const firstWhen = first && (first.d < 1 ? '오늘' : first.text.replace(/에 (다시|마지막 확인)$/, '').replace(/ (다시|마지막 확인)$/, ''));
       rvBox = h('section', { class: 'rv-next' },
-        h('h2', {}, first ? `이번에 푼 복습은 ${firstWhen}부터 다시 나와요` : rows.length ? '이번에 푼 복습은 모두 목록에서 빠졌어요' : '복습 목록을 모두 비웠어요'),
+        h('h2', {}, session.early ? '미리 푼 문제예요 · 맞혀도 복습 일정은 그대로예요' // v101
+          : first ? `이번에 푼 복습은 ${firstWhen}부터 다시 나와요` : rows.length ? '이번에 푼 복습은 모두 목록에서 빠졌어요' : '복습 목록을 모두 비웠어요'),
         [...groups].map(([text, xs]) => h('div', { class: 'rv-group' },
           h('p', { class: 'rv-when' }, h('b', {}, text), ` · ${xs.length}문제`),
           h('p', { class: 'rv-items', lang: 'ja' }, xs.map((x) => h('span', { class: x.ok ? 'ok' : 'bad' }, x.label))))),
@@ -3650,7 +3659,7 @@ function renderResult() {
     h('div', { class: 'res-word' }, h('span', { class: 'ja', lang: 'ja' }, word[0]), h('span', { class: 'ko' }, h('b', {}, word[1]), word[2])));
   render(h('div', { class: 'result' },
     h('div', { class: 'res-head' },
-      h('span', { class: 'res-k' }, kind === 'practice' ? (session.area ? `${session.area.title} 영역 복습` : '틀린 문제 복습') : `${day.n}일차 · ${day.title}`),
+      h('span', { class: 'res-k' }, kind === 'practice' ? (session.area ? `${session.area.title} 영역 복습` : session.early ? '미리 복습' : '틀린 문제 복습') : `${day.n}일차 · ${day.title}`),
       h('span', { class: 'res-t' }, `${td.getMonth() + 1}월 ${td.getDate()}일`)),
     h('h1', { class: 'res-title' }, titleSpans(kind === 'practice' ? '복습 끝' : `${day.n}일차 끝`)),
     stamp,
@@ -3808,6 +3817,58 @@ function courseDoneText(ref) {
   try { n = Object.keys((JSON.parse(localStorage.getItem(progressKey(ref.id))) || {}).completed || {}).length; } catch (_) { /* 기록 없음 */ }
   const cached = courseCache.get(ref.file);
   return cached ? `${n} / ${cached.days.length}일 완료` : `${n}일 완료`;
+}
+
+// ───────── 단어장 샘플 (2026-12-24. 테스트 사이트·로컬에서 ?wb 일 때만) ─────────
+// 끝낸 일차의 수업 단어(days[].words 중 뜻이 있는 것)와 맛보기 단어(taster.words)를 일차 순으로 모은다. 안 끝낸 일차는 보이지 않는다.
+// 단어를 누르면 소리. 일차마다 끊고, 일차 제목은 스크롤해도 위에 붙어 있게.
+const WBS = (IS_LOCAL || STORE_PREFIX === 'test:') && P0_PARAMS.has('wb');
+// 같은 단어는 한 번만: 끝낸 일차 어딘가에서 수업 단어로 배웠으면 수업 단어로(처음 배운 일차), 맛보기로만 봤으면 처음 본 일차에 맛보기로
+function wordbookDays() {
+  const done = days.filter((d) => d.type === 'lesson' && isDone(d.n));
+  const lessonWords = new Set(done.flatMap((d) => (Array.isArray(d.words) ? d.words : []).filter((w) => w && w[2]).map((w) => w[0])));
+  const seen = new Set();
+  return done.map((d) => {
+    const take = (list, taster) => (Array.isArray(list) ? list : [])
+      .filter((w) => w && w[0] && w[2] && !(taster && lessonWords.has(w[0])) && !seen.has(w[0]) && seen.add(w[0]))
+      .map((w) => ({ jp: w[0], read: w[1] || '', ko: w[2], taster }));
+    return { d, items: [...take(d.words, false), ...take(d.taster && d.taster.words, true)] };
+  }).filter((x) => x.items.length);
+}
+function renderWordbook(fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) pushScreen({ screen: 'wordbook' });
+  const groups = wordbookDays();
+  const all = groups.flatMap((g) => g.items);
+  const nT = all.filter((w) => w.taster).length;
+  const row = (w) => {
+    const file = audioFileFor(`tts:${w.jp}`);
+    return h('button', {
+      class: `wb-row${[...w.jp].length > 6 ? ' long' : ''}${w.taster ? ' taster' : ''}${file ? '' : ' no-sound'}`,
+      'aria-label': `${w.jp} ${w.read} ${w.ko}${w.taster ? ', 맛보기 단어' : ''}${file ? ', 눌러서 소리 듣기' : ', 소리 준비 중'}`,
+      onclick: (e) => {
+        if (!file) return toast('이 단어는 소리를 준비 중이에요');
+        document.querySelectorAll('.wb-row.playing').forEach((b) => b.classList.remove('playing'));
+        e.currentTarget.classList.add('playing');
+        play(`tts:${w.jp}`);
+      },
+    },
+    h('span', { class: 'wb-jp', lang: 'ja' }, w.jp),
+    h('span', { class: 'wb-ko' }, h('b', {}, w.ko), h('small', {}, w.read)),
+    w.taster ? h('span', { class: 'wb-tag' }, '맛보기') : null,
+    h('span', { class: 'wb-play', 'aria-hidden': 'true' }, file ? '▶' : '–'));
+  };
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, '단어장')),
+    all.length
+      ? h('p', { class: 'wb-sum' }, h('b', {}, String(all.length)), `개 모았어요`, h('small', {}, ` · 수업 ${all.length - nT} · 맛보기 ${nT} · 누르면 소리가 나와요`))
+      : h('p', { class: 'wb-sum' }, '1일차를 끝내면 그날 단어가 여기에 모여요.'),
+    groups.map((g) => h('section', { class: 'wb-day', 'aria-label': `${g.d.n}일차 단어 ${g.items.length}개` },
+      h('h2', { class: 'wb-head' }, h('span', {}, h('b', {}, `${g.d.n}일차`), ` ${g.d.title}`), h('small', {}, `${g.items.length}개`)),
+      g.items.map(row))));
 }
 
 // ───────── 가나표 (개선 5번, 2026-12-23 샘플 승인 → v99 기본) ─────────

@@ -1531,3 +1531,6 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .wb-row.long.masked .wb-mask { grid-column: 1; grid-row: 2; }
 .wb-row.shown .wb-ko b { text-decoration: underline 2px var(--ink); text-underline-offset: 3px; }
 .wb-top .wb-sum small { display: block; }
+/* v103 단어장: 새 단어가 없는 날(복습일 등) 이유 한 줄 */
+.wb-note { margin: 0; padding: 8px 0; font-size: 14px; color: var(--ink); border-bottom: 1px solid var(--rule); }
+.wb-day.empty .wb-head { position: static; }

@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v102';
+const APP_VERSION = 'v103';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -806,7 +806,9 @@ function mergeProgress(a, b) {
 }
 function progressSummary(p) {
   const done = Object.keys(p.completed || {}).map(Number).filter((n) => days.some((d) => d.n === n));
-  return { done: done.length, last: done.length ? Math.max(...done) : 0, review: Object.keys(p.review || {}).length };
+  // v103: 복습은 날짜와 상관없이 남은 문제 전체(복습 목록 + 마지막 확인), 지금 코스에 있는 문제만. 홈의 "오늘 복습"과 다른 대상이라 이름을 "남은 복습"으로
+  const live = (o) => Object.keys(o || {}).filter((id) => stepIndex.has(id)).length;
+  return { done: done.length, last: done.length ? Math.max(...done) : 0, review: live(p.review) + live(p.recheck) };
 }
 // ── 실제 로그인·동기화 (테스트 사이트·로컬만, 2026-12-20) ──
 // Supabase(카카오·구글). 주소·공개 키는 공개용이라 코드에 둔다 (비밀 키·DB 비밀번호는 절대 넣지 않는다).
@@ -966,7 +968,7 @@ function renderMoveConfirm(remote) {
   const theirs = remote ? progressSummary(remote) : { done: 0, review: 0 };
   const merged = progressSummary(remote ? mergeProgress(progress, remote) : progress);
   const row = (label, s, strong) => h('div', { class: `move-row${strong ? ' strong' : ''}` },
-    h('span', {}, label), h('b', {}, `${s.done}일 완료`), h('span', { class: 'small muted' }, `복습 ${s.review}문제`));
+    h('span', {}, label), h('b', {}, `${s.done}일 완료`), h('span', { class: 'small muted' }, `남은 복습 ${s.review}문제`));
   const empty = !theirs.done && !theirs.review;
   const cancel = () => { logEvent('account', { what: 'cancel' }); auth = null; saveAuth(); toast('로그인을 취소했어요. 이 기기 진도는 그대로예요'); renderHome(); };
   render(
@@ -1005,7 +1007,7 @@ function renderAccountIn() {
     h('section', { class: 'card account' },
       h('h2', {}, '진도 지키는 중'),
       h('p', {}, `${providerName(auth.provider)} 계정${auth.name ? ` (${auth.name})` : ''}으로 로그인했어요.`),
-      h('p', { class: 'small muted' }, `이 기기 진도: ${s.done}일 완료 · 복습 ${s.review}문제 · 마지막 저장 ${when}`),
+      h('p', { class: 'small muted' }, `이 기기 진도: ${s.done}일 완료 · 남은 복습 ${s.review}문제 · 마지막 저장 ${when}`),
       h('p', { class: 'small muted' }, '수업을 끝낼 때마다 계정에 자동으로 저장돼요.'),
       h('div', { class: 'account-btns' },
         h('button', { class: 'btn', onclick: (ev) => busy(ev, async () => {
@@ -3816,6 +3818,7 @@ function courseDoneText(ref) {
   let n = 0;
   try { n = Object.keys((JSON.parse(localStorage.getItem(progressKey(ref.id))) || {}).completed || {}).length; } catch (_) { /* 기록 없음 */ }
   const cached = courseCache.get(ref.file);
+  try { const c = (JSON.parse(localStorage.getItem(progressKey(ref.id))) || {}).completed || {}; if (cached) n = Object.keys(c).filter((k) => cached.days.some((d) => d.n === +k)).length; } catch (_) { /* 기록 없음 */ } // v103: 지금 코스와 같은 기준 (코스에 있는 일차만)
   return cached ? `${n} / ${cached.days.length}일 완료` : `${n}일 완료`;
 }
 
@@ -3823,17 +3826,25 @@ function courseDoneText(ref) {
 // 끝낸 일차의 수업 단어(days[].words 중 뜻이 있는 것)와 맛보기 단어(taster.words)를 일차 순으로 모은다. 안 끝낸 일차는 보이지 않는다.
 // 단어를 누르면 소리. 일차마다 끊고, 일차 제목은 스크롤해도 위에 붙어 있게.
 const WBS = true; // v102: 샘플 승인 → 기본
-// 같은 단어는 한 번만: 끝낸 일차 어딘가에서 수업 단어로 배웠으면 수업 단어로(처음 배운 일차), 맛보기로만 봤으면 처음 본 일차에 맛보기로
+// 같은 단어는 한 번만 센다 (v103 기준, 홈·부제·목록·일차 머리 숫자가 모두 이 목록에서 나온다):
+//  - 끝낸 일차 어딘가에서 수업 단어로 배웠으면 수업 단어로, 처음 배운 일차에 둔다
+//  - 맛보기로만 봤으면 처음 본 일차에 맛보기로 둔다
+// 복습일(5·10…일차)도 맛보기 단어가 있어서 넣는다 (v102까지는 빠져 있었음). 새 단어가 없는 날은 이유 한 줄
 function wordbookDays() {
-  const done = days.filter((d) => d.type === 'lesson' && isDone(d.n));
-  const lessonWords = new Set(done.flatMap((d) => (Array.isArray(d.words) ? d.words : []).filter((w) => w && w[2]).map((w) => w[0])));
+  const done = days.filter((d) => (d.type === 'lesson' || d.type === 'review') && isDone(d.n));
+  const own = (d) => (d.type === 'lesson' && Array.isArray(d.words) ? d.words : []);
+  const lessonWords = new Set(done.flatMap((d) => own(d).filter((w) => w && w[2]).map((w) => w[0])));
   const seen = new Set();
   return done.map((d) => {
     const take = (list, taster) => (Array.isArray(list) ? list : [])
       .filter((w) => w && w[0] && w[2] && !(taster && lessonWords.has(w[0])) && !seen.has(w[0]) && seen.add(w[0]))
       .map((w) => ({ jp: w[0], read: w[1] || '', ko: w[2], taster }));
-    return { d, items: [...take(d.words, false), ...take(d.taster && d.taster.words, true)] };
-  }).filter((x) => x.items.length);
+    const items = [...take(own(d), false), ...take(d.taster && d.taster.words, true)];
+    const note = d.type === 'review'
+      ? `복습하는 날이라 새 수업 단어는 없어요${items.length ? ' · 맛보기 단어만 모았어요' : ''}`
+      : !items.length ? '이 날 단어는 앞 일차에 이미 모여 있어요' : null;
+    return { d, items, note };
+  });
 }
 // v102 뜻 가리기: 켜면 뜻·읽기 자리를 가리고, 줄을 누르면 그 줄만 뜻이 보이며 소리가 난다 (외웠는지 스스로 확인).
 // 켜짐 여부는 이 화면을 보는 동안만 기억한다 (저장하지 않음)
@@ -3881,8 +3892,9 @@ function renderWordbook(fromPop) {
         toggle)
       : h('p', { class: 'wb-sum' }, '1일차를 끝내면 그날 단어가 여기에 모여요.'),
     all.length ? h('p', { class: 'wb-help' }, wbHide ? '일본어만 보고 뜻을 떠올린 뒤, 줄을 눌러 맞는지 확인해 보세요.' : '누르면 소리가 나와요. 뜻 가리기로 외웠는지 확인해 볼 수 있어요.') : null,
-    groups.map((g) => h('section', { class: 'wb-day', 'aria-label': `${g.d.n}일차 단어 ${g.items.length}개` },
-      h('h2', { class: 'wb-head' }, h('span', {}, h('b', {}, `${g.d.n}일차`), ` ${g.d.title}`), h('small', {}, `${g.items.length}개`)),
+    groups.map((g) => h('section', { class: `wb-day${g.items.length ? '' : ' empty'}`, 'aria-label': `${g.d.n}일차 단어 ${g.items.length}개${g.note ? `. ${g.note}` : ''}` },
+      h('h2', { class: 'wb-head' }, h('span', {}, h('b', {}, `${g.d.n}일차`), ` ${g.d.title}`), h('small', {}, g.items.length ? `${g.items.length}개` : '새 단어 없음')),
+      g.note ? h('p', { class: 'wb-note' }, g.note) : null,
       g.items.map(row))));
 }
 
@@ -3962,12 +3974,13 @@ function renderKana(fromPop) {
         }));
     }));
   const learned = KANA_ROWS.concat(KANA_DAKU).reduce((s, [head, chars, reads]) => s + [...chars].filter((c, i) => c !== '_' && kanaInfo(c, head, reads.split(' ')[i], map).done).length, 0);
+  const kanaTotal = KANA_ROWS.concat(KANA_DAKU).reduce((s, [, chars]) => s + [...chars].filter((c) => c !== '_').length, 0); // v103: 71을 표에서 직접 센다
   render(
     h('div', { class: 'topbar' },
       h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
       h('b', { class: 'screen-title' }, '가나표')),
     h('div', { class: 'kana-top' },
-      h('p', { class: 'kana-count' }, h('b', {}, String(learned)), ` / 71 히라가나를 배웠어요`),
+      h('p', { class: 'kana-count' }, h('b', {}, String(learned)), ` / ${kanaTotal} 히라가나를 배웠어요`),
       h('p', { class: 'kana-key' },
         h('span', {}, h('i', { class: 'k-done' }, 'あ'), '배운 글자'),
         h('span', {}, h('i', { class: 'k-today' }, 'あ'), '오늘 배운 글자'),

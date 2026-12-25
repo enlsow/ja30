@@ -61,15 +61,15 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v113';
+const APP_VERSION = 'v114';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
 // 전체 점검 후속 샘플 (2026-12-25, v107): 테스트 사이트·내 컴퓨터에서 주소에 붙였을 때만 켜진다 (진짜 사이트는 그대로)
 //  ?wr 쓰기 판정 최소선 · ?sp 말하기 인식 결과 나란히 · ?kr 한국어 대조 설명 · ?ob 처음 온 사람 약속 줄 · ?wbx 단어장 검색·틀린 단어 · ?s107 전부
 // v108: 주소의 샘플 표시는 이 탭(세션) 동안 기억한다 → 새로고침·화면 이동·새 버전 받기 뒤에도 유지. 탭을 닫거나 ?s107=off 면 꺼진다
-const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk'];
-const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석' };
+const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk', 'my'];
+const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석', my: '내 기록과 개인정보' };
 const SAMPLE_SS = STORE_PREFIX + 'ja:s107';
 const samplesOn = (() => {
   if (!(IS_LOCAL || STORE_PREFIX === 'test:')) return [];
@@ -1626,6 +1626,8 @@ function renderHome() {
         : h('p', {}, '로그인 없이도 공부할 수 있어요', h('small', {}, '로그인하면 휴대폰을 바꿔도 진도가 이어져요')),
       h('button', { class: 'h2-box', onclick: () => renderAccount() }, auth ? '계정 보기 ›' : '로그인 ›')) : null,
     P21 || testerOn() ? h('div', { class: 'h2-extra' }, h('button', { class: 'h2-box', onclick: () => openSendLog('home') }, '테스트 기록 보내기')) : null,
+    // v114 샘플(?my): 내 기록과 개인정보 (홈 맨 아래, 출처 바로 위)
+    MYD ? h('button', { class: 'h2-box h2-kana-go h2-my-go', onclick: () => renderMyData() }, '내 기록과 개인정보 ›') : null,
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
     // 출처: 한 줄에 하나씩, 줄 높이 44px (작은 링크도 누르기 쉽게, 위아래 링크 누르는 영역이 겹치지 않게)
     h('p', { class: 'h2-credit' },
@@ -1988,6 +1990,7 @@ window.addEventListener('popstate', (e) => {
   if (st.screen === 'share') return renderShare(true);
   if (st.screen === 'samples') return renderSamples(true);
   if (st.screen === 'stats') return renderStats(true);
+  if (st.screen === 'mydata') return renderMyData(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
   if (st.screen === 'words') return renderWords(st.n, true);
   if (st.screen === 'note') return renderNote(st.n, true);
@@ -3216,6 +3219,7 @@ function openSample(k) {
   if (k === 'ob') return renderHome();
   if (k === 'st') return renderStats();
   if (k === 'wk') return renderStats(false, 'weak');
+  if (k === 'my') return renderMyData();
   return renderSamples();
 }
 function renderSamples(fromPop) {
@@ -3237,7 +3241,8 @@ function renderSamples(fromPop) {
       item('wbx', '단어장 찾기 칸과 [틀린 단어만]. 틀린 적 있는 단어에 "틀렸던 / 복습 중" 표시.'),
       item('sp', '끝낸 일차 수업이 따라 말하기 단계부터 열려요. 글자 확인을 켜고 녹음하면 목표·들린 글자가 나란히, 수업을 끝까지 하면 결과 화면에 "직접 말함 / 건너뜀".'),
       item('st', '기본 적용(v111): 배운 글자·모은 단어·끝낸 일차·연속 공부·전체 정확도와 최근 7일 정확도. 홈 가나표·단어장 버튼 아래 [학습 기록]에서도 들어가요.'),
-      item('wk', '기본 적용(v111): 같은 화면 아래쪽. 최근 기록으로 약한 영역 한 줄 + 근거 숫자 + 그 영역 복습. 기록이 적으면 "기록이 쌓이면 알려드릴게요".')));
+      item('wk', '기본 적용(v111): 같은 화면 아래쪽. 최근 기록으로 약한 영역 한 줄 + 근거 숫자 + 그 영역 복습. 기록이 적으면 "기록이 쌓이면 알려드릴게요".'),
+      item('my', 'v114 샘플: 홈 맨 아래 [내 기록과 개인정보]. 무엇이 어디 저장되는지 세 줄, 진도 파일 저장, 이 기기 기록 지우기(확인 창), 개인정보처리방침. 가져오기는 없음.')));
 }
 
 // ───────── 학습 기록: 통계 + 약점 분석 (v110 샘플 → v111 기본) ─────────
@@ -3405,6 +3410,59 @@ function renderStats(fromPop, focus) {
       h('b', { class: 'screen-title' }, '학습 기록')),
     statSec, weakSec);
   if (focus === 'weak') requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('st-weak').scrollIntoView({ block: 'start' })));
+}
+
+// ───────── 내 기록과 개인정보 (v114 샘플 ?my, 테스트 사이트·로컬만) ─────────
+// 무엇이 어디 저장되는지 + 진도 파일 저장 + 이 기기 기록 지우기. 가져오기(파일로 되살리기)는 만들지 않는다 (계정 동기화와 겹침, 2026-12-25).
+// 새로 저장하는 값은 없다. 지우기는 이 앱이 쓰는 저장 칸(ja로 시작, 테스트 사이트는 test:ja…)만 지운다.
+const MYD = S107('my');
+const myKeys = () => Object.keys(localStorage).filter((k) => k.startsWith(STORE_PREFIX + 'ja'));
+function myExport() {
+  const out = { app: '30일 일본어 첫걸음', version: APP_VERSION, savedAt: new Date().toISOString(), data: {} };
+  for (const k of myKeys()) {
+    if (k === AUTH_KEY) continue; // 로그인 열쇠(토큰)는 파일에 넣지 않는다
+    const raw = localStorage.getItem(k);
+    try { out.data[k.slice(STORE_PREFIX.length)] = JSON.parse(raw); } catch (_) { out.data[k.slice(STORE_PREFIX.length)] = raw; }
+  }
+  downloadText(`ja30-내기록-${studyDate().replace(/-/g, '')}.json`, JSON.stringify(out, null, 1), 'application/json');
+}
+async function myWipe() {
+  const done = days.filter((d) => isDone(d.n)).length;
+  const msg = `이 기기의 기록을 모두 지울까요?\n끝낸 ${done}일, 복습할 문제, 학습 기록, 설정이 지워지고 1일차부터 다시 시작해요. 지운 기록은 되돌릴 수 없어요.`
+    + (auth ? '\n로그아웃도 돼요. 계정에 저장한 진도는 남아 있어서 다시 로그인하면 돌아와요.' : '\n지우기 전에 위의 [진도 파일 저장]으로 보관해 둘 수 있어요.');
+  if (!(await askConfirm(msg, '모두 지우기', '그만두기'))) return;
+  for (const k of myKeys()) localStorage.removeItem(k);
+  location.replace(location.pathname); // 새로 연 것처럼 홈에서 다시 시작 (샘플 주소는 떼고, 샘플 켜짐은 탭 안에서 유지)
+}
+function renderMyData(fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) pushScreen({ screen: 'mydata' });
+  const asr = asrSupported() && asrOn();
+  const row = (name, state, text) => h('li', { class: 'my-row' },
+    h('p', { class: 'my-where' }, h('b', {}, name), h('span', {}, state)),
+    h('p', { class: 'small' }, text));
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, '내 기록과 개인정보')),
+    h('section', { class: 'st-sec' },
+      h('h2', {}, '어디에 저장되나요'),
+      h('ul', { class: 'my-list' },
+        row('이 기기', '항상', '진도, 복습할 문제, 학습 기록, 설정. 앱을 지우거나 브라우저 데이터를 지우면 함께 지워져요.'),
+        row('내 계정', auth ? `${providerName(auth.provider)}로 로그인함` : '로그인 안 함', '로그인했을 때만: 끝낸 일차와 점수, 복습할 문제, 문제별 맞힘 기록. 휴대폰을 바꿔도 이어서 하려고 저장해요.'),
+        row('브라우저 회사', asr ? '글자 확인 켜짐' : '글자 확인 꺼짐', '따라 말하기에서 글자 확인을 켰을 때만: 말하는 동안 소리를 글자로 바꾸려고 Google·Apple 같은 브라우저 회사 서버로 보내요.')),
+      h('p', { class: 'my-note' }, '녹음한 목소리와 손으로 쓴 글씨는 어디에도 저장하지 않아요. 광고나 이용 분석 도구도 쓰지 않아요.')),
+    h('section', { class: 'st-sec' },
+      h('h2', {}, '진도 파일로 저장'),
+      h('p', { class: 'small' }, '지금까지의 진도와 학습 기록을 파일 하나로 휴대폰에 저장해요. 로그인 정보는 넣지 않아요.'),
+      h('p', { class: 'small muted' }, '보관용이에요. 이 파일로 진도를 되살리는 기능은 아직 없어요.'),
+      h('button', { class: 'btn secondary', onclick: myExport }, '진도 파일 저장')),
+    h('section', { class: 'st-sec' },
+      h('h2', {}, '이 기기 기록 지우기'),
+      h('p', { class: 'small' }, auth ? '이 기기의 기록만 지워요. 계정에 저장한 진도는 남아요. 계정까지 지우려면 [계정 보기]의 계정 지우기를 쓰세요.' : '진도와 학습 기록을 모두 지우고 처음부터 시작해요. 되돌릴 수 없어요.'),
+      h('button', { class: 'btn secondary my-wipe', onclick: myWipe }, '이 기기 기록 모두 지우기')),
+    h('p', { class: 'small' }, h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침 전문 보기')));
 }
 
 // ───────── 쓰기 판정 최소선 (v107 샘플 → v109 히라가나·탁음 65자 기본 적용) ─────────

@@ -1652,3 +1652,12 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .st-area.top b, .st-area.top span { font-weight: 800; }
 .st-area.top b::before { content: ''; display: inline-block; width: 4px; height: 1em; margin-right: 6px; vertical-align: -2px; background: var(--ink); }
 .st-win { margin: 8px 0 0; color: var(--ink); }
+/* v114 샘플: 내 기록과 개인정보 — 원고지 줄처럼 먹선으로만 나눈다 (먹색·종이색만) */
+.my-list { list-style: none; margin: 4px 0 8px; padding: 0; border-top: 3px solid var(--ink); }
+.my-row { padding: 10px 0 11px; border-bottom: 1px solid var(--ink); }
+.my-row p { margin: 0; }
+.my-where { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; margin-bottom: 3px !important; }
+.my-where b { font-size: 18px; font-weight: 800; }
+.my-where span { font-size: 13px; font-weight: 700; text-align: right; }
+.my-note { margin: 8px 0 0; font-size: 14px; font-weight: 700; }
+.st-sec .btn { width: 100%; }

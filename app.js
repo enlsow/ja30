@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v111';
+const APP_VERSION = 'v112';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1617,7 +1617,7 @@ function renderHome() {
       h('button', { class: 'h2-box h2-kana-go', onclick: () => renderWordbook() }, '단어장 ›'))
       : KNS ? h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 · 배운 글자 한눈에 ›') : null,
     // v111 기본(v110 샘플): 학습 기록 (통계 + 약점). 첫 화면 아래, 가나표·단어장 바로 밑
-    STW ? h('button', { class: 'h2-box h2-kana-go h2-stats-go', onclick: () => renderStats() }, '학습 기록 · 어디가 약한지 ›') : null,
+    STW ? h('button', { class: 'h2-box h2-kana-go h2-stats-go', onclick: () => renderStats() }, '학습 기록 · 약점 분석 ›') : null,
     // 개선 8번 샘플(?share): 도장판 이미지 (끝낸 일차가 하나라도 있을 때)
     SHR && doneCount ? h('button', { class: 'h2-box h2-kana-go h2-share-go', onclick: () => renderShare() }, doneCount === days.length ? '완주 도장판 이미지로 남기기 ›' : '도장판 이미지로 남기기 ›') : null,
     ACCOUNT_ON ? h('div', { class: 'h2-login' },
@@ -3392,7 +3392,7 @@ function renderStats(fromPop, focus) {
       h('span', {}, a.ok ? (k === 'write' ? `판정 ${a.n}번 중 ${a.bad}번 다시 쓰기` : k === 'speak' ? `${a.n}번 중 ${a.bad}번 건너뜀` : `${a.n}문제 중 ${a.bad}개 틀림`) : `기록 ${a.n} / ${a.min}${k === 'write' ? '번' : k === 'speak' ? '번' : '문제'} 모이면 봐요`));
   });
   const weakSec = h('section', { class: 'st-sec st-weak', id: 'st-weak' },
-    h('h2', {}, '어디가 약할까'),
+    h('h2', {}, '약점 분석'),
     !wk.ready ? h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, '기록이 쌓이면 알려드릴게요'), h('p', { class: 'small' }, `문제를 ${WEAK_RULE.start}개 이상 풀면 영역별로 봐 드려요. 지금 ${wk.quizTotal}개 풀었어요.`))
       : wk.top ? h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, weakHead[wk.top]), h('p', { class: 'st-basis' }, weakBasis(wk.top, wk.areas[wk.top])), weakAction(wk.top))
         : h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, '지금은 눈에 띄게 약한 곳이 없어요'), h('p', { class: 'small' }, '틀린 문제는 홈의 복습에서 그대로 다시 나와요.')),

@@ -1630,3 +1630,24 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .kr-inline > summary::after { content: '›'; margin-left: auto; font-weight: 700; transition: transform .15s; }
 .kr-inline[open] > summary::after { transform: rotate(90deg); }
 .kr-inline > summary .jp, .kr-inline > summary { font-family: inherit; }
+/* v110 샘플: 학습 기록 (통계 + 약점). 먹색·종이색만. 숫자 칸은 원고지 칸처럼 선으로 나눈다 */
+.st-sec { margin: 8px 0 18px; }
+.st-sec h2 { margin: 14px 0 6px; font-size: 15px; font-weight: 700; }
+.st-grid { display: grid; grid-template-columns: 1fr 1fr; border-top: 1px solid var(--ink); border-left: 1px solid var(--ink); }
+.st-num { display: grid; grid-template-columns: auto 1fr; align-items: baseline; column-gap: 4px; padding: 8px 10px 9px; border-right: 1px solid var(--ink); border-bottom: 1px solid var(--ink); min-width: 0; }
+.st-num:last-child { grid-column: 1 / -1; }
+.st-num b { font-size: 34px; line-height: 1.05; font-weight: 800; font-variant-numeric: tabular-nums; }
+.st-unit { font-size: 15px; font-weight: 700; }
+.st-label { grid-column: 1 / -1; font-size: 14px; font-weight: 700; }
+.st-num small { grid-column: 1 / -1; font-size: 13px; color: var(--ink-45); }
+.st-chart { display: block; width: 100%; max-width: 360px; height: auto; margin: 4px 0 2px; }
+.st-weak .st-verdict { padding: 10px 0 12px; border-top: 3px solid var(--ink); border-bottom: 1px solid var(--ink); }
+.st-head { margin: 0 0 4px; font-size: 21px; font-weight: 800; line-height: 1.3; }
+.st-basis { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.st-verdict .btn { width: 100%; }
+.st-areas { list-style: none; margin: 6px 0 8px; padding: 0; }
+.st-area { display: flex; justify-content: space-between; gap: 10px; padding: 9px 0; border-bottom: 1px dashed var(--ink-45); font-size: 14px; }
+.st-area b { flex: none; width: 5em; }
+.st-area span { text-align: right; }
+.st-area.top b, .st-area.top span { font-weight: 800; }
+.st-area.top b::before { content: ''; display: inline-block; width: 4px; height: 1em; margin-right: 6px; vertical-align: -2px; background: var(--ink); }

@@ -61,15 +61,15 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v109';
+const APP_VERSION = 'v110';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
 // 전체 점검 후속 샘플 (2026-12-25, v107): 테스트 사이트·내 컴퓨터에서 주소에 붙였을 때만 켜진다 (진짜 사이트는 그대로)
 //  ?wr 쓰기 판정 최소선 · ?sp 말하기 인식 결과 나란히 · ?kr 한국어 대조 설명 · ?ob 처음 온 사람 약속 줄 · ?wbx 단어장 검색·틀린 단어 · ?s107 전부
 // v108: 주소의 샘플 표시는 이 탭(세션) 동안 기억한다 → 새로고침·화면 이동·새 버전 받기 뒤에도 유지. 탭을 닫거나 ?s107=off 면 꺼진다
-const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx'];
-const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기' };
+const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk'];
+const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석' };
 const SAMPLE_SS = STORE_PREFIX + 'ja:s107';
 const samplesOn = (() => {
   if (!(IS_LOCAL || STORE_PREFIX === 'test:')) return [];
@@ -1616,6 +1616,8 @@ function renderHome() {
       h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 ›'),
       h('button', { class: 'h2-box h2-kana-go', onclick: () => renderWordbook() }, '단어장 ›'))
       : KNS ? h('button', { class: 'h2-box h2-kana-go', onclick: () => renderKana() }, '가나표 · 배운 글자 한눈에 ›') : null,
+    // v110 샘플(?st ?wk): 학습 기록 (통계 + 약점). 첫 화면 아래, 가나표·단어장 바로 밑
+    STW ? h('button', { class: 'h2-box h2-kana-go h2-stats-go', onclick: () => renderStats() }, '학습 기록 · 어디가 약한지 ›') : null,
     // 개선 8번 샘플(?share): 도장판 이미지 (끝낸 일차가 하나라도 있을 때)
     SHR && doneCount ? h('button', { class: 'h2-box h2-kana-go h2-share-go', onclick: () => renderShare() }, doneCount === days.length ? '완주 도장판 이미지로 남기기 ›' : '도장판 이미지로 남기기 ›') : null,
     ACCOUNT_ON ? h('div', { class: 'h2-login' },
@@ -1985,6 +1987,7 @@ window.addEventListener('popstate', (e) => {
   if (st.screen === 'wordbook') return renderWordbook(true);
   if (st.screen === 'share') return renderShare(true);
   if (st.screen === 'samples') return renderSamples(true);
+  if (st.screen === 'stats') return renderStats(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
   if (st.screen === 'words') return renderWords(st.n, true);
   if (st.screen === 'note') return renderNote(st.n, true);
@@ -3211,6 +3214,8 @@ function openSample(k) {
   if (k === 'wbx') return renderWordbook();
   if (k === 'sp') return openSpeakSample();
   if (k === 'ob') return renderHome();
+  if (k === 'st') return renderStats();
+  if (k === 'wk') return renderStats(false, 'weak');
   return renderSamples();
 }
 function renderSamples(fromPop) {
@@ -3230,7 +3235,175 @@ function renderSamples(fromPop) {
       item('kr', '가나표 아래 "헷갈리기 쉬운 것" (글자 짝·소리 규칙). 짝이 있는 글자 칸을 누르면 짝 설명. 수업의 글자 소개 화면에도 그날 생기는 짝이 보이고, 비슷한 글자를 틀리면 "왜 헷갈릴까" 한 줄.'),
       item('ob', '홈 맨 위 약속 두 줄 (실제로는 끝낸 일차가 0인 사람에게만).'),
       item('wbx', '단어장 찾기 칸과 [틀린 단어만]. 틀린 적 있는 단어에 "틀렸던 / 복습 중" 표시.'),
-      item('sp', '끝낸 일차 수업이 따라 말하기 단계부터 열려요. 글자 확인을 켜고 녹음하면 목표·들린 글자가 나란히, 수업을 끝까지 하면 결과 화면에 "직접 말함 / 건너뜀".')));
+      item('sp', '끝낸 일차 수업이 따라 말하기 단계부터 열려요. 글자 확인을 켜고 녹음하면 목표·들린 글자가 나란히, 수업을 끝까지 하면 결과 화면에 "직접 말함 / 건너뜀".'),
+      item('st', 'v110 샘플: 배운 글자·모은 단어·끝낸 일차·연속 공부·전체 정확도와 최근 7일 정확도. 홈 가나표·단어장 버튼 아래 [학습 기록]에서도 들어가요.'),
+      item('wk', 'v110 샘플: 같은 화면 아래쪽. 최근 기록으로 약한 영역 한 줄 + 근거 숫자 + 그 영역 복습. 기록이 적으면 "기록이 쌓이면 알려드릴게요".')));
+}
+
+// ───────── 학습 기록: 통계 + 약점 분석 (v110 샘플 ?st ?wk, 테스트 사이트·로컬만) ─────────
+// 새로 저장하는 것은 없다. 기기 안에 이미 있는 진도(progress)와 학습 기록(ja:events)에서 그때그때 계산한다.
+// 이름·계정 같은 개인정보는 쓰지 않는다. 숫자는 기존 화면과 같은 함수로 센다 (가나표·단어장·진도판·이번 주).
+const STW = S107('st') || S107('wk');
+const AREA_NAMES = { kana: '글자 읽기', listen: '듣기', word: '단어', write: '쓰기', speak: '말하기' };
+const KANA_TAGS = ['히라가나', '카타카나', '탁음', '요음', '촉음', '장음'];
+// 문제 → 영역: 듣기(듣고 고르기·받아쓰기) · 글자 읽기(글자 태그가 있고 단어 문제가 아닌 것, 1~10일차 기본) · 그 밖은 단어(문장 포함)
+function areaOf(step, n) {
+  const t = step.tags || [];
+  if (step.type === 'listen' || step.mode === 'dictation' || t.includes('듣기')) return 'listen';
+  if (!t.includes('단어') && (t.some((x) => KANA_TAGS.includes(x)) || n <= 10)) return 'kana';
+  return 'word';
+}
+// 진단 기준 (제안값): 최근 기록 창, 진단에 필요한 최소 기록, 약하다고 보는 비율과 최소 개수
+const WEAK_RULE = {
+  quiz: { win: 20, min: 10, rate: 0.25, minBad: 3 },   // 글자 읽기·듣기·단어: 최근 20문제, 10문제부터, 25% 이상·3개 이상 틀림
+  write: { win: 20, min: 5, rate: 0.4, minBad: 2 },    // 쓰기: 판정 기록 최근 20번, 5번부터, 40% 이상 다시 쓰기
+  speak: { win: 10, min: 5, rate: 0.5, minBad: 3 },    // 말하기: 따라 말하기 최근 10번, 5번부터, 절반 이상 건너뜀 (발음 채점은 하지 않는다)
+  start: 20,                                           // 문제를 20개 이상 풀어야 진단을 시작한다
+};
+function learnEvents() { if (!eventStore) loadEvents(); return eventStore.events || []; }
+// 영역별 최근 기록: { n 본 기록 수, bad 틀림(다시 쓰기·건너뜀) 수, min 진단 최소, ok 진단 가능, weak 약함, ratio 기준 대비 }
+function weakAreas() {
+  const ev = learnEvents();
+  const rec = { kana: [], listen: [], word: [], write: [], speak: [] };
+  for (let i = ev.length - 1; i >= 0; i--) {
+    const e = ev[i];
+    if (e.e === 'step_answer' && stepIndex.has(e.step)) { const x = stepIndex.get(e.step); rec[areaOf(x.step, x.n)].push(!e.correct); }
+    else if (e.e === 'write_check' && e.judge) rec.write.push(e.judge !== 'pass');
+    else if (e.e === 'speak_selfcheck' && e.result && (e.mic || 'ok') === 'ok') rec.speak.push(e.result === 'skip' && !(e.tries > 0)); // 마이크를 못 쓴 경우는 빼고, 녹음해 본 뒤 넘어간 것은 건너뜀으로 치지 않는다
+  }
+  const quizTotal = rec.kana.length + rec.listen.length + rec.word.length;
+  const out = {};
+  for (const [k, list] of Object.entries(rec)) {
+    const r = WEAK_RULE[k === 'write' || k === 'speak' ? k : 'quiz'];
+    const recent = list.slice(0, r.win);
+    const bad = recent.filter(Boolean).length;
+    const ok = recent.length >= r.min;
+    out[k] = { n: recent.length, bad, min: r.min, win: r.win, ok, weak: ok && bad >= r.minBad && bad / recent.length >= r.rate, ratio: ok ? bad / recent.length / r.rate : 0 };
+  }
+  // 말하기(건너뜀)는 다른 영역에 약한 곳이 없을 때만 한 줄로 고른다 (공공장소 등 사정으로 건너뛰는 경우가 많아서)
+  const weak = Object.entries(out).filter(([, v]) => v.weak).sort((a, b) => ((a[0] === 'speak') - (b[0] === 'speak')) || b[1].ratio - a[1].ratio)[0];
+  return { areas: out, quizTotal, ready: quizTotal >= WEAK_RULE.start, top: weak ? weak[0] : null };
+}
+const weakHead = { kana: '글자 읽기에서 자주 헷갈려요', listen: '듣기에서 자주 헷갈려요', word: '단어에서 자주 틀려요', write: '쓰기에서 다시 쓰는 일이 많아요', speak: '따라 말하기를 자주 건너뛰었어요' };
+const weakBasis = (k, a) => k === 'write' ? `최근 쓰기 판정 ${a.n}번 중 ${a.bad}번 다시 쓰기`
+  : k === 'speak' ? `최근 따라 말하기 ${a.n}번 중 ${a.bad}번 건너뜀`
+    : `최근 ${AREA_NAMES[k]} ${a.n}문제 중 ${a.bad}개 틀림`;
+// 약점 복습: 복습 목록(아직 다 못 맞힌 문제) 중 그 영역 문제만, 기존 복습과 같은 순서로 최대 10개.
+// 답하면 기존 규칙(recordAnswer) 그대로 → 날짜가 된 문제만 단계가 오르고, 날짜 전 문제는 미리 풀기라 일정이 바뀌지 않는다
+function weakReviewItems(k) {
+  return reviewEntries(null).filter((e) => areaOf(e.step, e.n) === k).slice(0, PRACTICE_MAX);
+}
+function startWeakReview(k) {
+  const items = weakReviewItems(k).map((e) => ({ step: e.step, n: e.n }));
+  if (!items.length) return toast('복습할 문제가 없어요');
+  beginSession({ kind: 'practice', day: null, items, early: !items.some((x) => isDue(progress.review[x.step.id])) }, false);
+}
+// 쓰기 약점: 판정에서 가장 자주 다시 쓴 글자를 쓰기 노트로 연다. 말하기: 끝낸 일차 중 마지막 날의 말하기 노트
+function weakWriteChar() {
+  const cnt = new Map();
+  for (const e of learnEvents().slice(-400)) if (e.e === 'write_check' && e.judge && e.judge !== 'pass' && e.word) cnt.set(e.word, (cnt.get(e.word) || 0) + 1);
+  for (const [w] of [...cnt].sort((a, b) => b[1] - a[1])) {
+    for (const d of days) { if (!isDone(d.n) || !hasNote(d.n)) continue; const i = noteItems(d).indexOf(w); if (i >= 0) return { n: d.n, i, w }; }
+  }
+  return null;
+}
+function weakAction(k) {
+  if (k === 'write') { const c = weakWriteChar(); return c ? h('button', { class: 'btn', onclick: () => openNoteWrite(c.n, c.i) }, `「${c.w}」 다시 써 보기`) : null; }
+  if (k === 'speak') { const d = days.filter((x) => isDone(x.n) && x.type === 'lesson').pop(); return d ? h('button', { class: 'btn', onclick: () => renderSayNote(d.n) }, `${d.n}일차 따라 말하기 다시 해 보기`) : null; }
+  const n = weakReviewItems(k).length;
+  return n ? h('button', { class: 'btn', onclick: () => startWeakReview(k) }, `${AREA_NAMES[k]} 복습 ${n}문제 풀기`)
+    : h('p', { class: 'small muted' }, `${AREA_NAMES[k]}에서 틀린 문제는 모두 다시 맞혔어요.`);
+}
+// 통계 숫자 (기존 화면과 같은 함수): 가나표 배운 글자 · 단어장 모은 단어 · 진도판 완료 · 이번 주 연속
+function statNumbers() {
+  const stats = progress.stats || {};
+  let n = 0, ok = 0;
+  for (const [id, s] of Object.entries(stats)) if (stepIndex.has(id)) { n += s.n; ok += s.ok; }
+  return {
+    kana: kanaLearnedCount(), kanaTotal: kanaTotalCount(),
+    words: wordbookDays().reduce((s, g) => s + g.items.length, 0),
+    done: days.filter((d) => isDone(d.n)).length, total: days.length,
+    streak: streakInfo().count,
+    acc: n ? ok / n : null, answered: n,
+  };
+}
+// 최근 7일 정확도: 학습 기록의 문제 풀이를 공부한 날짜별로 (기기 안 기록만. 다른 기기에서 푼 날은 비어 보인다)
+function weekAccuracy() {
+  const today = studyDate();
+  const daysArr = Array.from({ length: 7 }, (_, i) => ({ ds: dateShift(today, i - 6), n: 0, ok: 0 }));
+  const idx = new Map(daysArr.map((d, i) => [d.ds, i]));
+  for (const e of learnEvents()) {
+    if (e.e !== 'step_answer' || !stepIndex.has(e.step)) continue; // 지금 코스에 있는 문제만 (전체 정확도·약점과 같은 대상)
+    const i = idx.get(studyDate(e.t));
+    if (i == null) continue;
+    daysArr[i].n++; if (e.correct) daysArr[i].ok++;
+  }
+  return daysArr;
+}
+// 원고지 칸 7개 위에 먹색 선 하나 (새 색 없음). 푼 문제가 없는 날은 점을 찍지 않고 선을 끊는다
+function accChart(week) {
+  const W = 7 * 44, H = 132, top = 10, bot = 108;
+  const y = (r) => bot - (bot - top) * r;
+  const svg = svgEl('svg', { viewBox: `0 0 ${W} ${H}`, class: 'st-chart', role: 'img',
+    'aria-label': `최근 7일 정확도: ${week.map((d) => `${Number(d.ds.slice(8))}일 ${d.n ? pctText(d.ok / d.n) : '기록 없음'}`).join(', ')}` });
+  week.forEach((d, i) => svg.append(svgEl('rect', { x: i * 44 + 0.5, y: top, width: 43, height: bot - top, fill: 'none', stroke: 'var(--line)', 'stroke-width': 1 })));
+  svg.append(svgEl('line', { x1: 0, x2: W, y1: y(0.5), y2: y(0.5), stroke: 'var(--line)', 'stroke-dasharray': '3 4' }));
+  let seg = [];
+  const flush = () => { if (seg.length > 1) svg.append(svgEl('polyline', { points: seg.join(' '), fill: 'none', stroke: 'var(--ink)', 'stroke-width': 2.5, 'stroke-linejoin': 'round', 'stroke-linecap': 'round' })); seg = []; };
+  week.forEach((d, i) => {
+    const cx = i * 44 + 22;
+    if (!d.n) { flush(); return; }
+    const cy = y(d.ok / d.n);
+    seg.push(`${cx},${cy}`);
+    svg.append(svgEl('circle', { cx, cy, r: 3.5, fill: 'var(--ink)' }));
+  });
+  flush();
+  week.forEach((d, i) => {
+    const t = svgEl('text', { x: i * 44 + 22, y: H - 8, 'text-anchor': 'middle', 'font-size': 11, fill: 'var(--ink)' });
+    t.textContent = `${Number(d.ds.slice(8))}일`;
+    svg.append(t);
+  });
+  return svg;
+}
+function renderStats(fromPop, focus) {
+  session = null;
+  stopAudio();
+  if (!fromPop) pushScreen({ screen: 'stats' });
+  const s = statNumbers();
+  const week = weekAccuracy();
+  const wk = weakAreas();
+  const num = (big, unit, label, sub) => h('div', { class: 'st-num' }, h('b', {}, big), h('span', { class: 'st-unit' }, unit), h('span', { class: 'st-label' }, label), sub ? h('small', {}, sub) : null);
+  const weekN = week.reduce((t, d) => t + d.n, 0), weekOk = week.reduce((t, d) => t + d.ok, 0);
+  const statSec = h('section', { class: 'st-sec' },
+    h('h2', {}, '지금까지'),
+    h('div', { class: 'st-grid' },
+      num(String(s.kana), `/ ${s.kanaTotal}`, '배운 글자', '가나표와 같아요'),
+      num(String(s.words), '개', '모은 단어', '단어장과 같아요'),
+      num(String(s.done), `/ ${s.total}`, '끝낸 일차', '진도판과 같아요'),
+      num(String(s.streak), '일', '연속 공부', '이번 주와 같아요'),
+      num(s.acc == null ? '–' : String(Math.round(s.acc * 100)), s.acc == null ? '' : '%', '전체 정확도', s.answered ? `푼 ${s.answered}문제 기준 (복습 포함)` : '아직 푼 문제가 없어요')),
+    h('h2', {}, '최근 7일 정확도'),
+    weekN ? accChart(week) : h('p', { class: 'small muted' }, '최근 7일 동안 이 기기에서 푼 문제가 없어요.'),
+    weekN ? h('p', { class: 'small muted' }, `7일 동안 ${weekN}문제 중 ${weekOk}개 맞힘 · 가운데 점선이 50%`) : null);
+  const rows = Object.keys(AREA_NAMES).map((k) => {
+    const a = wk.areas[k];
+    return h('li', { class: `st-area${k === wk.top ? ' top' : ''}` },
+      h('b', {}, AREA_NAMES[k]),
+      h('span', {}, a.ok ? (k === 'write' ? `판정 ${a.n}번 중 ${a.bad}번 다시 쓰기` : k === 'speak' ? `${a.n}번 중 ${a.bad}번 건너뜀` : `${a.n}문제 중 ${a.bad}개 틀림`) : `기록 ${a.n} / ${a.min}${k === 'write' ? '번' : k === 'speak' ? '번' : '문제'} 모이면 봐요`));
+  });
+  const weakSec = h('section', { class: 'st-sec st-weak', id: 'st-weak' },
+    h('h2', {}, '어디가 약할까'),
+    !wk.ready ? h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, '기록이 쌓이면 알려드릴게요'), h('p', { class: 'small' }, `문제를 ${WEAK_RULE.start}개 이상 풀면 영역별로 봐 드려요. 지금 ${wk.quizTotal}개 풀었어요.`))
+      : wk.top ? h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, weakHead[wk.top]), h('p', { class: 'st-basis' }, weakBasis(wk.top, wk.areas[wk.top])), weakAction(wk.top))
+        : h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, '지금은 눈에 띄게 약한 곳이 없어요'), h('p', { class: 'small' }, '틀린 문제는 홈의 복습에서 그대로 다시 나와요.')),
+    h('ul', { class: 'st-areas' }, rows),
+    h('p', { class: 'small muted' }, '이 기기 안의 기록으로만 계산해요. 어디로도 보내지 않아요.'));
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, '학습 기록')),
+    statSec, weakSec);
+  if (focus === 'weak') requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('st-weak').scrollIntoView({ block: 'start' })));
 }
 
 // ───────── 쓰기 판정 최소선 (v107 샘플 → v109 히라가나·탁음 65자 기본 적용) ─────────
@@ -4498,6 +4671,11 @@ function kanaInfo(ch, rowHead, read, map) {
   const today = !!(rec && rec.firstAt && studyDate(rec.firstAt) === studyDate());
   return { ch, n, read: (own && own.read) || read, done: !!(n && isDone(n)), today, own: !!own };
 }
+// 가나표 '배운 글자' 수와 전체 수 (가나표·학습 기록이 같은 함수를 쓴다)
+function kanaLearnedCount(map = kanaDays()) {
+  return KANA_ROWS.concat(KANA_DAKU).reduce((s, [head, chars, reads]) => s + [...chars].filter((c, i) => c !== '_' && kanaInfo(c, head, reads.split(' ')[i], map).done).length, 0);
+}
+const kanaTotalCount = () => KANA_ROWS.concat(KANA_DAKU).reduce((s, [, chars]) => s + [...chars].filter((c) => c !== '_').length, 0);
 function renderKana(fromPop) {
   session = null;
   stopAudio();
@@ -4544,8 +4722,8 @@ function renderKana(fromPop) {
           }, ch);
         }));
     }));
-  const learned = KANA_ROWS.concat(KANA_DAKU).reduce((s, [head, chars, reads]) => s + [...chars].filter((c, i) => c !== '_' && kanaInfo(c, head, reads.split(' ')[i], map).done).length, 0);
-  const kanaTotal = KANA_ROWS.concat(KANA_DAKU).reduce((s, [, chars]) => s + [...chars].filter((c) => c !== '_').length, 0); // v103: 71을 표에서 직접 센다
+  const learned = kanaLearnedCount(map);
+  const kanaTotal = kanaTotalCount(); // v103: 71을 표에서 직접 센다 (v110: 학습 기록 화면과 같은 함수)
   render(
     h('div', { class: 'topbar' },
       h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),

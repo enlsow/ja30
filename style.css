@@ -1567,3 +1567,44 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
   100% { transform: var(--t); }
 }
 .footer.share-btns .btn, .footer.share-btns .btn + .btn { margin: 0; }
+/* ── v107 전체 점검 후속 샘플 (?wr ?sp ?kr ?ob ?wbx). 새 색 없음: 먹·종이·인주만, 인주는 쓰지 않음 ── */
+/* ?sp 목표 / 들린 글자 나란히 */
+.speak-heard.pair { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 14px; align-items: baseline; margin: 0 auto; padding: 4px 8px; border: 1px solid var(--ink); color: var(--ink); text-align: left; }
+.speak-heard.pair .hp-row { display: inline-flex; align-items: baseline; gap: 6px; }
+.speak-heard.pair .hp-row small { font-size: 13px; color: var(--ink-88); }
+.speak-heard.pair .hp-row b { font-size: 20px; letter-spacing: 1px; }
+.speak-heard.pair u { text-decoration: underline 3px; text-underline-offset: 4px; }
+.speak-heard.pair .hp-msg { flex-basis: 100%; font-size: 14px; text-align: center; line-height: 1.35; }
+.result .speak-sum { margin: 6px 0 2px; font-size: 15px; }
+.result .speak-done li { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.result .speak-done .sd-st { min-width: 3.2em; padding: 0 4px; border: 1px solid currentColor; font-size: 13px; text-align: center; }
+.result .speak-done .sd-heard { font-size: 13px; color: var(--ink-88); }
+/* ?kr 왜 헷갈릴까 한 줄 · 가나표 짝 · 대조 카드 */
+.feedback .why-line { padding-top: 4px; border-top: 1px dashed var(--ink-45); font-size: 14px; line-height: 1.45; }
+.kana-sheet:has(.ks-why) .ks-btns { grid-column: 2; grid-row: 2; }
+.kana-sheet .ks-why { grid-column: 1 / -1; grid-row: 3; margin: 0; font-size: 13px; line-height: 1.45; }
+.kr-sec .kr-card { margin: 0 0 10px; padding: 10px 0 8px; border-top: 2px solid var(--ink); }
+.kr-sec .kr-card h3 { margin: 0 0 6px; font-size: 15px; }
+.kr-sec .kr-card p { margin: 6px 0 0; font-size: 14px; line-height: 1.5; }
+.kr-words { display: flex; flex-wrap: wrap; gap: 6px; }
+.kr-say { display: inline-flex; align-items: center; gap: 4px; min-height: 44px; min-width: 44px; padding: 0 10px; border: 1px solid var(--ink); background: none; color: var(--ink); font: inherit; cursor: pointer; }
+.kr-say .jp { font-family: "LearnKana", "JaKana", serif; font-size: 20px; font-weight: 700; }
+.kr-say svg { width: 16px; height: 16px; }
+.kr-say.off { cursor: default; color: var(--ink-45); }
+/* ?ob 처음 온 사람 약속 줄 */
+.h2-promise .pm-main { margin: 0; font-size: 17px; font-weight: 800; line-height: 1.35; color: var(--ink); }
+.h2-promise .pm-sub { margin: 4px 0 0; font-size: 14px; color: var(--ink-88); }
+/* ?wbx 단어장 찾기·틀린 단어 */
+.wb-find { margin: 6px 0 4px; }
+.wb-find-row { display: flex; gap: 8px; }
+.wb-search { flex: 1; min-width: 0; min-height: 44px; padding: 0 10px; border: 1.5px solid var(--ink); border-radius: 0; background: var(--paper); color: var(--ink); font: inherit; font-size: 16px; }
+.wb-wrong { flex: none; min-height: 44px; padding: 0 10px; font-size: 14px; }
+.wb-find-msg { margin: 4px 0 0; min-height: 0; }
+.wb-find-msg:empty { display: none; }
+.wb-row .wb-tag.wrong { border-style: dashed; }
+.wb-row .wb-tag.wrong.open { border-style: solid; font-weight: 700; }
+.wb-row:has(.wb-tag.wrong):has(.wb-tag:not(.wrong)) { grid-template-columns: minmax(96px, auto) 1fr auto auto 28px; }
+.wb-row.long .wb-tag.wrong { grid-column: 3; grid-row: 1 / span 2; }
+.wb-row.long:has(.wb-tag.wrong) { grid-template-columns: 1fr auto auto 28px; }
+.wb-row.long:has(.wb-tag.wrong) .wb-play { grid-column: 4; }
+.wb-row[hidden], .wb-day[hidden] { display: none; }

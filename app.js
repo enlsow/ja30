@@ -61,10 +61,14 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v106';
+const APP_VERSION = 'v107';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
+// 전체 점검 후속 샘플 (2026-12-25, v107): 테스트 사이트·내 컴퓨터에서 주소에 붙였을 때만 켜진다 (진짜 사이트는 그대로)
+//  ?wr 쓰기 판정 최소선 · ?sp 말하기 인식 결과 나란히 · ?kr 한국어 대조 설명 · ?ob 처음 온 사람 약속 줄 · ?wbx 단어장 검색·틀린 단어 · ?s107 전부
+const S107 = (k) => (IS_LOCAL || STORE_PREFIX === 'test:') && (P0_PARAMS.has(k) || P0_PARAMS.has('s107'));
+const WRJ = S107('wr'), SPX = S107('sp'), KRX = S107('kr'), OBX = S107('ob'), WBX = S107('wbx');
 
 
 // P1-5 (2026-12-19): 보기 3개짜리 문제에 콘텐츠의 extra(모양·소리가 비슷한 4번째 보기)가 있으면 4지선다로 보여 준다.
@@ -1561,9 +1565,18 @@ function renderHome() {
     st === 'done' && rec.self === 'more' ? h('span', { class: 'self more', 'aria-hidden': 'true' }) : null);
   });
 
+  // v107 샘플(?ob): 처음 온 사람(끝낸 일차 0)에게는 스트릭·복습 줄 대신 약속 한 줄 + 하루 분량 한 줄. ?ob=1 이면 진도가 있어도 미리 보기
+  let promise = null;
+  if (OBX && (doneCount === 0 || P0_PARAMS.get('ob') === '1')) {
+    const mins = days.filter((d) => d.type === 'lesson' && d.estMinutes).map((d) => d.estMinutes);
+    const lo = Math.min(...mins), hi = Math.max(...mins);
+    promise = h('div', { class: 'h2-promise' },
+      h('p', { class: 'pm-main' }, '30일이면 히라가나를 읽고, 기본 문장을 말할 수 있어요'),
+      h('p', { class: 'pm-sub' }, `하루 한 일차, 약 ${lo === hi ? lo : `${lo}~${hi}`}분이면 돼요`));
+  }
   render(
     head,
-    statusLine,
+    promise || statusLine,
     hero,
     phrase,
     h('div', { class: 'h2-rule' }),
@@ -2057,7 +2070,7 @@ function renderStep() {
 
   const api = {
     action,
-    done(correct, correctText, note, missed) {
+    done(correct, correctText, note, missed, picked) {
       if (answered) return;
       answered = true;
       session.results.push({ step, correct, correctText, note, missed, hinted, hintLevel });
@@ -2078,6 +2091,8 @@ function renderStep() {
             !correct && correctText ? h('p', {}, '정답: ', h('b', { class: 'jp' }, correctText)) : null,
             note ? h('p', {}, note) : null,
             step.explanation ? h('p', {}, step.explanation) : null,
+            // v107 샘플(?kr): 틀렸을 때 왜 헷갈리는지 한 줄 (비슷한 글자·장음·촉음·ん 등, 모르면 없음). 문제 설명이 고른 글자를 이미 다루면 되풀이하지 않는다
+            KRX && !correct ? (() => { const why = confuseLine(correctText, picked); const pk = readToKana && (readToKana.get(picked) || picked); return why && !(step.explanation && pk && step.explanation.includes(pk)) ? h('p', { class: 'why-line' }, h('b', {}, '왜 헷갈릴까 '), why) : null; })() : null,
             !correct ? null // "다음에 한 번 더 나와요"는 결과 화면에서 알린다 (v90: 아래 설명 칸을 짧게)
               : hintLevel >= 3 ? h('p', { class: 'small muted' }, '정답을 보고 맞혔어요. 다음 수업에서 한 번 더 나와요.')
               : hinted && step.mode ? h('p', { class: 'small muted' }, '힌트를 보고 맞혔어요. 다음 수업에서 한 번 더 나와요.') : null),
@@ -2275,17 +2290,19 @@ function asrPopup(onDone) {
     if (onDone) onDone(on);
   };
   const onPop = () => close(false);
-  const okBtn = h('button', { class: 'btn', onclick: () => close(true) }, '켜기 — 서버로 보내는 것에 동의해요');
+  const okBtn = h('button', { class: 'btn secondary', onclick: () => close(true) }, '켜기 — 서버로 보내는 것에 동의해요');
+  // v107: 기본 포커스는 '끄고 계속'. 켜기는 직접 눌러야만 켜진다 (Enter·스페이스로 실수로 켜지지 않게)
+  const offBtn = h('button', { class: 'btn', onclick: () => close(false) }, '끄고 계속');
   const box = h('div', { class: 'modal-back', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'asr-t' },
     h('div', { class: 'card modal asr-modal' },
       h('p', { class: 'modal-msg', id: 'asr-t' }, '말한 것을 글자로 확인해 볼까요?\n켜면 녹음하는 동안 내 목소리가 글자로 바꾸기 위해 브라우저 회사(Google·Apple 등) 서버로 보내져요. 앱은 녹음 파일을 저장하지 않아요.\n끄면 소리는 어디로도 보내지 않고, 원음과 내 목소리를 비교만 해요.'),
       h('label', { class: 'asr-hide', for: 'asr-hide' }, hide, '다시 보지 않기'),
       h('div', { class: 'stage-btns' },
-        h('button', { class: 'btn secondary', onclick: () => close(false) }, '끄고 계속'),
+        offBtn,
         okBtn)));
   document.body.appendChild(box);
   window.addEventListener('popstate', onPop);
-  okBtn.focus({ preventScroll: true });
+  offBtn.focus({ preventScroll: true });
 }
 
 function cleanupSpeak() {
@@ -2355,6 +2372,19 @@ function speakPanel(opts) {
     const target = kanaNorm(opts.say);
     const hit = list.find((t) => kanaNorm(t) === target);
     const shown = hit || list[0];
+    if (SPX) {
+      // v107 샘플(?sp): 목표 글자와 들린 글자를 나란히. 다른 글자만 밑줄 (점수·숫자는 없음)
+      const tg = [...opts.say], hd = [...shown];
+      const kanji = !hit && /[\u4e00-\u9fff]/.test(shown);
+      const marked = hd.map((c, i) => (!hit && !kanji && kanaNorm(c) !== kanaNorm(tg[i] || '') ? h('u', {}, c) : c));
+      heardEl.className = `speak-heard pair ${hit ? 'ok' : 'diff'}`;
+      setKids(heardEl,
+        h('span', { class: 'hp-row' }, h('small', {}, '목표'), h('b', { class: 'jp', lang: 'ja' }, opts.say)),
+        h('span', { class: 'hp-row' }, h('small', {}, '들린 글자'), h('b', { class: 'jp', lang: 'ja' }, ...marked)),
+        h('span', { class: 'hp-msg' }, hit ? '같게 들렸어요' : kanji ? '한자로 적혔어요. 두 소리를 들어 보고 골라요' : '밑줄 친 곳이 다르게 들렸어요. 다시 말해 봐요'));
+      if (opts.onHeard) opts.onHeard(hit ? 'match' : 'diff', shown);
+      return;
+    }
     if (hit) {
       heardEl.className = 'speak-heard ok';
       setKids(heardEl, h('b', { class: 'jp', lang: 'ja' }, `「${shown}」`), ' 그대로 들렸어요');
@@ -2527,6 +2557,7 @@ function renderSpeak(step, api) {
   let micState = { tries: 0, mic: 'ok' };
   let said = false; // '비슷해요'를 눌렀는지
   let heard = null; // 말하기 검증: 마지막 글자 확인 결과 'match' | 'diff' | 'none'
+  let heardText = null; // v107 샘플(?sp): 마지막으로 들린 글자 (결과 화면에 나란히 보여 줌, 기기 안에만)
   // 말하기 노트와 같은 기록(progress.says)에 더한다: 녹음하면 tries, '비슷해요'면 count. 'あ、い、う'처럼 나열이면 글자마다
   const sayParts = String(step.say || '').split(/[、,\s]+/).filter(Boolean);
   const credit = (field) => { for (const w of sayParts) { const r = sayRecord(w); r[field] += 1; r.at = new Date().toISOString(); } };
@@ -2535,7 +2566,7 @@ function renderSpeak(step, api) {
     if (!decided) { decided = true; save('skip', micState); }
     // said: 녹음하고 '비슷해요' · recorded: 녹음만 하고 넘어감 · nomic: 마이크를 못 써서 넘어감 · skipped: 녹음 없이 건너뜀
     const status = said ? 'said' : micState.tries > 0 ? 'recorded' : micState.mic !== 'ok' ? 'nomic' : 'skipped';
-    (session.speakLog = session.speakLog || []).push({ step: step.id, status, say: step.say, heard: micState.tries > 0 ? heard : null });
+    (session.speakLog = session.speakLog || []).push({ step: step.id, status, say: step.say, heard: micState.tries > 0 ? heard : null, heardText: micState.tries > 0 ? heardText : null });
     goNext();
   };
   // 글자 확인을 고르지 않은 사람에게는 말하기 문제가 나올 때 안내 창 (다시 보지 않기를 고르면 그만)
@@ -2545,7 +2576,7 @@ function renderSpeak(step, api) {
     audio: step.audio,
     say: step.say,
     asr,
-    onHeard: (r, text, err) => { heard = r; logEvent('speak_heard', Object.assign(sessionInfo(), { step: step.id, result: r, err: err || undefined })); },
+    onHeard: (r, text, err) => { heard = r; heardText = text || null; logEvent('speak_heard', Object.assign(sessionInfo(), { step: step.id, result: r, err: err || undefined })); },
     onAttempt: (n, ms) => {
       micState.tries = n;
       speakRecord(step).tries += 1;
@@ -2672,7 +2703,7 @@ function renderChoice(step, api) {
         buttons[step.answer].classList.add('ok');
         buttons[step.answer].append(sealMark(step.answer + 3)); // 정답 칸: 인주 동그라미 도장
         if (idx !== step.answer) { buttons[idx].classList.add('bad', 'shake'); buttons[idx].append(slashMark(), h('span', { class: 'again-tag', 'aria-hidden': 'true' }, '다시 보기')); }
-        api.done(idx === step.answer, step.items[step.answer]);
+        api.done(idx === step.answer, step.items[step.answer], null, null, step.items[idx]);
       },
     }, item));
   // 보기가 짧으면(4개 이하, 4글자 이하) 아래쪽 원고지 칸 격자로(2칸, 3개면 3칸), 길면 한 줄씩 쌓는다 (v90 B안: 칸 사이 8px)
@@ -2875,7 +2906,7 @@ function renderFill(step, api) {
     const ok = step.answer.some((a) => norm(a) === norm(input.value));
     input.classList.add(ok ? 'ok' : 'bad');
     if (!ok) input.classList.add('shake');
-    api.done(ok, step.answer[0]);
+    api.done(ok, step.answer[0], null, null, input.value);
   };
   setTimeout(() => input.focus(), 50);
   return input;
@@ -2903,7 +2934,7 @@ function renderReadInput(step, api) {
     const g = gradeInput(step, input.value);
     input.classList.add(g.ok ? 'ok' : 'bad');
     if (!g.ok) input.classList.add('shake');
-    api.done(g.ok, inputAnswerText(step), g.note);
+    api.done(g.ok, inputAnswerText(step), g.note, null, input.value);
   };
   return h('div', { class: 'input-q' },
     step.mode === 'read' && step.write ? h('div', { class: 'big-kana jp', lang: 'ja' }, step.write) : null,
@@ -2947,7 +2978,7 @@ function renderDictation(step, api) {
     [pad, kbd, toggle].forEach((el) => { el.querySelectorAll ? el.querySelectorAll('button').forEach((b) => { b.disabled = true; }) : null; });
     kbd.disabled = true; toggle.disabled = true;
     (useKeyboard ? kbd : shown).classList.add(g.ok ? 'ok' : 'bad');
-    api.done(g.ok, inputAnswerText(step), g.note);
+    api.done(g.ok, inputAnswerText(step), g.note, null, value);
   };
   return h('div', { class: 'input-q' },
     // v106: 쓰기형 듣기에도 속도 (바꾸면 그 속도로 바로 다시)
@@ -2991,6 +3022,11 @@ function recordDayCompletion() {
   };
   // 스스로 확인(해낼 수 있어요 / 더 연습)은 이번에 다시 고르기 전까지 지난 선택을 유지한다
   if (prev && prev.self) Object.assign(progress.completed[day.n], { self: prev.self, selfAt: prev.selfAt });
+  // v107 샘플(?sp): 이번 수업의 따라 말하기 수행 기록을 새 칸(speak)에 남긴다 — 직접 말함 / 건너뜀 / 마이크 못 씀. 완료 조건은 그대로
+  if (SPX && session.speakLog && session.speakLog.length) {
+    const sl = session.speakLog, c = (f) => sl.filter(f).length;
+    progress.completed[day.n].speak = { total: sl.length, did: c((x) => x.status === 'said' || x.status === 'recorded'), skipped: c((x) => x.status === 'skipped'), nomic: c((x) => x.status === 'nomic') };
+  }
   progress.lastResult = { n: day.n, correct, total, at: now };
   saveProgress();
   session.recorded = true;
@@ -3125,6 +3161,83 @@ function wordInfo(word) {
   return null;
 }
 
+// ───────── 쓰기 판정 최소선 (v107 샘플 ?wr, 1·3일차 글자만) ─────────
+// 손글씨 인식이 아니라 "대충 그은 선"을 거르는 최소 기준. 초보가 막히지 않게 순서·방향은 통과 조건에 넣지 않고 조언만 한다.
+//  ① 획 수: 본보기와 ±1 안 (붙여 쓰거나 한 획을 나눠 써도 봐준다)
+//  ② 자리: 내 글씨가 글자 칸의 본보기 자리를 덮는다 — 가로·세로 폭이 둘 다 본보기의 45%보다 작으면 '작아요', 점의 70% 이상이 본보기 둘레 안
+//  ③ 모양: 본보기 획마다 내 획 중 가장 가까운 것을 찾아(순서·방향 무관) 평균 거리가 칸의 17% 안이면 맞은 획. 75% 이상 맞아야 통과 (3획이면 3획, 4획이면 3획)
+//  ④ 남는 선: 획 수가 하나 많을 때 그 선이 본보기 획 길 위에 있으면(나눠 쓴 것) 봐주고, 아니면 '글자에 없는 선'
+//  통과했어도 순서가 다르거나 거꾸로 그은 획이 있으면 한 줄 조언 (기록은 '본보기와 비슷')
+let judgeChars = null;
+function JUDGE_CHARS() {
+  if (!judgeChars) { judgeChars = new Set(); for (const [ch, v] of kanaDays()) if (v.n === 1 || v.n === 3) judgeChars.add(ch); }
+  return judgeChars;
+}
+const JUDGE_TOL = 0.17; // 획 모양 허용 거리 (칸 크기의 17%)
+function writeJudge(model, mine) {
+  const box = (ss) => { const p = ss.flat(); const xs = p.map((q) => q.x), ys = p.map((q) => q.y); return { x0: Math.min(...xs), x1: Math.max(...xs), y0: Math.min(...ys), y1: Math.max(...ys) }; };
+  const need = model.length;
+  if (!mine.length) return { pass: false, why: 'empty' };
+  if (Math.abs(mine.length - need) > 1) return { pass: false, why: 'count' };
+  const mb = box(model), yb = box(mine);
+  const PAD = 0.12;
+  const inside = mine.flat().filter((q) => q.x > mb.x0 - PAD && q.x < mb.x1 + PAD && q.y > mb.y0 - PAD && q.y < mb.y1 + PAD).length / mine.flat().length;
+  const wOk = (mb.x1 - mb.x0) < 0.2 || (yb.x1 - yb.x0) >= (mb.x1 - mb.x0) * 0.45;
+  const hOk = (mb.y1 - mb.y0) < 0.2 || (yb.y1 - yb.y0) >= (mb.y1 - mb.y0) * 0.45;
+  if (!wOk && !hOk) return { pass: false, why: 'small' }; // 한쪽만 모자라면 모양 판정으로 (가로선만 두 줄 등)
+  if (inside < 0.7) return { pass: false, why: 'place' };
+  const dist = (a, b) => a.reduce((s, p, k) => s + Math.hypot(p.x - b[k].x, p.y - b[k].y), 0) / a.length;
+  const used = new Set();
+  let matched = 0, firstBad = 0, reversed = 0, outOfOrder = 0;
+  model.forEach((ms, i) => {
+    let best = null;
+    mine.forEach((s, j) => {
+      if (used.has(j)) return;
+      const f = dist(ms, s), r = dist(ms, s.slice().reverse());
+      const d = Math.min(f, r);
+      if (!best || d < best.d) best = { j, d, rev: r < f };
+    });
+    if (best && best.d < JUDGE_TOL) { used.add(best.j); matched++; if (best.rev) reversed = reversed || i + 1; if (best.j !== i) outOfOrder = outOfOrder || i + 1; }
+    else {
+      // 한 획을 두 번에 나눠 쓴 경우: 이어진 두 내 획을 붙여서 한 획으로 다시 비교
+      const rs = (pts, N) => { const d = [0]; for (let k = 1; k < pts.length; k++) d.push(d[k - 1] + Math.hypot(pts[k].x - pts[k - 1].x, pts[k].y - pts[k - 1].y)); const L = d[d.length - 1] || 1; const o = []; let q = 0; for (let k = 0; k < N; k++) { const t = (L * k) / (N - 1); while (q < d.length - 2 && d[q + 1] < t) q++; const f = Math.min(1, Math.max(0, (t - d[q]) / ((d[q + 1] - d[q]) || 1))); const a = pts[q], b = pts[Math.min(q + 1, pts.length - 1)]; o.push({ x: a.x + (b.x - a.x) * f, y: a.y + (b.y - a.y) * f }); } return o; };
+      let joined = null;
+      for (let j = 0; j + 1 < mine.length && !joined; j++) {
+        if (used.has(j) || used.has(j + 1)) continue;
+        const e = mine[j][mine[j].length - 1], s0 = mine[j + 1][0];
+        if (Math.hypot(e.x - s0.x, e.y - s0.y) > 0.25) continue; // 나눠 쓴 획은 앞 획이 끝난 곳 가까이에서 다시 시작한다
+        const both = rs([...mine[j], ...mine[j + 1]], ms.length);
+        if (Math.min(dist(ms, both), dist(ms, both.slice().reverse())) < JUDGE_TOL) joined = j;
+      }
+      if (joined !== null) { used.add(joined); used.add(joined + 1); matched++; }
+      else if (!firstBad) firstBad = i + 1;
+    }
+  });
+  // 남는 선(본보기 획과 짝이 안 된 내 획)은 한 획을 나눠 쓴 것일 때만 봐준다: 선 위 점들이 본보기 획 길 위(칸의 10% 안)에 있어야 한다
+  const modelPts = model.flat();
+  const stray = mine.some((s, j) => !used.has(j) && s.reduce((sum, p) => sum + Math.min(...modelPts.map((q) => Math.hypot(p.x - q.x, p.y - q.y))), 0) / s.length > 0.1);
+  const pass = matched >= Math.ceil(need * 0.75) && !stray;
+  return { pass, why: pass ? null : stray && matched >= Math.ceil(need * 0.75) ? 'stray' : 'shape', matched, firstBad, reversed, outOfOrder };
+}
+// 판정 결과 → 한 줄 안내 (실패는 무엇을 고치면 되는지, 통과는 조언 한 줄)
+function judgeMsg(j, need, strokes) {
+  if (j.pass) {
+    return {
+      head: '본보기와 비슷하게 썼어요',
+      note: j.reversed ? `잘 썼어요. ${j.reversed}번 획은 반대쪽에서 시작해 보세요 (번호가 있는 쪽이 시작이에요)`
+        : j.outOfOrder ? `잘 썼어요. 쓰는 순서는 번호대로 해 보세요 (${j.outOfOrder}번 획 순서가 달라요)` : '흐린 색이 본보기, 진한 색이 내 글씨예요',
+    };
+  }
+  return {
+    empty: { head: '아직 글씨가 없어요', note: '흐린 글자를 떠올리며 한 획씩 써 보세요' },
+    count: { head: `획 수가 많이 달라요 (${strokes}획 / 본보기 ${need}획)`, note: '한 획을 쓰고 손가락을 뗀 뒤 다음 획을 써요. [획순]에서 몇 번 떼는지 볼 수 있어요' },
+    small: { head: '글씨가 너무 작아요', note: '칸 안의 흐린 글자 크기만큼 크게 써 보세요' },
+    place: { head: '글씨가 칸 한쪽으로 몰렸어요', note: '칸 가운데, 흐린 글자가 있던 자리에 써 보세요' },
+    stray: { head: '글자에 없는 선이 있어요', note: '본보기에 없는 선은 지우고, 번호가 있는 획만 써 보세요' },
+    shape: { head: j.firstBad ? `${j.firstBad}번 획이 본보기와 많이 달라요` : '모양이 본보기와 많이 달라요', note: '흐린 본보기와 겹쳐 보고, [획순]을 한 번 더 본 뒤 써 보세요' },
+  }[j.why];
+}
+
 let padResize = null;
 
 // note가 있으면 쓰기 노트에서 연 것: { word, title, onWritten() → 쓴 횟수, next: 다음 카드 열기 함수 | null }
@@ -3229,7 +3342,7 @@ function renderWriting(note) {
     if (!gateBtn) return;
     const ok = realLines().length >= minStrokes;
     gateBtn.disabled = !ok;
-    if (gateMsg) gateMsg.textContent = ok ? '' : `글자를 써야 넘어갈 수 있어요 (${minStrokes}획 이상)`;
+    if (gateMsg) gateMsg.textContent = ok ? '' : `본보기는 ${needStrokes}획이에요. ${minStrokes}획 이상 쓰면 다음이 열려요`;
   };
   const gated = (b) => { gateBtn = b; updateGate(); requestAnimationFrame(updateGate); return b; };
   let lastCheck = null; // 마지막 '다 썼어요'의 대략 비교 결과 (2차 테스트 반영: 실제로 쓴 것과 스스로 확인만 한 것 구분)
@@ -3273,8 +3386,12 @@ function renderWriting(note) {
       });
     }
     const ok = strokes === model.length && good >= Math.ceil(model.length * 0.75);
+    if (judged) return Object.assign({ strokes, good, ok }, writeJudge(model, mine));
     return { strokes, good, ok };
   };
+  // v107 샘플(?wr): 1·3일차 글자만 판정 최소선을 적용 (대충 그은 선은 '씀'으로 남기지 않는다)
+  const judged = WRJ && [...word].every((ch) => JUDGE_CHARS().has(ch));
+  let fails = 0;
   // P1-3 (2026-12-19): 혼자 쓰기 단서 (소리 + 뜻)
   const info = wordInfo(word);
 
@@ -3343,7 +3460,24 @@ function renderWriting(note) {
         logEvent('write_check', { word, strokes: r.strokes, need: needStrokes, good: r.good, ok: r.ok });
       }
     }
-    setKids(btns, btn('다시 쓸래요', 'secondary', page3), note
+    if (judged) {
+      // v107 샘플: 판정 통과 → '본보기와 비슷'으로 기록. 실패 → '맞게 썼어요' 없이 다시 쓰기. 두 번 실패하면 '이번엔 넘어갈게요'(쓴 횟수에 안 셈)
+      const r = lastCheck;
+      const m = judgeMsg(r, needStrokes, r.strokes);
+      r.ok = r.pass;
+      phaseEl.textContent = m.head;
+      noteEl.textContent = m.note;
+      logEvent('write_check', { word, judge: r.pass ? 'pass' : r.why, fails });
+      if (!r.pass) {
+        fails++;
+        setKids(btns, btn('획순', 'secondary', page1), btn('다시 쓰기', '', page3),
+          fails >= 2 ? btn('이번엔 넘어갈게요', 'secondary', note ? () => history.back() : skipOne) : null);
+        if (fails >= 2) noteEl.textContent = `${m.note}. 넘어가면 쓰기 노트에 '씀'으로 남지 않아요`;
+        return;
+      }
+      fails = 0;
+    }
+    setKids(btns,btn('다시 쓸래요', 'secondary', page3), note
       ? btn('맞게 썼어요', '', written)
       : btn(wr.i + 1 < wr.words.length ? '맞게 썼어요 · 다음 단어' : '맞게 썼어요', '', nextWord));
   };
@@ -3362,6 +3496,13 @@ function renderWriting(note) {
     if (padResize) window.removeEventListener('resize', padResize); padResize = null;
     if (wr.inLesson) { session.writing = null; return finishSession(); }
     renderResult();
+  }
+  // v107 샘플: 판정을 두 번 못 넘은 단어 하나만 건너뛴다 (기록은 'skipped' → 결과 화면 '다음에 해 봐요')
+  function skipOne() {
+    (wr.log = wr.log || []).push({ word, status: 'skipped' });
+    logEvent('write_result', { word, status: 'skipped', judge: 'fail' });
+    wr.i++;
+    if (wr.i < wr.words.length) renderWriting(); else leave();
   }
   const skip = () => {
     for (const w of wr.words.slice(wr.i)) { (wr.log = wr.log || []).push({ word: w, status: 'skipped' }); logEvent('write_result', { word: w, status: 'skipped' }); }
@@ -3572,6 +3713,22 @@ function activityLines() {
   if (sl && sl.length && session.kind === 'day') {
     const what = { said: '녹음했어요 · 비슷해요', recorded: '녹음했어요', skipped: '건너뜀', nomic: '마이크를 못 써서 넘어감' };
     const heardTxt = { match: ' · 글자 확인: 그대로 들렸어요', diff: ' · 글자 확인: 다르게 들렸어요', none: ' · 글자 확인: 못 알아들음' };
+    if (SPX) {
+      // v107 샘플(?sp): 한 줄 요약(직접 말한 것 / 건너뛴 것) + 항목마다 목표·들린 글자 나란히. 점수 없음
+      const did = sl.filter((x) => x.status === 'said' || x.status === 'recorded').length;
+      const sk = sl.filter((x) => x.status === 'skipped').length, nm = sl.filter((x) => x.status === 'nomic').length;
+      out.push(h('p', { class: 'speak-sum' }, h('b', {}, `따라 말하기 ${sl.length}개 중 ${did}개를 직접 말했어요`),
+        sk ? ` · 건너뜀 ${sk}개` : '', nm ? ` · 마이크를 못 씀 ${nm}개` : ''));
+      out.push(h('ul', { class: 'speak-done small' }, sl.map((x) => {
+        const didIt = x.status === 'said' || x.status === 'recorded';
+        return h('li', { class: didIt ? 'did' : 'not' },
+          h('span', { class: 'sd-st' }, didIt ? '말함' : x.status === 'nomic' ? '못 함' : '건너뜀'),
+          h('b', { class: 'jp', lang: 'ja' }, x.say || ''),
+          didIt && x.heardText ? h('span', { class: 'sd-heard' }, '들린 글자 ', h('b', { class: 'jp', lang: 'ja' }, x.heardText), x.heard === 'match' ? ' · 같음' : ' · 다름')
+            : didIt ? h('span', { class: 'sd-heard' }, x.status === 'said' ? '스스로 확인: 비슷해요' : '녹음만 함') : null);
+      })));
+      return out;
+    }
     out.push(h('ul', { class: 'speak-done small' }, sl.map((x) =>
       h('li', { class: x.status === 'said' || x.status === 'recorded' ? 'did' : 'not' },
         '말하기 ', h('b', { class: 'jp', lang: 'ja' }, x.say || ''), ` — ${what[x.status] || ''}${x.heard ? heardTxt[x.heard] : ''}`))));
@@ -3897,6 +4054,26 @@ function wordbookDays() {
 // v102 뜻 가리기: 켜면 뜻·읽기 자리를 가리고, 줄을 누르면 그 줄만 뜻이 보이며 소리가 난다 (외웠는지 스스로 확인).
 // 켜짐 여부는 이 화면을 보는 동안만 기억한다 (저장하지 않음)
 let wbHide = false;
+// v107 샘플(?wbx): 틀린 적 있는 단어 — 그 단어를 쓰는 문제(step.write, 또는 정답 보기)를 한 번이라도 틀렸으면.
+// 아직 복습·마지막 확인 목록에 남아 있으면 '복습 중'. 새 기록은 만들지 않고 있는 기록(stats·review·recheck)만 읽는다
+// 문제와 단어 잇기: 문제 소리가 그 단어(tts:단어)이거나, 정답·따라 쓸 단어가 그 단어이거나, 문제 글에 「단어」로 나오면
+function wrongWordMap(words) {
+  const m = new Map();
+  const set = new Set(words);
+  for (const [id, e] of stepIndex) {
+    const st = progress.stats && progress.stats[id];
+    const open = !!(progress.review[id] || progress.recheck[id]);
+    if (!open && !(st && st.n > st.ok)) continue;
+    const s = e.step;
+    const cands = [s.write, typeof s.audio === 'string' && s.audio.startsWith('tts:') ? s.audio.slice(4) : null,
+      Array.isArray(s.items) && typeof s.answer === 'number' ? s.items[s.answer] : null,
+      ...(Array.isArray(s.answer) ? s.answer : []),
+      ...[...String(s.prompt || '').matchAll(/「([^」]+)」/g)].map((x) => x[1])];
+    for (const w of cands) if (w && set.has(w)) m.set(w, (m.get(w) || false) || open);
+  }
+  return m;
+}
+const hira = (s) => String(s).replace(/[\u30a1-\u30f6]/g, (c) => String.fromCharCode(c.charCodeAt(0) - 0x60));
 function renderWordbook(fromPop) {
   session = null;
   stopAudio();
@@ -3904,12 +4081,16 @@ function renderWordbook(fromPop) {
   const groups = wordbookDays();
   const all = groups.flatMap((g) => g.items);
   const nT = all.filter((w) => w.taster).length;
+  const wrongs = WBX ? wrongWordMap(all.map((w) => w.jp)) : new Map();
+  const nW = all.filter((w) => wrongs.has(w.jp)).length;
   const row = (w) => {
     const file = audioFileFor(`tts:${w.jp}`);
     const label = (shown) => `${w.jp}${shown ? ` ${w.read} ${w.ko}` : ', 뜻 가림'}${w.taster ? ', 맛보기 단어' : ''}${shown ? (file ? ', 눌러서 소리 듣기' : ', 소리 준비 중') : ', 눌러서 뜻 보기'}`;
     const ko = h('span', { class: 'wb-ko' }, h('b', {}, w.ko), h('small', {}, w.read));
+    const key = hira([w.jp, w.read, w.ko].join(' ')).toLowerCase();
     return h('button', {
       class: `wb-row${[...w.jp].length > 6 ? ' long' : ''}${w.taster ? ' taster' : ''}${file ? '' : ' no-sound'}${wbHide ? ' masked' : ''}`,
+      'data-key': key, 'data-wrong': wrongs.has(w.jp) ? '1' : '',
       'aria-label': label(!wbHide),
       onclick: (e) => {
         const b = e.currentTarget;
@@ -3924,12 +4105,35 @@ function renderWordbook(fromPop) {
     ko,
     h('span', { class: 'wb-mask', 'aria-hidden': 'true' }, '눌러서 뜻 보기'),
     w.taster ? h('span', { class: 'wb-tag' }, '맛보기') : null,
+    WBX && wrongs.has(w.jp) ? h('span', { class: `wb-tag wrong${wrongs.get(w.jp) ? ' open' : ''}` }, wrongs.get(w.jp) ? '복습 중' : '틀렸던') : null,
     h('span', { class: 'wb-play', 'aria-hidden': 'true' }, file ? '▶' : '–'));
   };
   const toggle = all.length ? h('button', {
     class: `h2-box wb-toggle${wbHide ? ' solid' : ''}`, 'aria-pressed': String(wbHide),
     onclick: () => { wbHide = !wbHide; const y = scrollY; renderWordbook(true); window.scrollTo(0, y); },
   }, wbHide ? '뜻 모두 보기' : '뜻 가리기') : null;
+  // v107 샘플(?wbx): 검색(일본어·읽기·뜻) + 틀린 단어만 보기. 다시 그리지 않고 줄을 숨겼다 보였다 한다 (입력 중 자판이 닫히지 않게)
+  const findIn = h('input', { type: 'search', class: 'wb-search', placeholder: '단어·읽기·뜻으로 찾기', 'aria-label': '단어 찾기', enterkeyhint: 'search' });
+  const wrongBtn = h('button', { class: 'h2-box wb-wrong', 'aria-pressed': 'false', disabled: !nW }, `틀린 단어만 ${nW}`);
+  const findMsg = h('p', { class: 'wb-find-msg small muted', role: 'status' });
+  const wbFind = h('div', { class: 'wb-find' }, h('div', { class: 'wb-find-row' }, findIn, wrongBtn), findMsg);
+  const applyFind = () => {
+    const q = hira(findIn.value.trim()).toLowerCase();
+    const onlyWrong = wrongBtn.getAttribute('aria-pressed') === 'true';
+    let shown = 0;
+    document.querySelectorAll('.wb-day').forEach((sec) => {
+      let n = 0;
+      sec.querySelectorAll('.wb-row').forEach((r) => { const ok = (!q || r.dataset.key.includes(q)) && (!onlyWrong || r.dataset.wrong); r.hidden = !ok; if (ok) n++; });
+      sec.hidden = (q || onlyWrong) && !n;
+      // 찾는 중에는 일차 머리 숫자도 '찾음 N / 전체'로 (보이는 줄 수와 숫자가 어긋나지 않게)
+      const hs = sec.querySelector('.wb-head small');
+      if (hs) { hs.dataset.all = hs.dataset.all || hs.textContent; hs.textContent = q || onlyWrong ? `찾음 ${n} / ${hs.dataset.all}` : hs.dataset.all; }
+      shown += n;
+    });
+    findMsg.textContent = q || onlyWrong ? (shown ? `${shown}개 찾았어요` : onlyWrong && !q ? '틀린 단어가 없어요' : '찾는 단어가 없어요. 배운 단어만 모여 있어요') : '';
+  };
+  findIn.addEventListener('input', applyFind);
+  wrongBtn.onclick = () => { wrongBtn.setAttribute('aria-pressed', String(wrongBtn.getAttribute('aria-pressed') !== 'true')); wrongBtn.classList.toggle('solid'); applyFind(); };
   render(
     h('div', { class: 'topbar' },
       h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
@@ -3939,6 +4143,7 @@ function renderWordbook(fromPop) {
         h('p', { class: 'wb-sum' }, h('b', {}, String(all.length)), '개 모았어요', h('small', {}, `수업 ${all.length - nT} · 맛보기 ${nT}`)),
         toggle)
       : h('p', { class: 'wb-sum' }, '1일차를 끝내면 그날 단어가 여기에 모여요.'),
+    WBX && all.length ? wbFind : null,
     all.length ? speedRow() : null,
     all.length ? h('p', { class: 'wb-help' }, wbHide ? '일본어만 보고 뜻을 떠올린 뒤, 줄을 눌러 맞는지 확인해 보세요.' : '누르면 소리가 나와요. 뜻 가리기로 외웠는지 확인해 볼 수 있어요.') : null,
     groups.map((g) => h('section', { class: `wb-day${g.items.length ? '' : ' empty'}`, 'aria-label': `${g.d.n}일차 단어 ${g.items.length}개${g.note ? `. ${g.note}` : ''}` },
@@ -4084,6 +4289,69 @@ const KANA_DAKU = [
   ['ば', 'ばびぶべぼ', '바 비 부 베 보'], ['ぱ', 'ぱぴぷぺぽ', '파 피 푸 페 포'],
 ];
 const toKata = (ch) => String.fromCharCode(ch.charCodeAt(0) + 0x60);
+
+// ───────── 한국어 대조 설명 (v107 샘플 ?kr) ─────────
+// 한국인 왕초보가 자주 헷갈리는 글자 짝: 다른 곳 하나만 짚는 한 줄 (오답 피드백·가나표에서 같이 쓴다)
+const CONFUSE_GROUPS = [
+  ['ねれわ', 'ね·れ·わ는 왼쪽 세로획이 같아요. 오른쪽 끝을 보세요 — ね는 작은 고리, れ는 밖으로 차올림, わ는 고리 없이 둥글게 끝나요.'],
+  ['さき', 'き는 가로선이 두 개, さ는 하나예요.'],
+  ['はほ', 'ほ는 오른쪽 가로선이 두 개이고 세로선이 위로 튀어나오지 않아요. は는 가로선 하나에 세로선이 위로 튀어나와요.'],
+  ['ぬめ', 'ぬ는 끝에 작은 고리가 있고, め는 고리 없이 끝나요.'],
+  ['るろ', 'る는 끝에 작은 고리가 있고, ろ는 고리 없이 끝나요.'],
+  ['あお', 'お는 오른쪽 위에 따로 찍는 점이 있어요.'],
+  ['いり', 'り는 오른쪽 획이 왼쪽보다 길게 내려와요.'],
+  ['シツ', 'シ는 점이 왼쪽에 세로로, ツ는 위에 가로로 놓여요. 마지막 획도 シ는 아래에서 위로, ツ는 위에서 아래로 그어요.'],
+  ['ソン', 'ン은 점이 왼쪽에 눕고 긴 획을 아래에서 위로, ソ는 점이 위에 서고 긴 획을 위에서 아래로 그어요.'],
+];
+// 소리 대조 (낱말끼리 다를 때): 장음·촉음·ん·작은 ゃゅょ·탁점
+const SOUND_NOTES = {
+  // [규칙, 카드용 예] — 오답 한 줄에서는 예 대신 그 문제의 두 낱말을 붙인다
+  sokuon: ['작은 っ는 소리 없이 한 박자 쉬어요. 한국어 받침 ㅅ처럼 짧게 끊겨요', 'きて 키테 / きって 킷테'],
+  long: ['길게 끄는 소리도 한 박자예요. 짧게 말하면 다른 낱말이 돼요', 'おばさん 아주머니 / おばあさん 할머니'],
+  n: ['ん은 혼자서 한 박자를 차지해요. 뒤 소리에 따라 ㅁ·ㄴ·ㅇ처럼 들려요', 'せんせい는 せ·ん·せ·い 네 박자'],
+  youon: ['작은 ゃ·ゅ·ょ는 앞 글자와 합쳐 한 소리예요', 'きゃ 캬 / きや 키야'],
+  daku: ['점 두 개(゛)가 붙으면 탁한 소리, 동그라미(゜)는 ㅍ 소리예요', 'か 카 · が 가 · は 하 · ぱ 파'],
+};
+const noteText = (k, a, b) => `${SOUND_NOTES[k][0]} — ${a ? `${a} / ${b}` : SOUND_NOTES[k][1]}.`;
+const undaku = (s) => s.normalize('NFD').replace(/[\u3099\u309a]/g, '').normalize('NFC');
+let readToKana = null;
+// 오답 한 줄: 정답과 고른 답이 무엇 때문에 헷갈리는지. 모르면 null
+function confuseLine(correct, picked) {
+  if (!correct || !picked || correct === picked) return null;
+  if (!readToKana) {
+    readToKana = new Map();
+    for (const [, chars, reads] of KANA_ROWS.concat(KANA_DAKU)) reads.split(' ').forEach((r, i) => { if (r !== '_' && chars[i] !== '_' && !readToKana.has(r)) readToKana.set(r, chars[i]); });
+  }
+  // 보기가 한국어 읽기(예: 네·레·와)면 그 읽기의 글자로 바꿔 비교
+  const a = readToKana.get(correct) || correct, b = readToKana.get(picked) || picked;
+  if (!/^[ぁ-んァ-ヶー]+$/.test(a) || !/^[ぁ-んァ-ヶー]+$/.test(b)) return null;
+  const A = [...a], B = [...b];
+  if (A.length === B.length) {
+    const diff = A.map((c, i) => [c, B[i]]).filter(([x, y]) => x !== y);
+    if (diff.length === 1) {
+      const [x, y] = diff[0];
+      const g = CONFUSE_GROUPS.find(([cs]) => cs.includes(x) && cs.includes(y));
+      if (g) return g[1];
+      if (undaku(x) === undaku(y)) return noteText('daku', a, b);
+    }
+  }
+  const strip = (s, re) => s.replace(re, '');
+  if (strip(a, /っ|ッ/g) === strip(b, /っ|ッ/g)) return noteText('sokuon', a, b);
+  if (strip(a, /ん|ン/g) === strip(b, /ん|ン/g)) return noteText('n', a, b);
+  if (strip(a, /[ーあいうえお]/g) === strip(b, /[ーあいうえお]/g) && a.length !== b.length) return noteText('long', a, b);
+  const big = (s) => s.replace(/[ゃゅょャュョ]/g, (c) => String.fromCharCode(c.charCodeAt(0) + 1));
+  if (big(a) === big(b)) return noteText('youon', a, b);
+  return null;
+}
+// 가나표 맨 아래 '헷갈리기 쉬운 것' 샘플 카드 3장: 글자 짝 2 + 소리 1 (소리 파일이 있는 것만 버튼)
+function contrastCards() {
+  const sb = (w) => (audioFileFor(`tts:${w}`) ? h('button', { class: 'kr-say', 'aria-label': `${w} 듣기`, onclick: () => play(`tts:${w}`) }, h('span', { class: 'jp', lang: 'ja' }, w), speakerIcon()) : h('span', { class: 'kr-say off jp', lang: 'ja' }, w));
+  const card = (title, words, text) => h('div', { class: 'kr-card' }, h('h3', {}, title), h('div', { class: 'kr-words' }, words.map(sb)), h('p', {}, text));
+  return h('section', { class: 'kana-sec kr-sec' }, h('h2', {}, '헷갈리기 쉬운 것'),
+    card('모양: 오른쪽 끝이 달라요', ['ね', 'れ', 'わ'], CONFUSE_GROUPS[0][1]),
+    card('모양: 선 하나 차이', ['さ', 'き', 'は', 'ほ'], `${CONFUSE_GROUPS[1][1]} ${CONFUSE_GROUPS[2][1]}`),
+    card('소리: 한 박자를 세요', ['きて', 'きって', 'おばさん', 'おばあさん', 'せんせい'], `${noteText('sokuon')} ${noteText('long')} ${noteText('n')}`));
+}
 let kanaSel = null;
 // 글자 → 배우는 일차: 수업 낱말 목록의 한 글자 항목에서 처음 나오는 날. 없으면 같은 행 첫 글자의 날 (탁음 행은 8일차 규칙으로 배움)
 function kanaDays() {
@@ -4119,6 +4387,7 @@ function renderKana(fromPop) {
     setKids(sheet,
       h('div', { class: 'ks-char', lang: 'ja' }, k.ch),
       h('div', { class: 'ks-info' }, h('b', {}, k.read), h('span', {}, where)),
+      KRX ? (() => { const g = CONFUSE_GROUPS.find(([cs]) => cs.includes(k.ch)); return g ? h('p', { class: 'ks-why' }, h('b', {}, '헷갈리는 짝 '), g[1]) : null; })() : null,
       h('div', { class: 'ks-btns' },
         h('button', { class: 'btn secondary', disabled: !file, onclick: () => play(`tts:${k.ch}`) }, file ? '▶ 소리 듣기' : '소리 준비 중'),
         kata ? null : canNote
@@ -4159,6 +4428,7 @@ function renderKana(fromPop) {
     speedRow(),
     h('section', { class: 'kana-sec' }, h('h2', {}, '히라가나'), grid(KANA_ROWS, false, '히라가나 기본 46자')),
     h('section', { class: 'kana-sec' }, h('h2', {}, '탁음·반탁음', h('small', {}, ' 8일차')), grid(KANA_DAKU, false, '히라가나 탁음·반탁음 25자')),
+    KRX ? contrastCards() : null, // v107 샘플(?kr)
     h('section', { class: 'kana-sec kata-sec' },
       h('h2', {}, '가타카나', h('small', {}, ' 아직 배우는 단계가 아니에요')),
       h('p', { class: 'kana-note' }, '30일 과정에서는 메뉴·상품 읽기 맛보기(22·24일차)로 16자만 봐요. 행별 학습은 N5 단계 첫 파트에서 해요.'),

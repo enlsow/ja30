@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v112';
+const APP_VERSION = 'v113';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -706,7 +706,7 @@ function streakInfo() {
     const ds = dateShift(mon, i);
     return { name, ds, done: done.has(ds), saved: saved.has(ds), today: ds === today, future: ds > today };
   });
-  return { count, todayDone, week, weekDays: week.filter((w) => w.done).length, savedThisWeek: used.has(mon) };
+  return { count, todayDone, week, weekDays: week.filter((w) => w.done).length, savedThisWeek: used.has(mon), savedN: saved.size }; // savedN: 이번 연속 안에 든 '쉬는 날 보호' 수 (v113, 학습 기록 표시용)
 }
 
 // 끊겼다고 벌주는 말은 쓰지 않는다: 0일이면 "오늘 시작", 오늘 아직이면 "오늘 하면 N일째"
@@ -3323,7 +3323,7 @@ function statNumbers() {
     kana: kanaLearnedCount(), kanaTotal: kanaTotalCount(),
     words: wordbookDays().reduce((s, g) => s + g.items.length, 0),
     done: days.filter((d) => isDone(d.n)).length, total: days.length,
-    streak: streakInfo().count,
+    streak: streakInfo().count, streakSaved: streakInfo().savedN,
     acc: n ? ok / n : null, answered: n,
   };
 }
@@ -3377,10 +3377,10 @@ function renderStats(fromPop, focus) {
   const statSec = h('section', { class: 'st-sec' },
     h('h2', {}, '지금까지'),
     h('div', { class: 'st-grid' },
-      num(String(s.kana), `/ ${s.kanaTotal}`, '배운 글자', '가나표와 같아요'),
-      num(String(s.words), '개', '모은 단어', '단어장과 같아요'),
-      num(String(s.done), `/ ${s.total}`, '끝낸 일차', '진도판과 같아요'),
-      num(String(s.streak), '일', '연속 공부', '이번 주와 같아요'),
+      num(String(s.kana), `/ ${s.kanaTotal}`, '배운 글자'),
+      num(String(s.words), '개', '모은 단어'),
+      num(String(s.done), `/ ${s.total}`, '끝낸 일차'),
+      num(String(s.streak), '일', '연속 공부', s.streakSaved ? `쉬는 날 보호 ${s.streakSaved}일 포함` : null),
       num(s.acc == null ? '–' : String(Math.round(s.acc * 100)), s.acc == null ? '' : '%', '전체 정확도', s.answered ? `푼 ${s.answered}문제 기준 (복습 포함)` : '아직 푼 문제가 없어요')),
     h('h2', {}, '최근 7일 정확도'),
     weekN ? accChart(week) : h('p', { class: 'small muted' }, '최근 7일 동안 이 기기에서 푼 문제가 없어요.'),
@@ -3396,6 +3396,7 @@ function renderStats(fromPop, focus) {
     !wk.ready ? h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, '기록이 쌓이면 알려드릴게요'), h('p', { class: 'small' }, `문제를 ${WEAK_RULE.start}개 이상 풀면 영역별로 봐 드려요. 지금 ${wk.quizTotal}개 풀었어요.`))
       : wk.top ? h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, weakHead[wk.top]), h('p', { class: 'st-basis' }, weakBasis(wk.top, wk.areas[wk.top])), weakAction(wk.top))
         : h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, '지금은 눈에 띄게 약한 곳이 없어요'), h('p', { class: 'small' }, '틀린 문제는 홈의 복습에서 그대로 다시 나와요.')),
+    h('p', { class: 'st-win small' }, `영역별 숫자는 최근 기록 기준이에요 — 글자 읽기·듣기·단어 최근 ${WEAK_RULE.quiz.win}문제, 쓰기 최근 ${WEAK_RULE.write.win}번, 말하기 최근 ${WEAK_RULE.speak.win}번`),
     h('ul', { class: 'st-areas' }, rows),
     h('p', { class: 'small muted' }, '이 기기 안의 기록으로만 계산해요. 어디로도 보내지 않아요.'));
   render(

@@ -61,13 +61,29 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v107';
+const APP_VERSION = 'v108';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
 // 전체 점검 후속 샘플 (2026-12-25, v107): 테스트 사이트·내 컴퓨터에서 주소에 붙였을 때만 켜진다 (진짜 사이트는 그대로)
 //  ?wr 쓰기 판정 최소선 · ?sp 말하기 인식 결과 나란히 · ?kr 한국어 대조 설명 · ?ob 처음 온 사람 약속 줄 · ?wbx 단어장 검색·틀린 단어 · ?s107 전부
-const S107 = (k) => (IS_LOCAL || STORE_PREFIX === 'test:') && (P0_PARAMS.has(k) || P0_PARAMS.has('s107'));
+// v108: 주소의 샘플 표시는 이 탭(세션) 동안 기억한다 → 새로고침·화면 이동·새 버전 받기 뒤에도 유지. 탭을 닫거나 ?s107=off 면 꺼진다
+const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx'];
+const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기' };
+const SAMPLE_SS = STORE_PREFIX + 'ja:s107';
+const samplesOn = (() => {
+  if (!(IS_LOCAL || STORE_PREFIX === 'test:')) return [];
+  if (P0_PARAMS.get('s107') === 'off') { sessionStorage.removeItem(SAMPLE_SS); return []; }
+  let saved = [];
+  try { saved = JSON.parse(sessionStorage.getItem(SAMPLE_SS)) || []; } catch (_) { saved = []; }
+  const fromUrl = P0_PARAMS.has('s107') ? SAMPLE_KEYS : SAMPLE_KEYS.filter((k) => P0_PARAMS.has(k));
+  const on = [...new Set([...saved, ...fromUrl])].filter((k) => SAMPLE_KEYS.includes(k));
+  if (on.length) sessionStorage.setItem(SAMPLE_SS, JSON.stringify(on));
+  return on;
+})();
+// 주소로 연 샘플은 그 화면을 바로 연다 (처음 열 때 한 번만)
+const SAMPLE_OPEN = P0_PARAMS.has('s107') && P0_PARAMS.get('s107') !== 'off' ? 'hub' : SAMPLE_KEYS.find((k) => P0_PARAMS.has(k)) || null;
+const S107 = (k) => samplesOn.includes(k);
 const WRJ = S107('wr'), SPX = S107('sp'), KRX = S107('kr'), OBX = S107('ob'), WBX = S107('wbx');
 
 
@@ -1565,9 +1581,9 @@ function renderHome() {
     st === 'done' && rec.self === 'more' ? h('span', { class: 'self more', 'aria-hidden': 'true' }) : null);
   });
 
-  // v107 샘플(?ob): 처음 온 사람(끝낸 일차 0)에게는 스트릭·복습 줄 대신 약속 한 줄 + 하루 분량 한 줄. ?ob=1 이면 진도가 있어도 미리 보기
+  // v107 샘플(?ob): 처음 온 사람(끝낸 일차 0)에게는 스트릭·복습 줄 대신 약속 한 줄 + 하루 분량 한 줄
   let promise = null;
-  if (OBX && (doneCount === 0 || P0_PARAMS.get('ob') === '1')) {
+  if (OBX) { // v108: 샘플이 켜져 있으면 진도와 상관없이 미리 보기 (실제 적용 때는 끝낸 일차 0인 사람만)
     const mins = days.filter((d) => d.type === 'lesson' && d.estMinutes).map((d) => d.estMinutes);
     const lo = Math.min(...mins), hi = Math.max(...mins);
     promise = h('div', { class: 'h2-promise' },
@@ -1576,6 +1592,7 @@ function renderHome() {
   }
   render(
     head,
+    sampleBar(),
     promise || statusLine,
     hero,
     phrase,
@@ -1964,6 +1981,7 @@ window.addEventListener('popstate', (e) => {
   if (st.screen === 'kana') return renderKana(true);
   if (st.screen === 'wordbook') return renderWordbook(true);
   if (st.screen === 'share') return renderShare(true);
+  if (st.screen === 'samples') return renderSamples(true);
   if (st.screen === 'gate') return renderGateIntro(st.stage, true);
   if (st.screen === 'words') return renderWords(st.n, true);
   if (st.screen === 'note') return renderNote(st.n, true);
@@ -3159,6 +3177,51 @@ function wordInfo(word) {
     }
   }
   return null;
+}
+
+// ───────── 샘플 모음 (v108, 테스트 사이트·로컬에서 샘플이 켜졌을 때만) ─────────
+// 홈 맨 위 한 줄: 지금 켜진 샘플 + [샘플 모음] [끄기]. 샘플이 꺼져 있으면 아무것도 그리지 않는다 (기존 화면 그대로)
+function sampleBar() {
+  if (!samplesOn.length) return null;
+  return h('div', { class: 'sample-bar', role: 'note' },
+    h('span', {}, h('b', {}, '샘플 켜짐 '), samplesOn.map((k) => SAMPLE_NAMES[k]).join(' · ')),
+    h('button', { class: 'link-btn small', onclick: () => renderSamples() }, '샘플 모음 ›'),
+    h('button', { class: 'link-btn small', onclick: () => { sessionStorage.removeItem(SAMPLE_SS); location.href = location.pathname; } }, '끄기'));
+}
+// 말하기 샘플: 끝낸(없으면 1) 일차 수업을 따라 말하기 단계부터 시작한다. 수업을 끝까지 하면 결과 화면에 말하기 기록이 보인다
+function openSpeakSample() {
+  const lesson = days.filter((d) => d.type === 'lesson' && d.steps.some((s) => s.type === 'speak'));
+  const day = lesson.find((d) => isDone(d.n)) || lesson[0];
+  startDay(day.n);
+  const at = session.items.findIndex((it) => !it.warmup && it.step.type === 'speak');
+  if (at > 0) { session.i = at; renderStep(); }
+}
+function openSample(k) {
+  if (k === 'wr') return openNoteWrite(1, 0);
+  if (k === 'kr') { renderKana(); const s = document.querySelector('.kr-sec'); if (s) s.scrollIntoView({ block: 'start' }); return; }
+  if (k === 'wbx') return renderWordbook();
+  if (k === 'sp') return openSpeakSample();
+  if (k === 'ob') return renderHome();
+  return renderSamples();
+}
+function renderSamples(fromPop) {
+  session = null;
+  stopAudio();
+  if (!fromPop) pushScreen({ screen: 'samples' });
+  const item = (k, how) => h('li', { class: 'sm-item' },
+    h('button', { class: 'h2-box sm-go', disabled: !S107(k), onclick: () => openSample(k) }, SAMPLE_NAMES[k], h('small', {}, S107(k) ? '열기 ›' : '꺼짐')),
+    h('p', { class: 'small' }, how));
+  render(
+    h('div', { class: 'topbar' },
+      h('button', { class: 'close', 'aria-label': '뒤로', onclick: () => history.back() }, '‹'),
+      h('b', { class: 'screen-title' }, '샘플 모음 (테스트 사이트)')),
+    h('p', { class: 'small' }, '이 탭을 닫기 전까지 샘플이 켜져 있어요. 기존 화면으로 보려면 홈 맨 위 [끄기]를 누르세요.'),
+    h('ul', { class: 'sm-list' },
+      item('wr', '1일차 쓰기 노트 あ가 열려요. 대충 그으면 통과하지 않아요. 1·3일차 글자(あ행·さ행·た행)만 판정해요.'),
+      item('kr', '가나표 아래 "헷갈리기 쉬운 것" 카드 3장. ね·さ·は 칸을 누르면 짝 설명. 수업에서 비슷한 글자를 틀리면 "왜 헷갈릴까" 한 줄.'),
+      item('ob', '홈 맨 위 약속 두 줄 (실제로는 처음 온 사람에게만).'),
+      item('wbx', '단어장 찾기 칸과 [틀린 단어만]. 틀린 적 있는 단어에 "틀렸던 / 복습 중" 표시.'),
+      item('sp', '끝낸 일차 수업이 따라 말하기 단계부터 열려요. 글자 확인을 켜고 녹음하면 목표·들린 글자가 나란히, 수업을 끝까지 하면 결과 화면에 "직접 말함 / 건너뜀".')));
 }
 
 // ───────── 쓰기 판정 최소선 (v107 샘플 ?wr, 1·3일차 글자만) ─────────
@@ -4876,6 +4939,7 @@ async function boot() {
   if (authJustReturned) accountReturned();
   else {
     renderHome();
+    if (SAMPLE_OPEN) openSample(SAMPLE_OPEN); // v108: 샘플 주소는 그 화면을 바로 연다 (뒤로 가면 홈)
     if (auth && !ADMIN) syncNow().catch((e) => console.warn('[동기화 실패]', e));
   }
   askTesterConsent().then(() => sendTesterEvents());

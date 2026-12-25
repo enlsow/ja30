@@ -1608,3 +1608,11 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .wb-row.long:has(.wb-tag.wrong) { grid-template-columns: 1fr auto auto 28px; }
 .wb-row.long:has(.wb-tag.wrong) .wb-play { grid-column: 4; }
 .wb-row[hidden], .wb-day[hidden] { display: none; }
+/* v108 샘플 모음 (테스트 사이트만) */
+.sample-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 0 10px; margin: 6px 0 0; padding: 4px 8px; border: 1px dashed var(--ink); font-size: 13px; color: var(--ink); }
+.sample-bar > span { flex: 1 1 auto; min-width: 0; }
+.sample-bar .link-btn { min-height: 44px; }
+.sm-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.sm-item { padding: 10px 0; border-top: 1px solid var(--ink-45); }
+.sm-item p { margin: 6px 0 0; line-height: 1.45; }
+.sm-go { width: 100%; justify-content: space-between; min-height: 48px; }

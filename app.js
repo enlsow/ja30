@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v114';
+const APP_VERSION = 'v115';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1626,7 +1626,7 @@ function renderHome() {
         : h('p', {}, '로그인 없이도 공부할 수 있어요', h('small', {}, '로그인하면 휴대폰을 바꿔도 진도가 이어져요')),
       h('button', { class: 'h2-box', onclick: () => renderAccount() }, auth ? '계정 보기 ›' : '로그인 ›')) : null,
     P21 || testerOn() ? h('div', { class: 'h2-extra' }, h('button', { class: 'h2-box', onclick: () => openSendLog('home') }, '테스트 기록 보내기')) : null,
-    // v114 샘플(?my): 내 기록과 개인정보 (홈 맨 아래, 출처 바로 위)
+    // v115 기본(v114 샘플): 내 기록과 개인정보 (홈 맨 아래, 출처 바로 위)
     MYD ? h('button', { class: 'h2-box h2-kana-go h2-my-go', onclick: () => renderMyData() }, '내 기록과 개인정보 ›') : null,
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
     // 출처: 한 줄에 하나씩, 줄 높이 44px (작은 링크도 누르기 쉽게, 위아래 링크 누르는 영역이 겹치지 않게)
@@ -3242,7 +3242,7 @@ function renderSamples(fromPop) {
       item('sp', '끝낸 일차 수업이 따라 말하기 단계부터 열려요. 글자 확인을 켜고 녹음하면 목표·들린 글자가 나란히, 수업을 끝까지 하면 결과 화면에 "직접 말함 / 건너뜀".'),
       item('st', '기본 적용(v111): 배운 글자·모은 단어·끝낸 일차·연속 공부·전체 정확도와 최근 7일 정확도. 홈 가나표·단어장 버튼 아래 [학습 기록]에서도 들어가요.'),
       item('wk', '기본 적용(v111): 같은 화면 아래쪽. 최근 기록으로 약한 영역 한 줄 + 근거 숫자 + 그 영역 복습. 기록이 적으면 "기록이 쌓이면 알려드릴게요".'),
-      item('my', 'v114 샘플: 홈 맨 아래 [내 기록과 개인정보]. 무엇이 어디 저장되는지 세 줄, 진도 파일 저장, 이 기기 기록 지우기(확인 창), 개인정보처리방침. 가져오기는 없음.')));
+      item('my', '기본 적용(v115): 홈 맨 아래 [내 기록과 개인정보]. 무엇이 어디 저장되는지 세 줄, 진도 파일 저장, 이 기기 기록 지우기(확인 창), 개인정보처리방침. 가져오기는 없음.')));
 }
 
 // ───────── 학습 기록: 통계 + 약점 분석 (v110 샘플 → v111 기본) ─────────
@@ -3412,10 +3412,10 @@ function renderStats(fromPop, focus) {
   if (focus === 'weak') requestAnimationFrame(() => requestAnimationFrame(() => document.getElementById('st-weak').scrollIntoView({ block: 'start' })));
 }
 
-// ───────── 내 기록과 개인정보 (v114 샘플 ?my, 테스트 사이트·로컬만) ─────────
+// ───────── 내 기록과 개인정보 (v114 샘플 → v115 기본) ─────────
 // 무엇이 어디 저장되는지 + 진도 파일 저장 + 이 기기 기록 지우기. 가져오기(파일로 되살리기)는 만들지 않는다 (계정 동기화와 겹침, 2026-12-25).
 // 새로 저장하는 값은 없다. 지우기는 이 앱이 쓰는 저장 칸(ja로 시작, 테스트 사이트는 test:ja…)만 지운다.
-const MYD = S107('my');
+const MYD = true; // v115 (2026-12-25 승인): 기본. 샘플 주소 ?my는 바로 가기로만
 const myKeys = () => Object.keys(localStorage).filter((k) => k.startsWith(STORE_PREFIX + 'ja'));
 function myExport() {
   const out = { app: '30일 일본어 첫걸음', version: APP_VERSION, savedAt: new Date().toISOString(), data: {} };

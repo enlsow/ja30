@@ -1616,3 +1616,17 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .sm-item { padding: 10px 0; border-top: 1px solid var(--ink-45); }
 .sm-item p { margin: 6px 0 0; line-height: 1.45; }
 .sm-go { width: 100%; justify-content: space-between; min-height: 48px; }
+/* v109 대조 설명 확대: 가나표 소제목 + 수업 안 글자 소개 화면의 짝 상자 */
+.kr-sec .kr-sub { margin: 14px 0 6px; font-size: 13px; font-weight: 700; color: var(--ink); }
+.kr-sec .kr-card:has(> .kr-words:first-child) { padding-top: 8px; border-top-width: 1px; }
+.kr-inline { margin: 12px 0 0; padding: 8px 0 0; border-top: 1px dashed var(--ink); text-align: left; }
+.kr-inline-h { margin: 0 0 4px; font-size: 13px; font-weight: 700; }
+.kr-inline .kr-card { margin: 0 0 6px; }
+.kr-inline .kr-card p { margin: 4px 0 0; font-size: 14px; line-height: 1.45; }
+.kr-inline .kr-say { min-height: 44px; min-width: 44px; padding: 0 8px; }
+.kr-inline .kr-say .jp { font-size: 18px; }
+.kr-inline > summary { display: flex; align-items: center; flex-wrap: wrap; gap: 0 4px; min-height: 44px; cursor: pointer; list-style: none; font-weight: 400; }
+.kr-inline > summary::-webkit-details-marker { display: none; }
+.kr-inline > summary::after { content: '›'; margin-left: auto; font-weight: 700; transition: transform .15s; }
+.kr-inline[open] > summary::after { transform: rotate(90deg); }
+.kr-inline > summary .jp, .kr-inline > summary { font-family: inherit; }

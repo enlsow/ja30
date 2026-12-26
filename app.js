@@ -61,15 +61,15 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v116';
+const APP_VERSION = 'v117';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
 // 전체 점검 후속 샘플 (2026-12-25, v107): 테스트 사이트·내 컴퓨터에서 주소에 붙였을 때만 켜진다 (진짜 사이트는 그대로)
 //  ?wr 쓰기 판정 최소선 · ?sp 말하기 인식 결과 나란히 · ?kr 한국어 대조 설명 · ?ob 처음 온 사람 약속 줄 · ?wbx 단어장 검색·틀린 단어 · ?s107 전부
 // v108: 주소의 샘플 표시는 이 탭(세션) 동안 기억한다 → 새로고침·화면 이동·새 버전 받기 뒤에도 유지. 탭을 닫거나 ?s107=off 면 꺼진다
-const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk', 'my'];
-const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석', my: '내 기록과 개인정보' };
+const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk', 'my', 'fb'];
+const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석', my: '내 기록과 개인정보', fb: '의견 보내기' };
 const SAMPLE_SS = STORE_PREFIX + 'ja:s107';
 const samplesOn = (() => {
   if (!(IS_LOCAL || STORE_PREFIX === 'test:')) return [];
@@ -1628,6 +1628,8 @@ function renderHome() {
     P21 || testerOn() ? h('div', { class: 'h2-extra' }, h('button', { class: 'h2-box', onclick: () => openSendLog('home') }, '테스트 기록 보내기')) : null,
     // v115 기본(v114 샘플): 내 기록과 개인정보 (홈 맨 아래, 출처 바로 위)
     MYD ? h('button', { class: 'h2-box h2-kana-go h2-my-go', onclick: () => renderMyData() }, '내 기록과 개인정보 ›') : null,
+    // v117 샘플(?fb): 의견 보내기 (자리 A: 홈 맨 아래)
+    FBS ? feedbackBox('fb-home') : null,
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
     // 출처: 한 줄에 하나씩, 줄 높이 44px (작은 링크도 누르기 쉽게, 위아래 링크 누르는 영역이 겹치지 않게)
     h('p', { class: 'h2-credit' },
@@ -3220,6 +3222,7 @@ function openSample(k) {
   if (k === 'st') return renderStats();
   if (k === 'wk') return renderStats(false, 'weak');
   if (k === 'my') return renderMyData();
+  if (k === 'fb') { renderHome(); const b = document.querySelector('.fb-home'); if (b) b.scrollIntoView({ block: 'center' }); return; }
   return renderSamples();
 }
 function renderSamples(fromPop) {
@@ -3242,6 +3245,7 @@ function renderSamples(fromPop) {
       item('sp', '끝낸 일차 수업이 따라 말하기 단계부터 열려요. 글자 확인을 켜고 녹음하면 목표·들린 글자가 나란히, 수업을 끝까지 하면 결과 화면에 "직접 말함 / 건너뜀".'),
       item('st', '기본 적용(v111): 배운 글자·모은 단어·끝낸 일차·연속 공부·전체 정확도와 최근 7일 정확도. 홈 가나표·단어장 버튼 아래 [학습 기록]에서도 들어가요.'),
       item('wk', '기본 적용(v111): 같은 화면 아래쪽. 최근 기록으로 약한 영역 한 줄 + 근거 숫자 + 그 영역 복습. 기록이 적으면 "기록이 쌓이면 알려드릴게요".'),
+      item('fb', 'v117 샘플: [의견 보내기] 두 자리 — 홈 맨 아래(내 기록 버튼 밑)와 [내 기록과 개인정보] 화면 아래. 누르면 구글 폼이 새 창으로 (폼 주소를 넣기 전에는 "준비 중" 안내).'),
       item('my', '기본 적용(v115): 홈 맨 아래 [내 기록과 개인정보]. 무엇이 어디 저장되는지 세 줄, 진도 파일 저장, 이 기기 기록 지우기(확인 창), 개인정보처리방침. 가져오기는 없음.')));
 }
 
@@ -3465,7 +3469,23 @@ function renderMyData(fromPop) {
       h('h2', {}, '이 기기 기록 지우기'),
       h('p', { class: 'small' }, auth ? '이 기기의 기록만 지워요. 계정에 저장한 진도는 남아요. 계정까지 지우려면 [계정 보기]의 계정 지우기를 쓰세요.' : '진도와 학습 기록을 모두 지우고 처음부터 시작해요. 되돌릴 수 없어요.'),
       h('button', { class: 'btn secondary my-wipe', onclick: myWipe }, '이 기기 기록 모두 지우기')),
+    FBS ? h('section', { class: 'st-sec' }, h('h2', {}, '의견 보내기'), feedbackBox('fb-my')) : null, // v117 샘플(?fb): 자리 B
     h('p', { class: 'small' }, h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침 전문 보기')));
+}
+
+// ───────── 의견 보내기 (v117 샘플 ?fb, 2026-12-26 수집 방식 B: 구글 폼) ─────────
+// 앱은 폼을 새 창으로 열기만 한다. 앱의 기록·진도는 폼에 넣지 않고, 이벤트 기록도 남기지 않는다.
+// ▶ 폼 주소 넣는 곳: 아래 FEEDBACK_FORM_URL 따옴표 안에 구글 폼의 '보내기 → 링크' 주소를 붙인다.
+//   docs.google.com/forms/… 또는 forms.gle/… 로 시작하는 https 주소만 받는다 (다른 주소면 '준비 중'으로 보인다).
+const FEEDBACK_FORM_URL = '';
+const FBS = S107('fb');
+const feedbackUrl = () => (/^https:\/\/(docs\.google\.com\/forms\/|forms\.gle\/)/.test(FEEDBACK_FORM_URL) ? FEEDBACK_FORM_URL : '');
+function feedbackBox(cls) {
+  const url = feedbackUrl();
+  return h('div', { class: `fb-box ${cls}` },
+    url ? h('a', { class: 'h2-box h2-kana-go fb-go', href: url, target: '_blank', rel: 'noopener noreferrer' }, '의견 보내기 ›', h('small', {}, '구글 폼, 새 창'))
+      : h('button', { class: 'h2-box h2-kana-go fb-go', onclick: () => toast('의견 폼을 준비하고 있어요') }, '의견 보내기 ›', h('small', {}, '준비 중')),
+    h('p', { class: 'fb-note' }, '의견은 익명으로 보내요. 개인정보는 적지 마세요.'));
 }
 
 // ───────── 쓰기 판정 최소선 (v107 샘플 → v109 히라가나·탁음 65자 기본 적용) ─────────

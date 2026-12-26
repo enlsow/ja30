@@ -1661,3 +1661,7 @@ body .step > .step > .pool.c1:has(> :nth-child(6)) .tile { min-height: 46px; } /
 .my-where span { font-size: 13px; font-weight: 700; text-align: right; }
 .my-note { margin: 8px 0 0; font-size: 14px; font-weight: 700; }
 .st-sec .btn { width: 100%; }
+/* v117 샘플: 의견 보내기 — 기존 먹선 버튼 그대로, 작은 설명만 */
+.fb-box { margin: 4px 0 8px; }
+.fb-go small { font-size: 13px; font-weight: 400; }
+.fb-note { margin: 4px 0 0; font-size: 13px; font-weight: 700; }

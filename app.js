@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v122';
+const APP_VERSION = 'v123';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -508,7 +508,10 @@ window.addEventListener('pagehide', () => logExit('close'));
 const TESTER_SHEET_URL = 'https://script.google.com/macros/s/AKfycbzFI-1PkbnBGc1wQ908OrvozUDu6zhPXQ32Jg-63yIW56jI6WbdX-YzZjaVOaMCokoetQ/exec'; // 구글 Apps Script 웹 앱 주소 (운영자가 시트를 만든 뒤 넣는다)
 const TESTER_ENDPOINT = (IS_LOCAL && P0_PARAMS.get('endpoint')) || TESTER_SHEET_URL; // 로컬 시험에서만 ?endpoint= 로 바꿔 볼 수 있다
 const TESTER_KEY = STORE_PREFIX + 'ja:tester';
-const TESTER_ALLOWED = IS_LOCAL || STORE_PREFIX === 'test:';
+// v123 샘플 (2026-12-26 사용자 테스트 추천안: 진짜 사이트 + 참가 코드). 진짜 사이트는 아래 스위치를 true로 바꿔 올릴 때만 켜진다 (승인 뒤)
+const TESTER_ON_REAL = false;
+const TESTER_ALLOWED = IS_LOCAL || STORE_PREFIX === 'test:' || TESTER_ON_REAL;
+const TESTER_KEEP = '테스트가 끝나고 3개월 안에 지워요'; // 보관 기간 (처리방침 2-1과 같게)
 const TESTER_RE = /^T\d{2,3}$/;
 const TESTER_SEND_ON = new Set(['lesson_complete', 'lesson_exit', 'review_complete', 'gate_complete', 'course_complete']);
 const TESTER_BATCH = 150; // 한 번에 보내는 개수 (앱을 내릴 때도 끝까지 가게 작게)
@@ -539,13 +542,26 @@ async function askTesterConsent() {
     + '앱을 쓰는 동안 학습 기록을 운영자의 구글 시트로 보내요.\n'
     + '• 보내는 것: 앱을 연 날, 수업 시작·완료·중간에 나간 문제, 정답 여부와 걸린 시간, 복습·통과 테스트 결과\n'
     + '• 보내지 않는 것: 이름·연락처, 녹음한 목소리, 쓴 글씨\n'
-    + '• 테스트가 끝나면 보내기를 꺼요.', '참여하고 보내기', '보내지 않기');
+    + `• 보낸 기록은 ${TESTER_KEEP}.\n`
+    + '• 그만두려면 [내 기록과 개인정보]에서 [테스트 참가 그만두기]를 누르세요. 테스트가 끝나면 보내기를 꺼요.', '참여하고 보내기', '보내지 않기');
   if (!eventStore) loadEvents();
   tester.consent = ok;
   tester.at = new Date().toISOString();
   tester.sentN = eventStore.seq || 0; // 동의한 다음 기록부터 보낸다
   saveTester();
   renderHome();
+}
+
+// v123 샘플: 참가 그만두기 — 동의를 거둔다 (같은 코드 주소로 다시 열어도 다시 묻지 않게 코드는 남기고 consent=false)
+async function testerStop() {
+  if (!testerOn()) return;
+  const ok = await askConfirm(`테스트 참가를 그만둘까요? (${tester.code})\n\n이 뒤의 기록은 운영자에게 보내지 않아요. 기기 안 진도는 그대로예요.`, '참가 그만두기', '계속 참가');
+  if (!ok) return;
+  tester.consent = false;
+  tester.at = new Date().toISOString();
+  saveTester();
+  toast('테스트 참가를 그만뒀어요');
+  renderMyData(true);
 }
 
 async function sendTesterEvents() {
@@ -3458,7 +3474,9 @@ function renderMyData(fromPop) {
       h('ul', { class: 'my-list' },
         row('이 기기', '항상', '진도, 복습할 문제, 학습 기록, 설정. 앱을 지우거나 브라우저 데이터를 지우면 함께 지워져요.'),
         row('내 계정', auth ? `${providerName(auth.provider)}로 로그인함` : '로그인 안 함', '로그인했을 때만: 끝낸 일차와 점수, 복습할 문제, 문제별 맞힘 기록. 휴대폰을 바꿔도 이어서 하려고 저장해요.'),
-        row('브라우저 회사', asr ? '글자 확인 켜짐' : '글자 확인 꺼짐', '따라 말하기에서 글자 확인을 켰을 때만: 말하는 동안 소리를 글자로 바꾸려고 Google·Apple 같은 브라우저 회사 서버로 보내요.')),
+        row('브라우저 회사', asr ? '글자 확인 켜짐' : '글자 확인 꺼짐', '따라 말하기에서 글자 확인을 켰을 때만: 말하는 동안 소리를 글자로 바꾸려고 Google·Apple 같은 브라우저 회사 서버로 보내요.'),
+        // v123 샘플: 테스트 참가에 동의한 사람에게만 한 줄 더
+        testerOn() ? row('운영자 구글 시트', `테스트 참가 ${tester.code}`, `사용자 테스트에 동의해서: 수업·문제 기록(정답 여부·걸린 시간)과 무작위 번호를 보내요. 이름·연락처·목소리·글씨는 보내지 않아요. ${TESTER_KEEP}.`) : null),
       h('p', { class: 'my-note' }, '녹음한 목소리와 손으로 쓴 글씨는 어디에도 저장하지 않아요. 광고나 이용 분석 도구도 쓰지 않아요.')),
     h('section', { class: 'st-sec' },
       h('h2', {}, '진도 파일로 저장'),
@@ -3469,6 +3487,11 @@ function renderMyData(fromPop) {
       h('h2', {}, '이 기기 기록 지우기'),
       h('p', { class: 'small' }, auth ? '이 기기의 기록만 지워요. 계정에 저장한 진도는 남아요. 계정까지 지우려면 [계정 보기]의 계정 지우기를 쓰세요.' : '진도와 학습 기록을 모두 지우고 처음부터 시작해요. 되돌릴 수 없어요.'),
       h('button', { class: 'btn secondary my-wipe', onclick: myWipe }, '이 기기 기록 모두 지우기')),
+    // v123 샘플: 테스트 참가 그만두기 (참가 중인 사람에게만). 이후 기록은 보내지 않고, 이미 보낸 기록은 운영자에게 지워 달라고 할 수 있다
+    testerOn() ? h('section', { class: 'st-sec' },
+      h('h2', {}, '테스트 참가 그만두기'),
+      h('p', { class: 'small' }, `지금 ${tester.code}로 참가 중이에요. 그만두면 이 뒤의 기록은 보내지 않아요. 이미 보낸 기록을 바로 지우고 싶으면 처리방침의 이메일로 참가 코드를 알려 주세요.`),
+      h('button', { class: 'btn secondary tester-stop', onclick: testerStop }, '테스트 참가 그만두기')) : null,
     h('p', { class: 'small' }, h('a', { href: 'privacy.html', target: '_blank', rel: 'noopener' }, '개인정보처리방침 전문 보기')));
 }
 

@@ -61,15 +61,15 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v125';
+const APP_VERSION = 'v126';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
 // 전체 점검 후속 샘플 (2026-12-25, v107): 테스트 사이트·내 컴퓨터에서 주소에 붙였을 때만 켜진다 (진짜 사이트는 그대로)
 //  ?wr 쓰기 판정 최소선 · ?sp 말하기 인식 결과 나란히 · ?kr 한국어 대조 설명 · ?ob 처음 온 사람 약속 줄 · ?wbx 단어장 검색·틀린 단어 · ?s107 전부
 // v108: 주소의 샘플 표시는 이 탭(세션) 동안 기억한다 → 새로고침·화면 이동·새 버전 받기 뒤에도 유지. 탭을 닫거나 ?s107=off 면 꺼진다
-const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk', 'my', 'fba', 'myx'];
-const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석', my: '내 기록과 개인정보', fba: '의견 보내기', myx: '개인정보 요약 두 줄' };
+const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk', 'my', 'fba'];
+const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석', my: '내 기록과 개인정보', fba: '의견 보내기' };
 const SAMPLE_SS = STORE_PREFIX + 'ja:s107';
 const samplesOn = (() => {
   if (!(IS_LOCAL || STORE_PREFIX === 'test:')) return [];
@@ -1645,7 +1645,7 @@ function renderHome() {
     // v115 기본(v114 샘플): 내 기록과 개인정보 (홈 맨 아래, 출처 바로 위)
     MYD ? h('button', { class: 'h2-box h2-kana-go h2-my-go', onclick: () => renderMyData() }, '내 기록과 개인정보 ›') : null,
     // v121 기본 (2026-12-26 A안 승인): 의견 보내기 — 홈 맨 아래 (내 기록 버튼 밑)
-    FBS ? feedbackBox('fb-home') : null,
+    FBS && fbShown() ? feedbackBox('fb-home') : null, // v126: 진짜 사이트는 2027-01-02부터
     // 획순 데이터 출처 (CC BY-SA 3.0 표기 의무)
     // 출처: 한 줄에 하나씩, 줄 높이 44px (작은 링크도 누르기 쉽게, 위아래 링크 누르는 영역이 겹치지 않게)
     h('p', { class: 'h2-credit' },
@@ -3239,7 +3239,7 @@ function openSample(k) {
   if (k === 'ob') return renderHome();
   if (k === 'st') return renderStats();
   if (k === 'wk') return renderStats(false, 'weak');
-  if (k === 'my' || k === 'myx') return renderMyData();
+  if (k === 'my') return renderMyData();
   if (k === 'fba') { renderHome(); const b = document.querySelector('.fb-home'); if (b) b.scrollIntoView({ block: 'center' }); return; }
   return renderSamples();
 }
@@ -3264,8 +3264,7 @@ function renderSamples(fromPop) {
       item('st', '기본 적용(v111): 배운 글자·모은 단어·끝낸 일차·연속 공부·전체 정확도와 최근 7일 정확도. 홈 가나표·단어장 버튼 아래 [학습 기록]에서도 들어가요.'),
       item('wk', '기본 적용(v111): 같은 화면 아래쪽. 최근 기록으로 약한 영역 한 줄 + 근거 숫자 + 그 영역 복습. 기록이 적으면 "기록이 쌓이면 알려드릴게요".'),
       item('fba', '기본 적용(v121): [의견 보내기] 홈 맨 아래(내 기록 버튼 밑). 누르면 구글 폼이 새 창으로 열려요.'),
-      item('myx', 'v125 샘플: [내 기록과 개인정보]의 "어디에 저장되나요"에 두 줄 — 구글 폼(의견 보내기), 운영자 구글 시트(사용자 테스트). 참가하지 않은 사람에게도 보여요.'),
-      item('my', '기본 적용(v115): 홈 맨 아래 [내 기록과 개인정보]. 무엇이 어디 저장되는지 세 줄, 진도 파일 저장, 이 기기 기록 지우기(확인 창), 개인정보처리방침. 가져오기는 없음.')));
+      item('my', '기본 적용(v115, v126 다섯 줄): 홈 맨 아래 [내 기록과 개인정보]. 무엇이 어디 저장되는지 다섯 줄(이 기기·내 계정·브라우저 회사·구글 폼·운영자 구글 시트), 진도 파일 저장, 이 기기 기록 지우기(확인 창), 개인정보처리방침. 가져오기는 없음.')));
 }
 
 // ───────── 학습 기록: 통계 + 약점 분석 (v110 샘플 → v111 기본) ─────────
@@ -3478,11 +3477,9 @@ function renderMyData(fromPop) {
         row('이 기기', '항상', '진도, 복습할 문제, 학습 기록, 설정. 앱을 지우거나 브라우저 데이터를 지우면 함께 지워져요.'),
         row('내 계정', auth ? `${providerName(auth.provider)}로 로그인함` : '로그인 안 함', '로그인했을 때만: 끝낸 일차와 점수, 복습할 문제, 문제별 맞힘 기록. 휴대폰을 바꿔도 이어서 하려고 저장해요.'),
         row('브라우저 회사', asr ? '글자 확인 켜짐' : '글자 확인 꺼짐', '따라 말하기에서 글자 확인을 켰을 때만: 말하는 동안 소리를 글자로 바꾸려고 Google·Apple 같은 브라우저 회사 서버로 보내요.'),
-        // v125 샘플(?myx): 의견 폼과 사용자 테스트를 누구에게나 한 줄씩 (방침을 열지 않아도 전체 범위가 보이게)
-        S107('myx') ? row('구글 폼', '보낼 때만', '홈의 [의견 보내기]로 직접 적어 보낸 답만 구글 폼으로 가요. 앱의 진도·기록은 붙이지 않고, 이름 없이 받아요.') : null,
-        S107('myx') ? row('운영자 구글 시트', testerOn() ? `테스트 참가 ${tester.code}` : '참가 안 함', `사용자 테스트에 참가하고 동의한 사람만: 수업·문제 기록(정답 여부·걸린 시간)과 무작위 번호를 보내요. 이름·연락처·목소리·글씨는 보내지 않아요. ${TESTER_KEEP}.`)
-          // v123: 테스트 참가에 동의한 사람에게만 한 줄 더
-          : testerOn() ? row('운영자 구글 시트', `테스트 참가 ${tester.code}`, `사용자 테스트에 동의해서: 수업·문제 기록(정답 여부·걸린 시간)과 무작위 번호를 보내요. 이름·연락처·목소리·글씨는 보내지 않아요. ${TESTER_KEEP}.`) : null),
+        // v126 기본 (v125 샘플 ?myx 승인): 의견 폼과 사용자 테스트를 누구에게나 한 줄씩 (방침을 열지 않아도 전체 범위가 보이게)
+        row('구글 폼', fbShown() ? '보낼 때만' : `${Number(FB_OPEN_DATE.slice(5, 7))}월 ${Number(FB_OPEN_DATE.slice(8))}일부터`, '홈의 [의견 보내기]로 직접 적어 보낸 답만 구글 폼으로 가요. 앱의 진도·기록은 붙이지 않고, 이름 없이 받아요.'),
+        row('운영자 구글 시트', testerOn() ? `테스트 참가 ${tester.code}` : '참가 안 함', `사용자 테스트에 참가하고 동의한 사람만: 수업·문제 기록(정답 여부·걸린 시간)과 무작위 번호를 보내요. 이름·연락처·목소리·글씨는 보내지 않아요. ${TESTER_KEEP}.`)),
       h('p', { class: 'my-note' }, '녹음한 목소리와 손으로 쓴 글씨는 어디에도 저장하지 않아요. 광고나 이용 분석 도구도 쓰지 않아요.')),
     h('section', { class: 'st-sec' },
       h('h2', {}, '진도 파일로 저장'),
@@ -3507,6 +3504,15 @@ function renderMyData(fromPop) {
 //   docs.google.com/forms/… 또는 forms.gle/… 로 시작하는 https 주소만 받는다 (다른 주소면 '준비 중'으로 보인다).
 const FEEDBACK_FORM_URL = 'https://forms.gle/hHdjDeZc8suKmfpq9';
 const FBS = true; // v121 (2026-12-26 승인): A안 홈 하단만 기본. ?fba는 바로 가기로만 (B안 내 기록 화면 자리는 쓰지 않기로)
+// v126 (2026-12-26 승인, 1번 A안): 처리방침의 구글 폼 줄이 시행되는 날(2027-01-02)부터 진짜 사이트에 버튼을 보인다.
+//  기기 날짜 기준. 테스트 사이트·내 컴퓨터는 늘 보이고, ?fbdate=2026-12-30 처럼 날짜를 넣으면 그날인 것처럼 본다
+const FB_OPEN_DATE = '2027-01-02';
+const localYmd = () => { const t = new Date(); return `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; };
+const fbShown = () => {
+  const sim = SAMPLE_SITE && /^\d{4}-\d{2}-\d{2}$/.test(P0_PARAMS.get('fbdate') || '') ? P0_PARAMS.get('fbdate') : null;
+  if (sim) return sim >= FB_OPEN_DATE;
+  return SAMPLE_SITE || localYmd() >= FB_OPEN_DATE;
+};
 const feedbackUrl = () => (/^https:\/\/(docs\.google\.com\/forms\/|forms\.gle\/)/.test(FEEDBACK_FORM_URL) ? FEEDBACK_FORM_URL : '');
 function feedbackBox(cls) {
   const url = feedbackUrl();

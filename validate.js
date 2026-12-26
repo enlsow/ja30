@@ -441,6 +441,29 @@ function validateCourse(course, days, opts) {
     });
   });
 
+  // v126 (2026-12-26): 같은 가나 단어를 다른 한글 발음으로 적은 곳 — 단어장(words)·맛보기(taster.words)·따라 말하기(say + reading)
+  // 앱 규칙: 들리는 소리대로 (ん: ま·ば·ぱ 앞 ㅁ, か·が 앞 ㅇ, 그 밖·말 끝 ㄴ / っ: か 앞 ㄱ, ぱ 앞 ㅂ, 그 밖 ㅅ / 장음은 모음 한 번 더)
+  const readings = new Map(); // 가나 → Map(한글 → 처음 나온 곳)
+  const addReading = (kana, ko, where) => {
+    if (!isStr(kana) || !isStr(ko) || !/^[ぁ-んァ-ヶー\s]+$/.test(kana) || !/[가-힣]/.test(ko)) return;
+    const k = kana.replace(/\s/g, ''), v = ko.replace(/[\s,.~!?。、]/g, '');
+    if (!readings.has(k)) readings.set(k, new Map());
+    if (!readings.get(k).has(v)) readings.get(k).set(v, where);
+  };
+  course.days.forEach((ref, i) => {
+    const day = days && days[i];
+    if (!isObj(day)) return;
+    (Array.isArray(day.words) ? day.words : []).forEach((w, j) => { if (Array.isArray(w)) addReading(w[0], w[1], `${ref.file}.words[${j}]`); });
+    const tw = isObj(day.taster) && Array.isArray(day.taster.words) ? day.taster.words : [];
+    tw.forEach((w, j) => { if (Array.isArray(w)) addReading(w[0], w[1], `${ref.file}.taster.words[${j}]`); });
+    (Array.isArray(day.steps) ? day.steps : []).forEach((s, j) => {
+      if (isObj(s) && s.type === 'speak' && isStr(s.reading) && !s.reading.includes('·')) addReading(s.say, s.reading, `${ref.file}.steps[${j}].reading`);
+    });
+  });
+  for (const [kana, m] of readings) {
+    if (m.size > 1) r.warn(`발음 표기 ${kana}`, `같은 단어를 다르게 적었습니다: ${[...m].map(([v, w]) => `${v} (${w})`).join(' / ')}`);
+  }
+
   // 복습일 범위에 문제가 충분한지
   course.days.forEach((ref, i) => {
     const day = days && days[i];

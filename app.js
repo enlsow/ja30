@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v126';
+const APP_VERSION = 'v127';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -2417,7 +2417,10 @@ function speakPanel(opts) {
     if (!opts.asr) return;
     if (err || !list || !list.length) {
       heardEl.className = 'speak-heard';
-      heardEl.textContent = err === 'not-allowed' || err === 'service-not-allowed' ? '글자 확인을 쓸 수 없는 환경이에요. 두 소리를 들어 보고 골라 보세요.' : '글자로 바꾸지 못했어요. 두 소리를 들어 보고 골라 보세요.';
+      // v127: 인터넷이 끊겨 실패하면 그 이유를 말해 준다 (발음 탓으로 오해하지 않게)
+      heardEl.textContent = err === 'not-allowed' || err === 'service-not-allowed' ? '글자 확인을 쓸 수 없는 환경이에요. 두 소리를 들어 보고 골라 보세요.'
+        : err === 'network' || !navigator.onLine ? '인터넷이 없어서 글자 확인을 못 했어요. 두 소리를 들어 보고 골라 보세요.'
+          : '글자로 바꾸지 못했어요. 두 소리를 들어 보고 골라 보세요.';
       if (opts.onHeard) opts.onHeard('none', '', err);
       return;
     }

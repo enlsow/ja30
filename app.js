@@ -61,15 +61,15 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v124';
+const APP_VERSION = 'v125';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
 // 전체 점검 후속 샘플 (2026-12-25, v107): 테스트 사이트·내 컴퓨터에서 주소에 붙였을 때만 켜진다 (진짜 사이트는 그대로)
 //  ?wr 쓰기 판정 최소선 · ?sp 말하기 인식 결과 나란히 · ?kr 한국어 대조 설명 · ?ob 처음 온 사람 약속 줄 · ?wbx 단어장 검색·틀린 단어 · ?s107 전부
 // v108: 주소의 샘플 표시는 이 탭(세션) 동안 기억한다 → 새로고침·화면 이동·새 버전 받기 뒤에도 유지. 탭을 닫거나 ?s107=off 면 꺼진다
-const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk', 'my', 'fba'];
-const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석', my: '내 기록과 개인정보', fba: '의견 보내기' };
+const SAMPLE_KEYS = ['wr', 'sp', 'kr', 'ob', 'wbx', 'st', 'wk', 'my', 'fba', 'myx'];
+const SAMPLE_NAMES = { wr: '쓰기 판정', sp: '말하기 결과', kr: '대조 설명', ob: '온보딩 약속', wbx: '단어장 찾기', st: '학습 통계', wk: '약점 분석', my: '내 기록과 개인정보', fba: '의견 보내기', myx: '개인정보 요약 두 줄' };
 const SAMPLE_SS = STORE_PREFIX + 'ja:s107';
 const samplesOn = (() => {
   if (!(IS_LOCAL || STORE_PREFIX === 'test:')) return [];
@@ -2103,6 +2103,7 @@ function renderStep() {
   let hintEl = null;
   let hinted = false; // 이 문제에서 힌트를 봤는지
   let hintLevel = 0; // P1-5: 몇 단계 힌트까지 봤는지 (0-3)
+  const hintShown = []; // v125: 실제로 보여 준 힌트 단계를 모두 (예: [1, 3] = 1단계를 보고 정답 보기). 완료 화면에서 단계별 '몇 번'을 센다
   let answered = false;
   const shownAt = Date.now(); // 문제를 보여 준 때 (걸린 시간 기록용)
 
@@ -2118,7 +2119,7 @@ function renderStep() {
     done(correct, correctText, note, missed, picked) {
       if (answered) return;
       answered = true;
-      session.results.push({ step, correct, correctText, note, missed, hinted, hintLevel });
+      session.results.push({ step, correct, correctText, note, missed, hinted, hintLevel, hintShown: hintShown.slice() });
       recordAnswer(step, correct, hinted, hintLevel);
       logEvent('step_answer', Object.assign(sessionInfo(), {
         step: step.id, type: step.type, mode: step.mode || null, correct: !!correct, hinted, hintLevel, options: shown.items ? shown.items.length : null,
@@ -2214,7 +2215,7 @@ function renderStep() {
         const text = stage[hintLevel]();
         hintLevel++;
         hinted = true;
-        if (text) { box.append(h('p', { class: `hint${hintLevel === 3 ? ' answer' : ''}` }, text)); break; }
+        if (text) { hintShown.push(hintLevel); box.append(h('p', { class: `hint${hintLevel === 3 ? ' answer' : ''}` }, text)); break; }
       }
       if (hintLevel >= 3) more.remove(); else label();
     };
@@ -2225,6 +2226,7 @@ function renderStep() {
       class: 'hint-btn',
       onclick: () => {
         hinted = true;
+        hintShown.push(1);
         const box = h('p', { class: 'hint' }, '힌트: ', step.hint);
         hintEl.replaceWith(box);
         hintEl = box;
@@ -3237,7 +3239,7 @@ function openSample(k) {
   if (k === 'ob') return renderHome();
   if (k === 'st') return renderStats();
   if (k === 'wk') return renderStats(false, 'weak');
-  if (k === 'my') return renderMyData();
+  if (k === 'my' || k === 'myx') return renderMyData();
   if (k === 'fba') { renderHome(); const b = document.querySelector('.fb-home'); if (b) b.scrollIntoView({ block: 'center' }); return; }
   return renderSamples();
 }
@@ -3262,6 +3264,7 @@ function renderSamples(fromPop) {
       item('st', '기본 적용(v111): 배운 글자·모은 단어·끝낸 일차·연속 공부·전체 정확도와 최근 7일 정확도. 홈 가나표·단어장 버튼 아래 [학습 기록]에서도 들어가요.'),
       item('wk', '기본 적용(v111): 같은 화면 아래쪽. 최근 기록으로 약한 영역 한 줄 + 근거 숫자 + 그 영역 복습. 기록이 적으면 "기록이 쌓이면 알려드릴게요".'),
       item('fba', '기본 적용(v121): [의견 보내기] 홈 맨 아래(내 기록 버튼 밑). 누르면 구글 폼이 새 창으로 열려요.'),
+      item('myx', 'v125 샘플: [내 기록과 개인정보]의 "어디에 저장되나요"에 두 줄 — 구글 폼(의견 보내기), 운영자 구글 시트(사용자 테스트). 참가하지 않은 사람에게도 보여요.'),
       item('my', '기본 적용(v115): 홈 맨 아래 [내 기록과 개인정보]. 무엇이 어디 저장되는지 세 줄, 진도 파일 저장, 이 기기 기록 지우기(확인 창), 개인정보처리방침. 가져오기는 없음.')));
 }
 
@@ -3475,8 +3478,11 @@ function renderMyData(fromPop) {
         row('이 기기', '항상', '진도, 복습할 문제, 학습 기록, 설정. 앱을 지우거나 브라우저 데이터를 지우면 함께 지워져요.'),
         row('내 계정', auth ? `${providerName(auth.provider)}로 로그인함` : '로그인 안 함', '로그인했을 때만: 끝낸 일차와 점수, 복습할 문제, 문제별 맞힘 기록. 휴대폰을 바꿔도 이어서 하려고 저장해요.'),
         row('브라우저 회사', asr ? '글자 확인 켜짐' : '글자 확인 꺼짐', '따라 말하기에서 글자 확인을 켰을 때만: 말하는 동안 소리를 글자로 바꾸려고 Google·Apple 같은 브라우저 회사 서버로 보내요.'),
-        // v123 샘플: 테스트 참가에 동의한 사람에게만 한 줄 더
-        testerOn() ? row('운영자 구글 시트', `테스트 참가 ${tester.code}`, `사용자 테스트에 동의해서: 수업·문제 기록(정답 여부·걸린 시간)과 무작위 번호를 보내요. 이름·연락처·목소리·글씨는 보내지 않아요. ${TESTER_KEEP}.`) : null),
+        // v125 샘플(?myx): 의견 폼과 사용자 테스트를 누구에게나 한 줄씩 (방침을 열지 않아도 전체 범위가 보이게)
+        S107('myx') ? row('구글 폼', '보낼 때만', '홈의 [의견 보내기]로 직접 적어 보낸 답만 구글 폼으로 가요. 앱의 진도·기록은 붙이지 않고, 이름 없이 받아요.') : null,
+        S107('myx') ? row('운영자 구글 시트', testerOn() ? `테스트 참가 ${tester.code}` : '참가 안 함', `사용자 테스트에 참가하고 동의한 사람만: 수업·문제 기록(정답 여부·걸린 시간)과 무작위 번호를 보내요. 이름·연락처·목소리·글씨는 보내지 않아요. ${TESTER_KEEP}.`)
+          // v123: 테스트 참가에 동의한 사람에게만 한 줄 더
+          : testerOn() ? row('운영자 구글 시트', `테스트 참가 ${tester.code}`, `사용자 테스트에 동의해서: 수업·문제 기록(정답 여부·걸린 시간)과 무작위 번호를 보내요. 이름·연락처·목소리·글씨는 보내지 않아요. ${TESTER_KEEP}.`) : null),
       h('p', { class: 'my-note' }, '녹음한 목소리와 손으로 쓴 글씨는 어디에도 저장하지 않아요. 광고나 이용 분석 도구도 쓰지 않아요.')),
     h('section', { class: 'st-sec' },
       h('h2', {}, '진도 파일로 저장'),
@@ -4262,8 +4268,12 @@ function resultStats(results, secs) {
   const main = results.filter(isMain);
   const side = results.filter((r) => !isMain(r));
   const ok = (rs) => rs.filter((r) => r.correct).length;
-  const lv = (n) => results.filter((r) => (r.hintLevel || (r.hinted ? 1 : 0)) === n).length;
-  const hintParts = [lv(1) && `1단계 ${lv(1)}개`, lv(2) && `2단계 ${lv(2)}개`, lv(3) && `정답 보기 ${lv(3)}개`].filter(Boolean);
+  // v125: 문제마다 '가장 깊은 단계' 하나만 세던 것을, 실제로 본 단계를 모두 센다 (1단계 → 정답 보기 = 1단계 1번 + 정답 보기 1번)
+  const used = (r) => r.hintShown || (r.hintLevel ? [r.hintLevel] : r.hinted ? [1] : []);
+  const lv = (n) => results.reduce((s, r) => s + used(r).filter((x) => x === n).length, 0);
+  const hintQs = results.filter((r) => used(r).length).length;
+  const hintParts = [lv(1) && `1단계 ${lv(1)}번`, lv(2) && `2단계 ${lv(2)}번`, lv(3) && `정답 보기 ${lv(3)}번`].filter(Boolean);
+  if (hintParts.length) hintParts[hintParts.length - 1] += ` (힌트 쓴 문제 ${hintQs}개)`;
   const min = Math.floor(secs / 60);
   const cell = (big, small, label) => h('div', {}, h('b', {}, big, small ? h('small', {}, small) : null), h('span', {}, label));
   return [

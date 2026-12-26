@@ -61,7 +61,7 @@ let cacheBust = 0; // 재시도할 때 저장본(캐시)을 건너뛰고 서버�
 
 // 앱 버전 — sw.js의 CACHE 번호와 같아야 한다 (배포할 때 둘 다 올림, 검사기가 비교). 홈 맨 아래에 보여 줘서
 // 휴대폰이 지금 어느 버전으로 돌고 있는지 확인할 수 있게 한다 (2026-12-20)
-const APP_VERSION = 'v115';
+const APP_VERSION = 'v116';
 // 맛보기 전용 페이지 (P1-1, 2026-12-20 확정, 30일 전체): 맛보기(taster)가 있는 일차는
 //  수업 마지막 단계 → (완료 기록 저장) → 맛보기 페이지 → "결과 보기" → 완료 화면. 맛보기는 점수·복습·진행 숫자와 무관
 const tasterPaged = (day) => !!day && !!day.taster;
@@ -1515,17 +1515,17 @@ function renderHome() {
     const mon = ymdDate(s.week[0].ds), sun = ymdDate(s.week[6].ds);
     weekSec = h('section', {},
       h('div', { class: 'h2-sec' }, h('h2', {}, '이번 주'), h('span', {}, `${mon.getMonth() + 1}월 ${mon.getDate()}일 ~ ${sun.getMonth() + 1}월 ${sun.getDate()}일`)),
-      h('div', { class: 'h2-streak', role: 'group', 'aria-label': `이어서 ${s.count}일째, 이번 주 ${s.weekDays}일 공부` },
-        h('div', { class: 'cnt' }, h('span', { class: 'h2-num' }, String(s.count)), h('span', { class: 'h2-num-cap' }, s.count ? '일째 이어서' : '오늘 시작')),
+      h('div', { class: 'h2-streak', role: 'group', 'aria-label': `연속 공부한 날 ${s.count}일, 이번 주 ${s.weekDays}일 공부` },
+        h('div', { class: 'cnt' }, h('span', { class: 'h2-num' }, String(s.count)), h('span', { class: 'h2-num-cap' }, s.count ? '일 연속 공부' : '오늘 시작')),
         s.week.map((w, i) => {
           const d = ymdDate(w.ds);
           return h('div', { class: `h2-day${w.today ? ' now' : ''}${w.future ? ' future' : ''}` },
             h('p', {}, h('b', {}, String(d.getDate())), ` ${w.name}`),
             w.done ? h('i', { class: 'h2-dot', style: `filter:url(#h2-ink${(i % 3) + 1});opacity:${[.95, .82, .9][i % 3]};transform:rotate(${i * 37}deg)` })
-              : w.saved ? h('i', { class: 'h2-dot saved', title: '지켜 준 날' }) : null,
+              : w.saved ? h('i', { class: 'h2-dot saved', title: '쉬는 날 보호' }) : null,
             w.today && !w.done ? h('span', { class: 'later' }, '오늘') : null);
         })),
-      s.savedThisWeek ? h('p', { class: 'h2-note' }, '이번 주는 하루 빠진 날을 이어 줬어요 (빈 동그라미).') : null);
+      s.savedThisWeek ? h('p', { class: 'h2-note' }, '빈 동그라미는 쉬는 날 보호예요. 공부한 날로 세지 않고, 연속만 이어 줘요.') : null);
   }
 
   // ── 스트릭·복습 한 줄 (위, 보기만) + 복습 버튼 (아래 고정 칸, 시작 버튼 옆) ──
@@ -3385,7 +3385,8 @@ function renderStats(fromPop, focus) {
       num(String(s.kana), `/ ${s.kanaTotal}`, '배운 글자'),
       num(String(s.words), '개', '모은 단어'),
       num(String(s.done), `/ ${s.total}`, '끝낸 일차'),
-      num(String(s.streak), '일', '연속 공부', s.streakSaved ? `쉬는 날 보호 ${s.streakSaved}일 포함` : null),
+      // v116: 숫자는 '공부한 날'만 센다. 쉬는 날 보호는 연속만 이어 주고 날 수에는 넣지 않는다 → 달력 날짜 수와 함께 적는다
+      num(String(s.streak), '일', '연속 공부한 날', s.streakSaved ? `달력 ${s.streak + s.streakSaved}일 중 공부 ${s.streak}일 · 쉬는 날 보호 ${s.streakSaved}일` : null),
       num(s.acc == null ? '–' : String(Math.round(s.acc * 100)), s.acc == null ? '' : '%', '전체 정확도', s.answered ? `푼 ${s.answered}문제 기준 (복습 포함)` : '아직 푼 문제가 없어요')),
     h('h2', {}, '최근 7일 정확도'),
     weekN ? accChart(week) : h('p', { class: 'small muted' }, '최근 7일 동안 이 기기에서 푼 문제가 없어요.'),
@@ -3402,6 +3403,8 @@ function renderStats(fromPop, focus) {
       : wk.top ? h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, weakHead[wk.top]), h('p', { class: 'st-basis' }, weakBasis(wk.top, wk.areas[wk.top])), weakAction(wk.top))
         : h('div', { class: 'st-verdict' }, h('p', { class: 'st-head' }, '지금은 눈에 띄게 약한 곳이 없어요'), h('p', { class: 'small' }, '틀린 문제는 홈의 복습에서 그대로 다시 나와요.')),
     h('p', { class: 'st-win small' }, `영역별 숫자는 최근 기록 기준이에요 — 글자 읽기·듣기·단어 최근 ${WEAK_RULE.quiz.win}문제, 쓰기 최근 ${WEAK_RULE.write.win}번, 말하기 최근 ${WEAK_RULE.speak.win}번`),
+    // v116: 고르는 순서 (weakAreas의 정렬과 같다: 기준을 넘은 영역 중 '틀린 비율 ÷ 기준'이 큰 순, 말하기는 맨 뒤)
+    h('p', { class: 'st-win small' }, `먼저 보여 주는 곳: 틀린 비율이 기준(문제 ${Math.round(WEAK_RULE.quiz.rate * 100)}%, 쓰기 ${Math.round(WEAK_RULE.write.rate * 100)}%)을 가장 많이 넘은 영역이에요. 말하기 건너뜀은 발음 점수가 아니라서, 다른 영역이 모두 괜찮을 때만 골라요.`),
     h('ul', { class: 'st-areas' }, rows),
     h('p', { class: 'small muted' }, '이 기기 안의 기록으로만 계산해요. 어디로도 보내지 않아요.'));
   render(
